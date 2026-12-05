@@ -48,7 +48,6 @@
 | [docs/03-DATA-MODEL-AND-API.md](docs/03-DATA-MODEL-AND-API.md) | Exhaustive Firestore collection schema, Firestore Security Rules summary, vector indexes, and all 53 implemented FastAPI endpoints. |
 | [docs/04-AI-AGENTS.md](docs/04-AI-AGENTS.md) | Specification for all 35 AI agents across Core + 7 functional groups, mapping of all 14 implemented MVP agents to source files/schemas, and the 7 key agent chains. |
 | [docs/05-BUILD-PLAN.md](docs/05-BUILD-PLAN.md) | Engineering rules, completed Hackathon MVP Phases 0–8 checklists, 7-step Demo Script, and Full v1.0 Roadmap (Phases A–I). |
-| [lockedin - PRD & Build Plan.pdf](lockedin%20-%20PRD%20&%20Build%20Plan.pdf) | Original 26-page PRD & Build Plan specification. |
 
 ---
 
@@ -233,7 +232,6 @@ lockedin/
 ├── firebase.json                       # Root Firebase Hosting, Firestore, and Storage config
 ├── .gitignore                          # Excludes .env, .venv, caches, and admin keys
 ├── README.md                           # This comprehensive project guide
-├── lockedin - PRD & Build Plan.pdf     # Original 26-page PRD & Build Plan PDF
 ├── docs/
 │   ├── 01-PRD.md                       # Product Requirements Document
 │   ├── 02-ARCHITECTURE.md              # Technical & Security Architecture

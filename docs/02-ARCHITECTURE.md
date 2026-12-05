@@ -94,7 +94,6 @@ lockedin/
 ├── firebase.json
 ├── .gitignore
 ├── README.md
-├── lockedin - PRD & Build Plan.pdf
 ├── docs/
 │   ├── 01-PRD.md
 │   ├── 02-ARCHITECTURE.md
