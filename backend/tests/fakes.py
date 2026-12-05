@@ -1,0 +1,214 @@
+"""In-memory stand-ins for Firestore and Cloud Storage used by the backend tests.
+
+Only the subset of the Firestore client API that the app uses is implemented:
+collections, documents, subcollections, get/set/update/delete, add, where with
+FieldFilter (==, !=, <, <=, >, >=, in, array_contains), order_by, limit, stream,
+batches and ArrayUnion/ArrayRemove/DELETE_FIELD transforms.
+"""
+
+import copy
+import itertools
+from typing import Any, Optional
+
+from google.cloud.firestore_v1 import transforms
+
+_ids = itertools.count(1)
+
+
+def _auto_id() -> str:
+    return f"auto{next(_ids):06d}"
+
+
+def _apply_transforms(current: dict[str, Any], updates: dict[str, Any]) -> dict[str, Any]:
+    result = copy.deepcopy(current)
+    for key, value in updates.items():
+        if value is transforms.DELETE_FIELD:
+            result.pop(key, None)
+        elif isinstance(value, transforms.ArrayUnion):
+            existing = list(result.get(key) or [])
+            for v in value.values:
+                if v not in existing:
+                    existing.append(v)
+            result[key] = existing
+        elif isinstance(value, transforms.ArrayRemove):
+            result[key] = [v for v in (result.get(key) or []) if v not in value.values]
+        elif value is transforms.SERVER_TIMESTAMP:
+            result[key] = "SERVER_TIMESTAMP"
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+class FakeSnapshot:
+    def __init__(self, ref: "FakeDocRef", data: Optional[dict[str, Any]]):
+        self.reference = ref
+        self.id = ref.id
+        self._data = copy.deepcopy(data) if data is not None else None
+
+    @property
+    def exists(self) -> bool:
+        return self._data is not None
+
+    def to_dict(self) -> Optional[dict[str, Any]]:
+        return copy.deepcopy(self._data) if self._data is not None else None
+
+    def get(self, field: str) -> Any:
+        return (self._data or {}).get(field)
+
+
+class FakeDocRef:
+    def __init__(self, db: "FakeFirestore", path: tuple[str, ...]):
+        self._db = db
+        self.path_tuple = path
+        self.id = path[-1]
+        self.path = "/".join(path)
+
+    def get(self) -> FakeSnapshot:
+        return FakeSnapshot(self, self._db.docs.get(self.path_tuple))
+
+    def set(self, data: dict[str, Any], merge: bool = False) -> None:
+        base = self._db.docs.get(self.path_tuple, {}) if merge else {}
+        self._db.docs[self.path_tuple] = _apply_transforms(base, data)
+
+    def update(self, data: dict[str, Any]) -> None:
+        if self.path_tuple not in self._db.docs:
+            raise KeyError(f"No document to update: {self.path}")
+        self._db.docs[self.path_tuple] = _apply_transforms(self._db.docs[self.path_tuple], data)
+
+    def delete(self) -> None:
+        self._db.docs.pop(self.path_tuple, None)
+
+    def collection(self, name: str) -> "FakeCollection":
+        return FakeCollection(self._db, self.path_tuple + (name,))
+
+
+_OPS = {
+    "==": lambda a, b: a == b,
+    "!=": lambda a, b: a != b,
+    "<": lambda a, b: a is not None and a < b,
+    "<=": lambda a, b: a is not None and a <= b,
+    ">": lambda a, b: a is not None and a > b,
+    ">=": lambda a, b: a is not None and a >= b,
+    "in": lambda a, b: a in b,
+    "not-in": lambda a, b: a not in b,
+    "array_contains": lambda a, b: isinstance(a, list) and b in a,
+    "array_contains_any": lambda a, b: isinstance(a, list) and any(x in a for x in b),
+}
+
+
+class FakeQuery:
+    def __init__(self, db: "FakeFirestore", path: tuple[str, ...], filters=None, orders=None, limit=None):
+        self._db = db
+        self._path = path
+        self._filters = list(filters or [])
+        self._orders = list(orders or [])
+        self._limit = limit
+
+    def _clone(self, **kw) -> "FakeQuery":
+        return FakeQuery(
+            self._db,
+            self._path,
+            kw.get("filters", self._filters),
+            kw.get("orders", self._orders),
+            kw.get("limit", self._limit),
+        )
+
+    def where(self, field_path=None, op_string=None, value=None, *, filter=None) -> "FakeQuery":
+        if filter is not None:
+            field_path, op_string, value = filter.field_path, filter.op_string, filter.value
+        if op_string not in _OPS:
+            raise ValueError(f"Unsupported operator in fake: {op_string}")
+        return self._clone(filters=self._filters + [(field_path, op_string, value)])
+
+    def order_by(self, field: str, direction: str = "ASCENDING") -> "FakeQuery":
+        return self._clone(orders=self._orders + [(field, direction)])
+
+    def limit(self, count: int) -> "FakeQuery":
+        return self._clone(limit=count)
+
+    def stream(self):
+        rows = []
+        for path, data in self._db.docs.items():
+            if len(path) != len(self._path) + 1 or path[:-1] != self._path:
+                continue
+            if all(_OPS[op](data.get(f), v) for f, op, v in self._filters):
+                rows.append((path, data))
+        for field, direction in reversed(self._orders):
+            rows.sort(
+                key=lambda r: (r[1].get(field) is None, r[1].get(field)),
+                reverse=str(direction).upper().startswith("DESC"),
+            )
+        if self._limit is not None:
+            rows = rows[: self._limit]
+        return iter(FakeSnapshot(FakeDocRef(self._db, p), d) for p, d in rows)
+
+    def get(self):
+        return list(self.stream())
+
+
+class FakeCollection(FakeQuery):
+    def __init__(self, db: "FakeFirestore", path: tuple[str, ...]):
+        super().__init__(db, path)
+        self.id = path[-1]
+
+    def document(self, doc_id: Optional[str] = None) -> FakeDocRef:
+        return FakeDocRef(self._db, self._path + (doc_id or _auto_id(),))
+
+    def add(self, data: dict[str, Any]):
+        ref = self.document()
+        ref.set(data)
+        return ("UPDATE_TIME", ref)
+
+
+class FakeBatch:
+    def __init__(self):
+        self._ops = []
+
+    def set(self, ref: FakeDocRef, data, merge: bool = False):
+        self._ops.append(lambda: ref.set(data, merge=merge))
+
+    def update(self, ref: FakeDocRef, data):
+        self._ops.append(lambda: ref.update(data))
+
+    def delete(self, ref: FakeDocRef):
+        self._ops.append(ref.delete)
+
+    def commit(self):
+        for op in self._ops:
+            op()
+        self._ops = []
+
+
+class FakeFirestore:
+    def __init__(self):
+        self.docs: dict[tuple[str, ...], dict[str, Any]] = {}
+
+    def collection(self, name: str) -> FakeCollection:
+        return FakeCollection(self, (name,))
+
+    def batch(self) -> FakeBatch:
+        return FakeBatch()
+
+    # Test helpers -------------------------------------------------------
+    def all(self, collection: str) -> dict[str, dict[str, Any]]:
+        return {p[-1]: d for p, d in self.docs.items() if len(p) == 2 and p[0] == collection}
+
+
+class FakeStorage:
+    """Stands in for app.services.storage (read_bytes / delete_blob)."""
+
+    def __init__(self):
+        self.blobs: dict[str, bytes] = {}
+        self.deleted: list[str] = []
+
+    def read_bytes(self, path: str, max_bytes: int) -> bytes:
+        if path not in self.blobs:
+            raise FileNotFoundError(path)
+        data = self.blobs[path]
+        if len(data) > max_bytes:
+            raise ValueError("File is larger than the limit.")
+        return data
+
+    def delete_blob(self, path: str) -> None:
+        self.deleted.append(path)
+        self.blobs.pop(path, None)

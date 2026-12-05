@@ -1,0 +1,165 @@
+"""Shared fixtures: FastAPI app with fake Firestore, fake Storage, fake auth and stubbed agents."""
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+# Never use a real key or credentials in tests.
+os.environ["GOOGLE_API_KEY"] = ""
+os.environ.setdefault("FIREBASE_PROJECT_ID", "lockedin-test")
+
+from fastapi import Header, HTTPException  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.auth import CurrentUser, get_current_user, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models.vault import (  # noqa: E402
+    Flashcard,
+    LectureDigestResult,
+    OrganizerResult,
+    OutlineParserResult,
+)
+from tests.fakes import FakeFirestore, FakeStorage  # noqa: E402
+
+UNI = "fast-nuces"
+
+
+def seed_basic(db: FakeFirestore) -> None:
+    """Two universities, a small catalog, and three onboarded students."""
+    db.collection("universities").document(UNI).set(
+        {"name": "FAST NUCES (Karachi)", "shortName": "FAST NUCES", "domains": ["nu.edu.pk"], "degrees": ["BSCS"]}
+    )
+    db.collection("universities").document("ned-uet").set(
+        {"name": "NED UET", "shortName": "NED UET", "domains": ["neduet.edu.pk"], "degrees": ["BSCS"]}
+    )
+    courses = db.collection("universities").document(UNI).collection("courses")
+    courses.document("CS2001").set({"code": "CS2001", "title": "Data Structures", "uniId": UNI})
+    courses.document("CS2005").set({"code": "CS2005", "title": "Database Systems", "uniId": UNI})
+    for uid, email, uni, course_ids in (
+        ("alice", "alice@nu.edu.pk", UNI, ["CS2001", "CS2005"]),
+        ("bob", "bob@nu.edu.pk", UNI, ["CS2001"]),
+        ("carol", "carol@neduet.edu.pk", "ned-uet", []),
+    ):
+        db.collection("users").document(uid).set(
+            {
+                "uid": uid,
+                "email": email,
+                "uniId": uni,
+                "role": "student",
+                "semester": 3,
+                "courses": course_ids,
+                "onboarded": True,
+            }
+        )
+
+
+class Stubs:
+    """Configurable canned outputs for the agents and embeddings."""
+
+    def __init__(self):
+        self.organizer = OrganizerResult(
+            courseId="CS2001", week=5, title="Lecture 9 - AVL Trees",
+            tags=["avl", "trees"], category="lecture", confidence=0.9, reason="Mentions AVL",
+        )
+        self.organizer_error: Exception | None = None
+        self.digest = LectureDigestResult(
+            summary="AVL trees keep height balanced.",
+            keyPoints=["Balance factor", "Rotations"],
+            flashcards=[Flashcard(question="What is an AVL tree?", answer="A self-balancing BST.")],
+        )
+        self.outline = OutlineParserResult.model_validate(
+            {
+                "courseTitle": "Data Structures",
+                "weeklyTopics": [{"week": 1, "topic": "Arrays"}],
+                "gradingWeights": [{"component": "Final", "weightPct": 40}],
+                "assessments": [{"title": "Midterm", "type": "midterm", "date": "2026-10-20"}],
+            }
+        )
+        self.embed_error: Exception | None = None
+        self.calls: list[str] = []
+
+
+@pytest.fixture
+def db() -> FakeFirestore:
+    fake = FakeFirestore()
+    seed_basic(fake)
+    return fake
+
+
+@pytest.fixture
+def fake_storage(monkeypatch) -> FakeStorage:
+    fake = FakeStorage()
+    from app.services import storage
+
+    monkeypatch.setattr(storage, "read_bytes", fake.read_bytes)
+    monkeypatch.setattr(storage, "delete_blob", fake.delete_blob)
+    return fake
+
+
+@pytest.fixture
+def stubs(monkeypatch) -> Stubs:
+    s = Stubs()
+    from app.agents import lecture_digest, organizer, outline_parser
+    from app.services import embeddings
+
+    async def fake_organizer(parts, courses, hint_course_id, hint_week, item_meta, user_id):
+        s.calls.append("organizer")
+        if s.organizer_error:
+            raise s.organizer_error
+        result = s.organizer.model_copy()
+        if result.courseId not in {c["id"] for c in courses}:
+            result.courseId = None
+        return result
+
+    async def fake_digest(parts, title, user_id):
+        s.calls.append("lecture_digest")
+        return s.digest
+
+    async def fake_outline(parts, title, user_id):
+        s.calls.append("outline_parser")
+        return s.outline
+
+    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT"):
+        s.calls.append("embed")
+        if s.embed_error:
+            raise s.embed_error
+        return [[0.1, 0.2, 0.3] for _ in texts]
+
+    monkeypatch.setattr(organizer, "run", fake_organizer)
+    monkeypatch.setattr(lecture_digest, "run", fake_digest)
+    monkeypatch.setattr(outline_parser, "run", fake_outline)
+    monkeypatch.setattr(embeddings, "embed_texts", fake_embed)
+    return s
+
+
+@pytest.fixture
+def client(db, fake_storage, stubs):
+    """TestClient where `Authorization: Bearer <uid>` signs in as that seeded user."""
+
+    def fake_user(authorization: str | None = Header(default=None)) -> CurrentUser:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(status_code=401, detail="Missing token")
+        uid = authorization.removeprefix("Bearer ").strip()
+        data = db.collection("users").document(uid).get().to_dict() or {}
+        return CurrentUser(
+            uid=uid,
+            email=data.get("email", f"{uid}@nu.edu.pk"),
+            role=data.get("role", "student"),
+            uni_id=data.get("uniId"),
+        )
+
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_current_user] = fake_user
+    with TestClient(app) as tc:
+        yield tc
+    app.dependency_overrides.clear()
+
+
+def auth(uid: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {uid}"}

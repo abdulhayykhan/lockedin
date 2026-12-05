@@ -1,0 +1,115 @@
+"""Firestore helpers for vault items, their chunks and the student's courses."""
+
+from typing import Any, Optional
+
+from fastapi import HTTPException, status
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+VAULT = "vaultItems"
+CHUNKS = "chunks"
+
+# Fields returned to the browser for an item (never chunk text or internal data).
+PUBLIC_ITEM_FIELDS = (
+    "id", "uid", "uniId", "kind", "semester", "courseId", "courseCode", "courseTitle",
+    "week", "title", "tags", "category", "fileName", "mimeType", "sizeBytes",
+    "storagePath", "url", "text", "summary", "keyPoints", "flashcards", "outline",
+    "visibility", "status", "chunkCount", "filedBy", "confidence", "createdAt", "updatedAt",
+)
+
+
+def public_item(item_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    out = {k: data.get(k) for k in PUBLIC_ITEM_FIELDS if k in data}
+    out["id"] = item_id
+    return out
+
+
+def load_profile(db: Any, uid: str) -> dict[str, Any]:
+    """Return the onboarded user's profile or raise 403."""
+    snap = db.collection("users").document(uid).get()
+    profile = snap.to_dict() if snap.exists else None
+    if not profile or not profile.get("onboarded") or not profile.get("uniId"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Complete onboarding before using the vault.",
+        )
+    return profile
+
+
+def load_user_courses(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return id/code/title for each course the student is enrolled in."""
+    uni_ref = db.collection("universities").document(profile["uniId"])
+    courses = []
+    for course_id in profile.get("courses", []):
+        snap = uni_ref.collection("courses").document(course_id).get()
+        data = snap.to_dict() if snap.exists else {}
+        courses.append(
+            {
+                "id": course_id,
+                "code": data.get("code", course_id),
+                "title": data.get("title", course_id),
+            }
+        )
+    return courses
+
+
+def course_fields(courses: list[dict[str, Any]], course_id: Optional[str]) -> dict[str, Any]:
+    """Denormalized course fields stored on an item (None = Unsorted)."""
+    if course_id is None:
+        return {"courseId": None, "courseCode": None, "courseTitle": None}
+    match = next((c for c in courses if c["id"] == course_id), None)
+    if match is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You are not enrolled in that course.",
+        )
+    return {"courseId": match["id"], "courseCode": match["code"], "courseTitle": match["title"]}
+
+
+def filed_in_label(data: dict[str, Any]) -> str:
+    """Human label such as 'CS2001 Data Structures › Week 5'."""
+    if not data.get("courseId"):
+        return "Unsorted"
+    label = f"{data.get('courseCode') or data['courseId']} {data.get('courseTitle') or ''}".strip()
+    if data.get("week"):
+        label += f" › Week {data['week']}"
+    return label
+
+
+def get_owned_item(db: Any, uid: str, item_id: str) -> tuple[Any, dict[str, Any]]:
+    """Return (ref, data) for an item the user owns, or raise 404."""
+    ref = db.collection(VAULT).document(item_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("uid") != uid:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
+    return ref, data
+
+
+def item_chunk_refs(db: Any, uid: str, item_id: str) -> list[Any]:
+    query = (
+        db.collection(CHUNKS)
+        .where(filter=FieldFilter("itemId", "==", item_id))
+        .where(filter=FieldFilter("uid", "==", uid))
+    )
+    return [snap.reference for snap in query.stream()]
+
+
+def update_chunk_placement(db: Any, uid: str, item_id: str, placement: dict[str, Any]) -> None:
+    """Keep chunk course/week in step with the item so search filters stay correct."""
+    fields = {"courseId": placement.get("courseId"), "week": placement.get("week")}
+    refs = item_chunk_refs(db, uid, item_id)
+    for start in range(0, len(refs), 400):
+        batch = db.batch()
+        for ref in refs[start : start + 400]:
+            batch.update(ref, fields)
+        batch.commit()
+
+
+def delete_item_chunks(db: Any, uid: str, item_id: str) -> int:
+    refs = item_chunk_refs(db, uid, item_id)
+    for start in range(0, len(refs), 400):
+        batch = db.batch()
+        for ref in refs[start : start + 400]:
+            batch.delete(ref)
+        batch.commit()
+    return len(refs)

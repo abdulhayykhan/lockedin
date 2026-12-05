@@ -6,7 +6,7 @@ from typing import Optional
 import firebase_admin
 from firebase_admin import auth as fb_auth
 from firebase_admin import credentials, firestore
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Header, HTTPException, status
 
 from app.config import get_settings
 

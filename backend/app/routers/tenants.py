@@ -49,9 +49,8 @@ def resolve_university_by_email(db: firestore.Client, email: str) -> dict[str, A
 
 
 @router.get("/tenants/universities")
-async def list_universities() -> dict[str, Any]:
+async def list_universities(db: Any = Depends(get_db)) -> dict[str, Any]:
     """Return all listed v1.0 universities and their allowed domains."""
-    db = get_db()
     docs = db.collection("universities").stream()
     items = []
     for doc in docs:
@@ -72,9 +71,11 @@ async def list_universities() -> dict[str, Any]:
 
 
 @router.post("/tenants/validate-email", response_model=EmailValidateResponse)
-async def validate_university_email(payload: EmailValidateRequest) -> EmailValidateResponse:
+async def validate_university_email(
+    payload: EmailValidateRequest,
+    db: Any = Depends(get_db),
+) -> EmailValidateResponse:
     """Verify whether an email domain belongs to a supported university."""
-    db = get_db()
     uni = resolve_university_by_email(db, payload.email)
     return EmailValidateResponse(
         allowed=True,
@@ -89,9 +90,9 @@ async def validate_university_email(payload: EmailValidateRequest) -> EmailValid
 async def get_university_catalog(
     uni_id: str,
     user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """Return university metadata, course catalog, and sections for the user's tenant."""
-    db = get_db()
     expected_uni_id = user.uni_id
     if not expected_uni_id and user.email:
         expected_uni_id = resolve_university_by_email(db, user.email)["id"]
@@ -126,6 +127,7 @@ async def get_university_catalog(
 async def complete_onboarding(
     payload: OnboardingCompleteRequest,
     user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
 ) -> OnboardingCompleteResponse:
     """Save student profile, create missing courses, and join Section Spaces & uni community."""
     if not user.email:
@@ -134,7 +136,6 @@ async def complete_onboarding(
             detail="Authenticated account must have a verified university email.",
         )
 
-    db = get_db()
     uni = resolve_university_by_email(db, user.email)
     uni_id = uni["id"]
     uni_ref = db.collection("universities").document(uni_id)

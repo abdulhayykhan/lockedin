@@ -11,6 +11,10 @@ class Settings(BaseSettings):
     gemini_fast_model: str = "gemini-3.5-flash-lite"
     gemini_pro_model: str = "gemini-3.5-flash"
     gemini_embed_model: str = "gemini-embedding-001"
+    embed_dimensions: int = 768
+
+    # Largest vault upload the backend will read and send to Gemini (inline limit ~20 MB).
+    max_upload_mb: int = 20
 
     firebase_project_id: str = "lockedin-karachi-2026"
     storage_bucket: str = "lockedin-karachi-2026.firebasestorage.app"

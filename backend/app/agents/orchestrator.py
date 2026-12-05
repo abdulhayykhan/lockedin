@@ -1,15 +1,42 @@
-"""Root Orchestrator agent built with Google ADK."""
+"""Root Orchestrator built with Google ADK.
 
+The Orchestrator receives app events and dispatches them to specialized agents,
+recording every run in `agentRuns`. Phase 2 handles the vault ingest chain:
+
+    upload → Organizer → (Outline Parser | Lecture Digest) → chunk + embed
+"""
+
+import logging
 import os
 import uuid
-from typing import Optional
+from typing import Any, Optional
 
+from fastapi import HTTPException, status
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.cloud.firestore_v1.vector import Vector
 from google.genai import types
 
+from app.agents import lecture_digest, organizer, outline_parser
+from app.agents.runs import new_run_id, record_run, utc_now
+from app.auth import CurrentUser
 from app.config import get_settings
+from app.models.vault import IngestRequest, OrganizerResult
+from app.services import chunking, embeddings, storage, text_extract
+from app.services.vault_store import (
+    CHUNKS,
+    VAULT,
+    course_fields,
+    filed_in_label,
+    load_user_courses,
+    public_item,
+)
+
+logger = logging.getLogger(__name__)
+
+# Text sent to an agent when the file itself cannot be passed inline.
+MAX_PROMPT_TEXT_CHARS = 60_000
 
 
 def build_orchestrator_agent() -> LlmAgent:
@@ -63,3 +90,336 @@ async def run_test_agent(prompt: str = "Reply with 'lockedin orchestrator ready'
             ).strip()
 
     return final_text or ""
+
+
+# ------------------------------------------------------------------ vault ingest
+
+
+def _vault_prefix(user: CurrentUser, uni_id: str) -> str:
+    return f"tenants/{uni_id}/users/{user.uid}/vault/"
+
+
+def validate_storage_path(path: str, user: CurrentUser, uni_id: str) -> None:
+    """Only accept files the user uploaded into their own tenant vault folder."""
+    prefix = _vault_prefix(user, uni_id)
+    if (
+        not path.startswith(prefix)
+        or ".." in path.split("/")
+        or "//" in path
+        or len(path) <= len(prefix)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Files must be uploaded to your own vault folder.",
+        )
+
+
+def _load_content(req: IngestRequest, max_bytes: int) -> tuple[list[types.Part], str]:
+    """Return (parts for Gemini, plain text for chunking) for the item."""
+    if req.kind == "note":
+        text = req.text or ""
+        return [types.Part(text=f"Student note:\n{text}")], text
+    if req.kind == "link":
+        text = f"{req.title or ''}\n{req.url}".strip()
+        return [types.Part(text=f"Link added by the student: {req.url}\nTitle: {req.title or '(none)'}")], text
+
+    data = storage.read_bytes(req.storagePath, max_bytes)
+    mime = (req.mimeType or "").lower()
+    text = text_extract.extract_text(data, mime)
+    if text_extract.gemini_reads_inline(mime):
+        parts = [types.Part.from_bytes(data=data, mime_type=mime)]
+    elif text:
+        parts = [types.Part(text=f"File text ({req.fileName}):\n{text[:MAX_PROMPT_TEXT_CHARS]}")]
+    else:
+        parts = [types.Part(text=f"File name: {req.fileName} (content could not be read)")]
+    return parts, text
+
+
+def _fallback_title(req: IngestRequest) -> str:
+    if req.title:
+        return req.title.strip()[:80]
+    if req.fileName:
+        return req.fileName.rsplit(".", 1)[0][:80] or req.fileName[:80]
+    if req.kind == "link":
+        return str(req.url)[:80]
+    first_line = (req.text or "").strip().splitlines()[0] if req.text and req.text.strip() else "Note"
+    return first_line[:80]
+
+
+async def _index_chunks(
+    db: Any,
+    *,
+    user: CurrentUser,
+    uni_id: str,
+    item_id: str,
+    item: dict[str, Any],
+    text: str,
+) -> int:
+    """Split text into chunks, embed them, and store them in `chunks`."""
+    pieces = chunking.chunk_text(text)
+    if not pieces:
+        return 0
+    vectors = await embeddings.embed_texts(pieces)
+    now = utc_now()
+    for start in range(0, len(pieces), 400):
+        batch = db.batch()
+        for index in range(start, min(start + 400, len(pieces))):
+            ref = db.collection(CHUNKS).document(f"{item_id}_{index:04d}")
+            batch.set(
+                ref,
+                {
+                    "uid": user.uid,
+                    "uniId": uni_id,
+                    "itemId": item_id,
+                    "courseId": item.get("courseId"),
+                    "week": item.get("week"),
+                    "semester": item.get("semester"),
+                    "visibility": item.get("visibility", "private"),
+                    "index": index,
+                    "text": pieces[index],
+                    "embedding": Vector(vectors[index]),
+                    "createdAt": now,
+                },
+            )
+        batch.commit()
+    return len(pieces)
+
+
+async def ingest_vault_item(
+    db: Any,
+    user: CurrentUser,
+    profile: dict[str, Any],
+    req: IngestRequest,
+) -> dict[str, Any]:
+    """Create a vault item and run the ingest agent chain on it."""
+    settings = get_settings()
+    uni_id = profile["uniId"]
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    courses = load_user_courses(db, profile)
+
+    if req.kind == "file":
+        validate_storage_path(req.storagePath or "", user, uni_id)
+        if req.sizeBytes is not None and req.sizeBytes > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Files must be {settings.max_upload_mb} MB or smaller.",
+            )
+
+    hint_placement = {**course_fields(courses, req.courseId), "week": req.week}
+    item_ref = db.collection(VAULT).document()
+    item_id = item_ref.id
+    now = utc_now()
+    item: dict[str, Any] = {
+        "uid": user.uid,
+        "uniId": uni_id,
+        "kind": req.kind,
+        "semester": profile.get("semester"),
+        **hint_placement,
+        "title": _fallback_title(req),
+        "tags": [],
+        "category": "other",
+        "fileName": req.fileName,
+        "mimeType": req.mimeType,
+        "sizeBytes": req.sizeBytes,
+        "storagePath": req.storagePath,
+        "url": str(req.url) if req.url else None,
+        "text": req.text if req.kind == "note" else None,
+        "visibility": "private",
+        "status": "processing",
+        "filedBy": "user" if req.courseId else None,
+        "chunkCount": 0,
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    item_ref.set(item)
+
+    orchestrator_run_id = new_run_id(db)
+    trigger = f"vault.ingest.{req.kind}"
+    chain: list[str] = []
+    run_ids: list[str] = []
+    undo_run_id: Optional[str] = None
+
+    try:
+        parts, text = _load_content(req, max_bytes)
+    except ValueError as exc:  # too large
+        item_ref.delete()
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except Exception as exc:
+        item_ref.delete()
+        logger.exception("Could not read uploaded file")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded file could not be read. Upload it again.",
+        ) from exc
+
+    item_meta = {"kind": req.kind, "fileName": req.fileName, "mimeType": req.mimeType, "title": req.title, "url": item["url"]}
+
+    # 1. Organizer: course, week, title, tags, category.
+    result: Optional[OrganizerResult] = None
+    try:
+        result = await organizer.run(parts, courses, req.courseId, req.week, item_meta, user.uid)
+        placement = {
+            **course_fields(courses, req.courseId or result.courseId),
+            "week": req.week or result.week,
+        }
+        updates = {
+            **placement,
+            "title": req.title.strip()[:80] if req.title else result.title,
+            "tags": result.tags,
+            "category": result.category,
+            "confidence": result.confidence,
+            "filedBy": "user" if req.courseId else "organizer",
+        }
+        item.update(updates)
+        item_ref.update(updates)
+        moved = (placement["courseId"], placement["week"]) != (hint_placement["courseId"], hint_placement["week"])
+        undo = (
+            {"type": "vault.refile", "itemId": item_id, "before": hint_placement}
+            if moved
+            else None
+        )
+        run_id = record_run(
+            db,
+            uid=user.uid,
+            uni_id=uni_id,
+            agent="Organizer",
+            trigger=trigger,
+            input_summary=f"{req.kind}: {item['title']}",
+            output_summary=f"Filed in {filed_in_label(item)} as {result.category} ({', '.join(result.tags) or 'no tags'})",
+            undo=undo,
+            parent_run_id=orchestrator_run_id,
+            item_id=item_id,
+        )
+        if undo:
+            undo_run_id = run_id
+        run_ids.append(run_id)
+        chain.append("Organizer")
+    except Exception as exc:  # noqa: BLE001 - Gemini missing or failed: recorded, item kept
+        logger.warning("Organizer failed: %s", exc)
+        run_ids.append(
+            record_run(
+                db,
+                uid=user.uid,
+                uni_id=uni_id,
+                agent="Organizer",
+                trigger=trigger,
+                input_summary=f"{req.kind}: {item['title']}",
+                output_summary="Could not file automatically; kept where you put it.",
+                status="failed",
+                error=str(exc),
+                parent_run_id=orchestrator_run_id,
+                item_id=item_id,
+            )
+        )
+
+    # 2. Outline Parser for course outlines, Lecture Digest for study material.
+    category = item.get("category", "other")
+    if result is not None and category == "outline":
+        try:
+            outline = await outline_parser.run(parts, item["title"], user.uid)
+            item["outline"] = outline.model_dump()
+            item_ref.update({"outline": item["outline"]})
+            run_ids.append(
+                record_run(
+                    db,
+                    uid=user.uid,
+                    uni_id=uni_id,
+                    agent="Outline Parser",
+                    trigger="organizer.outline",
+                    input_summary=item["title"],
+                    output_summary=(
+                        f"{len(outline.weeklyTopics)} weekly topics, {len(outline.gradingWeights)} grading "
+                        f"components, {len(outline.assessments)} assessments"
+                    ),
+                    parent_run_id=orchestrator_run_id,
+                    item_id=item_id,
+                )
+            )
+            chain.append("Outline Parser")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Outline Parser failed: %s", exc)
+            run_ids.append(
+                record_run(
+                    db, uid=user.uid, uni_id=uni_id, agent="Outline Parser", trigger="organizer.outline",
+                    input_summary=item["title"], output_summary="Could not read the outline.",
+                    status="failed", error=str(exc), parent_run_id=orchestrator_run_id, item_id=item_id,
+                )
+            )
+    elif result is not None and category in lecture_digest.DIGEST_CATEGORIES:
+        try:
+            digest = await lecture_digest.run(parts, item["title"], user.uid)
+            updates = {
+                "summary": digest.summary,
+                "keyPoints": digest.keyPoints,
+                "flashcards": [f.model_dump() for f in digest.flashcards],
+            }
+            item.update(updates)
+            item_ref.update(updates)
+            run_ids.append(
+                record_run(
+                    db,
+                    uid=user.uid,
+                    uni_id=uni_id,
+                    agent="Lecture Digest",
+                    trigger="organizer.filed",
+                    input_summary=item["title"],
+                    output_summary=f"Summary, {len(digest.keyPoints)} key points, {len(digest.flashcards)} flashcards",
+                    parent_run_id=orchestrator_run_id,
+                    item_id=item_id,
+                )
+            )
+            chain.append("Lecture Digest")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Lecture Digest failed: %s", exc)
+            run_ids.append(
+                record_run(
+                    db, uid=user.uid, uni_id=uni_id, agent="Lecture Digest", trigger="organizer.filed",
+                    input_summary=item["title"], output_summary="Could not summarize this item.",
+                    status="failed", error=str(exc), parent_run_id=orchestrator_run_id, item_id=item_id,
+                )
+            )
+
+    # 3. Chunk and embed for search (falls back to the digest when the file has no text).
+    index_text = text or "\n".join(
+        [item.get("summary") or "", *(item.get("keyPoints") or [])]
+    ).strip()
+    chunk_count = 0
+    index_error: Optional[str] = None
+    if index_text:
+        try:
+            chunk_count = await _index_chunks(
+                db, user=user, uni_id=uni_id, item_id=item_id, item=item, text=index_text
+            )
+        except Exception as exc:  # noqa: BLE001
+            index_error = str(exc)
+            logger.warning("Embedding failed: %s", exc)
+
+    final_status = "ready" if result is not None else "needs_review"
+    item.update({"status": final_status, "chunkCount": chunk_count, "updatedAt": utc_now()})
+    item_ref.update({"status": final_status, "chunkCount": chunk_count, "updatedAt": item["updatedAt"]})
+
+    label = filed_in_label(item)
+    summary_bits = [" → ".join(chain) if chain else "no agents completed"]
+    summary_bits.append(f"indexed {chunk_count} chunks" if not index_error else "search indexing failed")
+    record_run(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        agent="Orchestrator",
+        trigger=trigger,
+        input_summary=f"{req.kind}: {item['title']}",
+        output_summary=f"Filed in {label}; " + "; ".join(summary_bits),
+        status="completed" if result is not None else "failed",
+        item_id=item_id,
+        error=index_error,
+        run_id=orchestrator_run_id,
+    )
+
+    return {
+        "item": public_item(item_id, item),
+        "filedIn": label,
+        "undoRunId": undo_run_id,
+        "orchestratorRunId": orchestrator_run_id,
+        "agents": chain,
+        "runIds": run_ids,
+    }

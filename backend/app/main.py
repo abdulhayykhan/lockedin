@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import init_firebase
 from app.config import get_settings
 from app.agents.orchestrator import run_test_agent
-from app.routers import tenants
+from app.routers import agents, tenants, vault
 
 settings = get_settings()
 init_firebase()
@@ -14,7 +14,7 @@ init_firebase()
 app = FastAPI(
     title="lockedin API",
     description="FastAPI + Google ADK multi-agent backend for lockedin",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 allowed_origins = [origin.strip() for origin in settings.frontend_origin.split(",") if origin.strip()]
@@ -27,6 +27,8 @@ app.add_middleware(
 )
 
 app.include_router(tenants.router)
+app.include_router(vault.router)
+app.include_router(agents.router)
 
 
 @app.get("/api/health")
