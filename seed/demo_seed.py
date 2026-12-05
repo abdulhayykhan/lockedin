@@ -72,30 +72,51 @@ DEMO_STUDENTS = [
 ]
 
 
+class DemoSeedError(RuntimeError):
+    """Raised when seeding would be unsafe (missing password or a real account in the way)."""
+
+
+def demo_password() -> str:
+    """Demo password from DEMO_USER_PASSWORD; never a default committed to the repo."""
+    password = os.environ.get("DEMO_USER_PASSWORD", "")
+    if len(password) < 12:
+        raise DemoSeedError(
+            "Set DEMO_USER_PASSWORD (at least 12 characters) before seeding demo accounts."
+        )
+    return password
+
+
 def _ensure_auth_user(uid: str, email: str, display_name: str, password: str) -> None:
+    """Create or update a demo Auth user. Never deletes or takes over another account."""
     try:
         fb_auth.get_user(uid)
         fb_auth.update_user(uid, email=email, display_name=display_name, password=password, email_verified=True)
+        return
     except fb_auth.UserNotFoundError:
-        try:
-            existing = fb_auth.get_user_by_email(email)
-            fb_auth.delete_user(existing.uid)
-        except fb_auth.UserNotFoundError:
-            pass
-        fb_auth.create_user(
-            uid=uid,
-            email=email,
-            display_name=display_name,
-            password=password,
-            email_verified=True,
+        pass
+    try:
+        existing = fb_auth.get_user_by_email(email)
+    except fb_auth.UserNotFoundError:
+        existing = None
+    if existing is not None:
+        raise DemoSeedError(
+            f"{email} already belongs to another account ({existing.uid}); "
+            "refusing to delete it. Change the demo email instead."
         )
+    fb_auth.create_user(
+        uid=uid,
+        email=email,
+        display_name=display_name,
+        password=password,
+        email_verified=True,
+    )
 
 
 def seed_demo() -> dict[str, int]:
     init_firebase()
     db = get_db()
     tenant_counts = seed_tenants()
-    demo_pw = os.environ.get("DEMO_USER_PASSWORD", "LockedInDemo#2026")
+    demo_pw = demo_password()
     now = datetime.now(timezone.utc).isoformat()
 
     for s in DEMO_STUDENTS:

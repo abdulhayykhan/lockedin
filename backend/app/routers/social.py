@@ -2,7 +2,7 @@
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -22,10 +22,15 @@ from app.services.vault_store import load_profile
 router = APIRouter(prefix="/api", tags=["social"])
 
 
-def _public_user_card(uid: str, d: dict[str, Any]) -> dict[str, Any]:
+# Fields Study Buddy Match may read but other students never see.
+PRIVATE_CARD_FIELDS = ("weakTopics", "privacy")
+
+
+def _match_candidate(uid: str, d: dict[str, Any]) -> dict[str, Any]:
+    """Profile fields given to the Study Buddy Match agent (includes private signals)."""
     return {
         "uid": uid,
-        "name": d.get("name") or d.get("email") or uid,
+        "name": d.get("name") or "Student",
         "uniId": d.get("uniId"),
         "uniName": d.get("uniName"),
         "degree": d.get("degree"),
@@ -40,6 +45,25 @@ def _public_user_card(uid: str, d: dict[str, Any]) -> dict[str, Any]:
         "reputation": d.get("reputation") or 0,
         "privacy": d.get("privacy") or {"profileVisibility": "public"},
     }
+
+
+def _public_card(candidate: dict[str, Any]) -> dict[str, Any]:
+    """What another student sees: the candidate without private fields."""
+    return {k: v for k, v in candidate.items() if k not in PRIVATE_CARD_FIELDS}
+
+
+def _post_visible(post: dict[str, Any], uni_id: str) -> bool:
+    """Public posts are cross-university; anything else stays inside the author's university."""
+    return post.get("visibility", "public") == "public" or post.get("uniId") == uni_id
+
+
+def _load_visible_post(db: Any, post_id: str, uni_id: str) -> tuple[Any, Any, dict[str, Any]]:
+    ref = db.collection("posts").document(post_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or not _post_visible(data, uni_id):
+        raise HTTPException(status_code=404, detail="Post not found.")
+    return ref, snap, data
 
 
 @router.get("/social/profile")
@@ -64,8 +88,26 @@ async def update_my_profile(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Update profile fields, projects, and privacy settings."""
+    """Update profile fields, projects, and privacy settings (public text runs Moderation first)."""
     profile = load_profile(db, user.uid)
+    public_text = "\n".join(
+        [
+            req.name or "",
+            " ".join(req.skills or []),
+            " ".join(req.interests or []),
+            req.goals or "",
+            *(f"{p.title} {p.description} {p.link or ''}" for p in (req.projects or [])),
+        ]
+    ).strip()
+    if public_text:
+        await moderation.enforce_moderation(
+            db,
+            uid=user.uid,
+            uni_id=profile["uniId"],
+            text=public_text,
+            context="profile.update",
+            trigger="social.profile",
+        )
     updates: dict[str, Any] = {"updatedAt": utc_now()}
     if req.name is not None:
         updates["name"] = req.name.strip()
@@ -110,7 +152,7 @@ async def get_study_buddy_suggestions(
             continue
         if vis == "university" and d.get("uniId") != uni_id:
             continue
-        card = _public_user_card(snap.id, d)
+        card = _match_candidate(snap.id, d)
         if search:
             haystack = " ".join(
                 [
@@ -126,7 +168,7 @@ async def get_study_buddy_suggestions(
         candidates.append(card)
 
     match_res = await study_buddy_match.run(profile, candidates, user.uid)
-    by_uid = {c["uid"]: c for c in candidates}
+    by_uid = {c["uid"]: _public_card(c) for c in candidates}
     suggestions = []
     for s in match_res.suggestions:
         if s.uid in by_uid:
@@ -140,7 +182,10 @@ async def get_study_buddy_suggestions(
             )
     # Include remaining searchable peers if user explicitly searched
     if search and not suggestions:
-        suggestions = [{**c, "reason": "Matches your search", "sharedFocus": [], "score": 70} for c in candidates[:10]]
+        suggestions = [
+            {**_public_card(c), "reason": "Matches your search", "sharedFocus": [], "score": 70}
+            for c in candidates[:10]
+        ]
 
     record_run(
         db,
@@ -151,7 +196,7 @@ async def get_study_buddy_suggestions(
         input_summary=f"{len(candidates)} visible peer(s); query={q or 'none'}",
         output_summary=f"Suggested {len(suggestions)} study buddy match(es)",
     )
-    return {"suggestions": suggestions, "peers": candidates[:20]}
+    return {"suggestions": suggestions, "peers": [_public_card(c) for c in candidates[:20]]}
 
 
 @router.post("/social/connections/request")
@@ -180,7 +225,7 @@ async def send_connection_request(
         "users": [user.uid, req.targetUid],
         "fromUid": user.uid,
         "toUid": req.targetUid,
-        "fromName": profile.get("name", user.email),
+        "fromName": profile.get("name") or "Student",
         "toName": target_data.get("name", req.targetUid),
         "fromUni": profile.get("uniName"),
         "toUni": target_data.get("uniName"),
@@ -250,7 +295,7 @@ async def create_post(
     post_doc = {
         "id": ref.id,
         "uid": user.uid,
-        "authorName": profile.get("name", user.email),
+        "authorName": profile.get("name") or "Student",
         "uniId": uni_id,
         "uniName": profile.get("uniName"),
         "kind": req.kind,
@@ -279,8 +324,7 @@ async def list_posts(
     posts = []
     for snap in db.collection("posts").stream():
         d = snap.to_dict() or {}
-        vis = d.get("visibility", "public")
-        if vis == "public" or d.get("uniId") == uni_id:
+        if _post_visible(d, uni_id):
             comments = [
                 {"id": c.id, **(c.to_dict() or {})}
                 for c in snap.reference.collection("comments").stream()
@@ -296,12 +340,8 @@ async def toggle_post_like(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    load_profile(db, user.uid)
-    ref = db.collection("posts").document(post_id)
-    snap = ref.get()
-    data = snap.to_dict() if snap.exists else None
-    if not data:
-        raise HTTPException(status_code=404, detail="Post not found.")
+    profile = load_profile(db, user.uid)
+    ref, _, data = _load_visible_post(db, post_id, profile["uniId"])
     likes = list(data.get("likes") or [])
     if user.uid in likes:
         likes.remove(user.uid)
@@ -317,12 +357,8 @@ async def toggle_post_save(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    load_profile(db, user.uid)
-    ref = db.collection("posts").document(post_id)
-    snap = ref.get()
-    data = snap.to_dict() if snap.exists else None
-    if not data:
-        raise HTTPException(status_code=404, detail="Post not found.")
+    profile = load_profile(db, user.uid)
+    ref, _, data = _load_visible_post(db, post_id, profile["uniId"])
     saves = list(data.get("saves") or [])
     if user.uid in saves:
         saves.remove(user.uid)
@@ -340,22 +376,27 @@ async def add_post_comment(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     profile = load_profile(db, user.uid)
-    ref = db.collection("posts").document(post_id)
-    snap = ref.get()
-    if not snap.exists:
-        raise HTTPException(status_code=404, detail="Post not found.")
+    ref, _, data = _load_visible_post(db, post_id, profile["uniId"])
+    await moderation.enforce_moderation(
+        db,
+        uid=user.uid,
+        uni_id=profile["uniId"],
+        text=req.text,
+        context="feed.comment",
+        trigger="social.comment",
+        item_id=post_id,
+    )
     c_ref = ref.collection("comments").document()
     c_doc = {
         "id": c_ref.id,
         "uid": user.uid,
-        "authorName": profile.get("name", user.email),
+        "authorName": profile.get("name") or "Student",
         "uniName": profile.get("uniName"),
         "text": req.text.strip(),
         "createdAt": utc_now(),
     }
     c_ref.set(c_doc)
-    count = (snap.to_dict() or {}).get("commentCount", 0) + 1
-    ref.update({"commentCount": count})
+    ref.update({"commentCount": firestore.Increment(1)})
     return {"comment": c_doc}
 
 
@@ -377,8 +418,16 @@ async def create_room(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Create a cross-university topic study room."""
+    """Create a cross-university topic study room (Moderation checks its name and description)."""
     profile = load_profile(db, user.uid)
+    await moderation.enforce_moderation(
+        db,
+        uid=user.uid,
+        uni_id=profile["uniId"],
+        text=f"{req.name}\n{req.topic}\n{req.description}",
+        context="room.create",
+        trigger="social.room",
+    )
     ref = db.collection("rooms").document()
     room_doc = {
         "id": ref.id,
@@ -442,13 +491,22 @@ async def post_room_message(
     snap = ref.get()
     if not snap.exists:
         raise HTTPException(status_code=404, detail="Study room not found.")
+    await moderation.enforce_moderation(
+        db,
+        uid=user.uid,
+        uni_id=profile["uniId"],
+        text=req.text,
+        context="room.message",
+        trigger="social.room_message",
+        item_id=room_id,
+    )
     if user.uid not in ((snap.to_dict() or {}).get("members") or []):
         ref.update({"members": firestore.ArrayUnion([user.uid])})
     m_ref = ref.collection("messages").document()
     msg_doc = {
         "id": m_ref.id,
         "uid": user.uid,
-        "authorName": profile.get("name", user.email),
+        "authorName": profile.get("name") or "Student",
         "uniName": profile.get("uniName"),
         "text": req.text.strip(),
         "createdAt": utc_now(),

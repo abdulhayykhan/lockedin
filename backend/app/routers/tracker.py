@@ -1,5 +1,7 @@
 """Phase 3 Smart Tracker routes: extraction, section sync, plans, reminders, scheduled jobs."""
 
+import hmac
+import logging
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -21,6 +23,17 @@ from app.services import storage, text_extract, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 
 router = APIRouter(prefix="/api", tags=["tracker"])
+logger = logging.getLogger(__name__)
+
+# Shipped placeholder values: a server still using one has no real secret configured.
+PLACEHOLDER_SECRETS = {"dev-scheduler-secret", "change-me-in-production"}
+MIN_SECRET_LENGTH = 16
+
+
+def _scheduler_secret_ok(given: Optional[str], expected: str) -> bool:
+    if not expected or len(expected) < MIN_SECRET_LENGTH or expected in PLACEHOLDER_SECRETS:
+        return False  # jobs stay off until a real SCHEDULER_SECRET is set
+    return bool(given) and hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
 
 
 def _build_extract_parts(
@@ -297,7 +310,7 @@ async def run_scheduled_job(
 ) -> dict[str, Any]:
     """Protected Cloud Scheduler route for daily/weekly planner & reminder jobs."""
     settings = get_settings()
-    if not x_scheduler_secret or x_scheduler_secret != settings.scheduler_secret:
+    if not _scheduler_secret_ok(x_scheduler_secret, settings.scheduler_secret):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid scheduler secret.",
@@ -312,15 +325,21 @@ async def run_scheduled_job(
         .stream()
     ]
     processed = 0
+    failed = 0
     for uid, profile in users:
         if not profile.get("uniId"):
             continue
-        await tracker_service.rebuild_plan_for_user(
-            db,
-            uid=uid,
-            profile=profile,
-            trigger=f"scheduler.{name}",
-            notify=(name == "reminder"),
-        )
+        try:
+            await tracker_service.rebuild_plan_for_user(
+                db,
+                uid=uid,
+                profile=profile,
+                trigger=f"scheduler.{name}",
+                notify=(name == "reminder"),
+            )
+        except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
+            logger.exception("Scheduled %s job failed for one user", name)
+            failed += 1
+            continue
         processed += 1
-    return {"job": name, "processedUsers": processed}
+    return {"job": name, "processedUsers": processed, "failedUsers": failed}

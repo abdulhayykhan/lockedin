@@ -113,3 +113,29 @@ def delete_item_chunks(db: Any, uid: str, item_id: str) -> int:
             batch.delete(ref)
         batch.commit()
     return len(refs)
+
+
+SHARE_TEXT_LIMIT = 30000
+
+
+def item_share_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> str:
+    """Everything another student could read once the item is shared, for Moderation."""
+    parts: list[str] = [
+        data.get("title") or "",
+        data.get("summary") or "",
+        data.get("text") or "",
+        " ".join(data.get("keyPoints") or []),
+    ]
+    for card in data.get("flashcards") or []:
+        if isinstance(card, dict):
+            parts.append(f"{card.get('question') or ''} {card.get('answer') or ''}")
+    chunks = [
+        snap.to_dict() or {}
+        for snap in db.collection(CHUNKS)
+        .where(filter=FieldFilter("itemId", "==", item_id))
+        .where(filter=FieldFilter("uid", "==", uid))
+        .stream()
+    ]
+    chunks.sort(key=lambda c: c.get("index") or 0)
+    parts.extend(c.get("text") or "" for c in chunks)
+    return "\n".join(p for p in parts if p).strip()[:SHARE_TEXT_LIMIT]

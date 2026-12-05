@@ -20,6 +20,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.auth import CurrentUser, get_current_user, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.agents.moderation import ModerationResult  # noqa: E402
+from app.models.tracker import (  # noqa: E402
+    DeadlineExtractResult,
+    ExtractedDeadline,
+    PlannerResult,
+    ReminderItem,
+    ReminderResult,
+    StudyTask,
+)
 from app.models.vault import (  # noqa: E402
     Flashcard,
     LectureDigestResult,
@@ -170,3 +178,91 @@ def client(db, fake_storage, stubs):
 
 def auth(uid: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {uid}"}
+
+
+@pytest.fixture
+def tracker_setup(db, monkeypatch):
+    """Seed a section with CR (alice) and classmates (bob, dave, erin) + stub tracker agents."""
+    db.collection("users").document("alice").update(
+        {"role": "cr", "sectionIds": ["BSCS-3A-CS2001"]}
+    )
+    db.collection("users").document("bob").update(
+        {"role": "student", "sectionIds": ["BSCS-3A-CS2001"]}
+    )
+    for uid in ("dave", "erin"):
+        db.collection("users").document(uid).set(
+            {
+                "uid": uid,
+                "email": f"{uid}@nu.edu.pk",
+                "uniId": UNI,
+                "role": "student",
+                "semester": 3,
+                "courses": ["CS2001"],
+                "sectionIds": ["BSCS-3A-CS2001"],
+                "onboarded": True,
+            }
+        )
+    db.collection("universities").document(UNI).collection("sections").document(
+        "BSCS-3A-CS2001"
+    ).set(
+        {
+            "id": "BSCS-3A-CS2001",
+            "uniId": UNI,
+            "courseId": "CS2001",
+            "crUid": "alice",
+            "members": ["alice", "bob", "dave", "erin"],
+        }
+    )
+
+    from app.agents import deadline_tracker, planner, reminder
+
+    calls = []
+
+    async def fake_extract(parts, courses, today_iso, user_id):
+        calls.append("deadline_tracker")
+        return DeadlineExtractResult(
+            deadlines=[
+                ExtractedDeadline(
+                    title="Quiz 2: AVL & Heaps",
+                    type="quiz",
+                    courseCode="CS2001",
+                    courseId="CS2001",
+                    dueAt="2026-12-11T10:00:00",
+                    topics=["AVL Trees", "Heaps"],
+                )
+            ]
+        )
+
+    async def fake_planner(deadlines, courses, weak_topics, today_iso, user_id):
+        calls.append("planner")
+        return PlannerResult(
+            summary=f"Plan covering {len(deadlines)} deadline(s)",
+            tasks=[
+                StudyTask(
+                    id="task-1",
+                    date=today_iso,
+                    title="Revise AVL rotations",
+                    courseId="CS2001",
+                    durationMins=60,
+                    priority="high",
+                    done=False,
+                )
+            ],
+        )
+
+    async def fake_reminder(deadlines, tasks, today_iso, user_id):
+        calls.append("reminder")
+        return ReminderResult(
+            reminders=[
+                ReminderItem(
+                    title="Upcoming Quiz 2",
+                    body="CS2001 Quiz 2 is coming up on 2026-12-11.",
+                    urgency="high",
+                )
+            ]
+        )
+
+    monkeypatch.setattr(deadline_tracker, "run", fake_extract)
+    monkeypatch.setattr(planner, "run", fake_planner)
+    monkeypatch.setattr(reminder, "run", fake_reminder)
+    return calls

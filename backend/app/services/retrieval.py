@@ -45,19 +45,13 @@ async def retrieve_study_context(
         .where(filter=FieldFilter("uniId", "==", uni_id))
         .stream()
     )
+    member_sections = set(section_ids)
     accessible_items: dict[str, dict[str, Any]] = {}
     for snap in vault_snaps:
         data = snap.to_dict() or {}
         vis = data.get("visibility", "private")
         is_owner = data.get("uid") == uid
-        is_section_shared = (
-            vis == "section"
-            and data.get("sectionId") in set(section_ids)
-        ) or (
-            vis == "section"
-            and data.get("courseId")
-            and any(data.get("courseId") in sid for sid in section_ids)
-        )
+        is_section_shared = vis == "section" and data.get("sectionId") in member_sections
         is_uni_shared = vis in ("university", "public")
         if not (is_owner or is_section_shared or is_uni_shared):
             continue

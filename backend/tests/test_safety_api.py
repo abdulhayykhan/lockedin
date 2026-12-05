@@ -34,13 +34,16 @@ def test_moderation_escalates_borderline_to_reports(client, db, stubs):
         headers=auth("bob"),
         json={"kind": "question", "title": "Exam policy?", "content": "Is sharing old lab reports allowed?", "visibility": "university"},
     )
-    assert r.status_code == 200
+    assert r.status_code == 409
+    assert "Held for review" in r.json()["detail"]
+    assert db.all("posts") == {}
     reports = db.all("reports")
     assert len(reports) == 1
     assert next(iter(reports.values()))["status"] == "pending_university_admin"
 
 
 def test_vault_share_runs_moderation_and_supports_undo(client, db, stubs):
+    db.collection("users").document("bob").update({"sectionIds": ["CS2001-A"]})
     db.collection("vaultItems").document("v-share").set(
         {
             "uid": "bob",
@@ -54,7 +57,7 @@ def test_vault_share_runs_moderation_and_supports_undo(client, db, stubs):
     r_vis = client.patch(
         "/api/vault/items/v-share/visibility",
         headers=auth("bob"),
-        json={"visibility": "section"},
+        json={"visibility": "section", "sectionId": "CS2001-A"},
     )
     assert r_vis.status_code == 200
     assert r_vis.json()["item"]["visibility"] == "section"

@@ -1,11 +1,26 @@
 """Pydantic schemas for Phase 3 Smart Tracker (deadlines, plans, notifications)."""
 
+from datetime import date, datetime
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, field_validator
 
 DeadlineType = Literal["quiz", "assignment", "presentation", "lab", "midterm", "final", "other"]
 DeadlineStatus = Literal["confirmed", "unconfirmed", "conflict"]
 PriorityLevel = Literal["low", "medium", "high"]
+
+
+def _iso_due(value: str) -> str:
+    """Accept only ISO-8601 dates (YYYY-MM-DD) or datetimes, so calendars and reminders can sort them."""
+    value = value.strip()
+    try:
+        if len(value) == 10:
+            date.fromisoformat(value)
+        else:
+            datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("Use an ISO date like 2026-12-15 or 2026-12-15T10:00:00.") from exc
+    return value
 
 
 class ExtractedDeadline(BaseModel):
@@ -46,6 +61,11 @@ class DeadlinePublishItem(BaseModel):
     notes: str = Field(default="", max_length=300)
     source: Literal["cr", "student", "outline", "agent"] = "cr"
 
+    @field_validator("dueAt")
+    @classmethod
+    def _check_due(cls, value: str) -> str:
+        return _iso_due(value)
+
 
 class PublishDeadlinesRequest(BaseModel):
     """Payload for CR publish or student proposal."""
@@ -58,6 +78,11 @@ class ResolveConflictRequest(BaseModel):
 
     chosenDueAt: str = Field(..., min_length=4, max_length=64)
     chosenTitle: Optional[str] = Field(default=None, max_length=140)
+
+    @field_validator("chosenDueAt")
+    @classmethod
+    def _check_due(cls, value: str) -> str:
+        return _iso_due(value)
 
 
 class StudyTask(BaseModel):

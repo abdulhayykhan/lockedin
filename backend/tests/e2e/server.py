@@ -28,7 +28,8 @@ from fastapi import Header, HTTPException, Request  # noqa: E402
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
-from app.agents import lecture_digest, organizer, outline_parser  # noqa: E402
+from app.agents import lecture_digest, moderation, organizer, outline_parser  # noqa: E402
+from app.agents.moderation import ModerationResult  # noqa: E402
 from app.auth import CurrentUser, get_current_user, get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.vault import LectureDigestResult, OrganizerResult, OutlineParserResult  # noqa: E402
@@ -53,6 +54,21 @@ for uid, name in (("alice", "Alice Khan"), ("bob", "Bilal Ahmed"), ("carol", "Ca
     db.collection("users").document(uid).update(
         {"name": name, "uniName": "FAST NUCES (Karachi)", "degree": "BSCS", "sectionName": "A", "sectionIds": []}
     )
+# One Data Structures section led by alice (CR); bob is a CR-role student of another section.
+db.collection("universities").document("fast-nuces").collection("sections").document("BSCS-3A-CS2001").set(
+    {
+        "id": "BSCS-3A-CS2001", "uniId": "fast-nuces", "courseId": "CS2001", "courseCode": "CS2001",
+        "courseTitle": "Data Structures", "crUid": "alice", "members": ["alice", "bob"],
+    }
+)
+db.collection("users").document("alice").update({"role": "cr", "sectionIds": ["BSCS-3A-CS2001"]})
+db.collection("users").document("bob").update({"role": "cr", "sectionIds": ["BSCS-3A-CS2001"]})
+db.collection("vaultItems").document("e2e-shared").set(
+    {
+        "uid": "bob", "uniId": "fast-nuces", "courseId": "CS2001", "title": "Heaps cheat sheet",
+        "summary": "Binary heap operations", "visibility": "university", "createdAt": "2026-12-01T00:00:00",
+    }
+)
 blob_store = FakeStorage()
 blob_types: dict[str, str] = {}
 
@@ -99,6 +115,10 @@ async def fake_outline(parts, title, user_id):
     )
 
 
+async def fake_moderation(text, *, context, user_id):
+    return ModerationResult(decision="allow", reason="E2E harness allows everything.")
+
+
 async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT"):
     return [[0.0, 0.1, 0.2] for _ in texts]
 
@@ -107,6 +127,7 @@ organizer.run = fake_organizer
 lecture_digest.run = fake_digest
 outline_parser.run = fake_outline
 embeddings.embed_texts = fake_embed
+moderation.run = fake_moderation
 storage.read_bytes = blob_store.read_bytes
 storage.delete_blob = blob_store.delete_blob
 

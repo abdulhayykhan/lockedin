@@ -17,7 +17,12 @@ async function loadSection(sectionId) {
   if (!sectionId) return;
   const res = await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}`);
   const sec = res.section;
-  const isCr = sec.crUid === ctx.user.uid || ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
+  // Mirrors section_sync.is_section_cr on the server.
+  const role = ctx.profile.role;
+  const isCr =
+    ["university_admin", "platform_admin"].includes(role) ||
+    sec.crUid === ctx.user.uid ||
+    (role === "cr" && !sec.crUid);
 
   sectionMeta.textContent = `${sec.courseCode || sec.courseId} — ${sec.courseTitle || ""} • ${(sec.members || []).length} member(s)`;
 

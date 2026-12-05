@@ -43,8 +43,7 @@ def _load_member_profiles(db: Any, member_uids: list[str]) -> list[dict[str, Any
         members.append(
             {
                 "uid": uid,
-                "name": d.get("name") or d.get("email") or uid,
-                "email": d.get("email"),
+                "name": d.get("name") or "Student",
                 "skills": d.get("skills") or [],
             }
         )

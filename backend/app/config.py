@@ -20,7 +20,8 @@ class Settings(BaseSettings):
     storage_bucket: str = "lockedin-karachi-2026.firebasestorage.app"
 
     frontend_origin: str = "http://localhost:5500"
-    scheduler_secret: str = "dev-scheduler-secret"
+    # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET (16+ chars) is set.
+    scheduler_secret: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

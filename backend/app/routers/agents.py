@@ -75,8 +75,11 @@ def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
             detail="The item this action shared no longer exists.",
         )
     prev = undo.get("previousVisibility", "private")
-    item_ref.update({"visibility": prev, "updatedAt": utc_now()})
-    data["visibility"] = prev
+    updates = {"visibility": prev, "updatedAt": utc_now()}
+    if "previousSectionId" in undo:
+        updates["sectionId"] = undo["previousSectionId"]
+    item_ref.update(updates)
+    data.update(updates)
     return {"item": public_item(undo["itemId"], data)}
 
 

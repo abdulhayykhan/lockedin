@@ -3,7 +3,7 @@
 Only the subset of the Firestore client API that the app uses is implemented:
 collections, documents, subcollections, get/set/update/delete, add, where with
 FieldFilter (==, !=, <, <=, >, >=, in, array_contains), order_by, limit, stream,
-batches and ArrayUnion/ArrayRemove/DELETE_FIELD transforms.
+batches and ArrayUnion/ArrayRemove/Increment/DELETE_FIELD transforms.
 """
 
 import copy
@@ -32,6 +32,8 @@ def _apply_transforms(current: dict[str, Any], updates: dict[str, Any]) -> dict[
             result[key] = existing
         elif isinstance(value, transforms.ArrayRemove):
             result[key] = [v for v in (result.get(key) or []) if v not in value.values]
+        elif isinstance(value, transforms.Increment):
+            result[key] = (result.get(key) or 0) + value.value
         elif value is transforms.SERVER_TIMESTAMP:
             result[key] = "SERVER_TIMESTAMP"
         else:

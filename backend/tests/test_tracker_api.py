@@ -1,104 +1,6 @@
 """Tests for Phase 3 Smart Tracker: extraction, Section Sync, Planner, Reminder, and jobs."""
 
-import pytest
-
-from app.models.tracker import (
-    DeadlineExtractResult,
-    ExtractedDeadline,
-    PlannerResult,
-    ReminderItem,
-    ReminderResult,
-    StudyTask,
-)
 from tests.conftest import UNI, auth
-
-
-@pytest.fixture
-def tracker_setup(db, monkeypatch):
-    """Seed a section with CR (alice) and classmates (bob, dave, erin) + stub tracker agents."""
-    db.collection("users").document("alice").update(
-        {"role": "cr", "sectionIds": ["BSCS-3A-CS2001"]}
-    )
-    db.collection("users").document("bob").update(
-        {"role": "student", "sectionIds": ["BSCS-3A-CS2001"]}
-    )
-    for uid in ("dave", "erin"):
-        db.collection("users").document(uid).set(
-            {
-                "uid": uid,
-                "email": f"{uid}@nu.edu.pk",
-                "uniId": UNI,
-                "role": "student",
-                "semester": 3,
-                "courses": ["CS2001"],
-                "sectionIds": ["BSCS-3A-CS2001"],
-                "onboarded": True,
-            }
-        )
-    db.collection("universities").document(UNI).collection("sections").document(
-        "BSCS-3A-CS2001"
-    ).set(
-        {
-            "id": "BSCS-3A-CS2001",
-            "uniId": UNI,
-            "courseId": "CS2001",
-            "crUid": "alice",
-            "members": ["alice", "bob", "dave", "erin"],
-        }
-    )
-
-    from app.agents import deadline_tracker, planner, reminder
-
-    calls = []
-
-    async def fake_extract(parts, courses, today_iso, user_id):
-        calls.append("deadline_tracker")
-        return DeadlineExtractResult(
-            deadlines=[
-                ExtractedDeadline(
-                    title="Quiz 2: AVL & Heaps",
-                    type="quiz",
-                    courseCode="CS2001",
-                    courseId="CS2001",
-                    dueAt="2026-12-11T10:00:00",
-                    topics=["AVL Trees", "Heaps"],
-                )
-            ]
-        )
-
-    async def fake_planner(deadlines, courses, weak_topics, today_iso, user_id):
-        calls.append("planner")
-        return PlannerResult(
-            summary=f"Plan covering {len(deadlines)} deadline(s)",
-            tasks=[
-                StudyTask(
-                    id="task-1",
-                    date=today_iso,
-                    title="Revise AVL rotations",
-                    courseId="CS2001",
-                    durationMins=60,
-                    priority="high",
-                    done=False,
-                )
-            ],
-        )
-
-    async def fake_reminder(deadlines, tasks, today_iso, user_id):
-        calls.append("reminder")
-        return ReminderResult(
-            reminders=[
-                ReminderItem(
-                    title="Upcoming Quiz 2",
-                    body="CS2001 Quiz 2 is coming up on 2026-12-11.",
-                    urgency="high",
-                )
-            ]
-        )
-
-    monkeypatch.setattr(deadline_tracker, "run", fake_extract)
-    monkeypatch.setattr(planner, "run", fake_planner)
-    monkeypatch.setattr(reminder, "run", fake_reminder)
-    return calls
 
 
 def test_extract_from_text_and_screenshot(client, fake_storage, tracker_setup):
@@ -213,7 +115,7 @@ def test_student_three_confirmations_and_conflict_resolution(client, tracker_set
     assert r_res.json()["deadline"]["status"] == "confirmed"
 
 
-def test_task_toggle_and_scheduler_secret(client, tracker_setup):
+def test_task_toggle_and_scheduler_secret(client, tracker_setup, monkeypatch):
     client.post("/api/tracker/plan/rebuild", headers=auth("bob"))
     r_tog = client.patch(
         "/api/tracker/plan/tasks/task-1",
@@ -223,10 +125,22 @@ def test_task_toggle_and_scheduler_secret(client, tracker_setup):
     assert r_tog.status_code == 200
     assert r_tog.json()["plan"]["tasks"][0]["done"] is True
 
+    from app.config import get_settings
+
+    settings = get_settings()
+    # No secret configured: every call is refused, even one sending an empty or placeholder value.
+    monkeypatch.setattr(settings, "scheduler_secret", "")
+    assert client.post("/api/jobs/planner", headers={"X-Scheduler-Secret": ""}).status_code == 403
+    monkeypatch.setattr(settings, "scheduler_secret", "dev-scheduler-secret")
+    r_placeholder = client.post("/api/jobs/planner", headers={"X-Scheduler-Secret": "dev-scheduler-secret"})
+    assert r_placeholder.status_code == 403
+
+    secret = "test-scheduler-secret-0123456789"
+    monkeypatch.setattr(settings, "scheduler_secret", secret)
     # Scheduler rejects bad secret
     r_bad = client.post("/api/jobs/planner", headers={"X-Scheduler-Secret": "wrong"})
     assert r_bad.status_code == 403
 
-    r_job = client.post("/api/jobs/reminder", headers={"X-Scheduler-Secret": "dev-scheduler-secret"})
+    r_job = client.post("/api/jobs/reminder", headers={"X-Scheduler-Secret": secret})
     assert r_job.status_code == 200
     assert r_job.json()["processedUsers"] >= 2

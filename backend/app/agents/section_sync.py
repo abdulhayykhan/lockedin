@@ -1,6 +1,5 @@
 """Section Sync logic (#20): distributes CR-confirmed deadlines, collects student confirmations, and flags conflicts."""
 
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -13,6 +12,17 @@ CONFIRMATION_THRESHOLD = 3
 
 def _due_day(due_at: str) -> str:
     return (due_at or "").strip()[:10]
+
+
+ADMIN_ROLES = ("university_admin", "platform_admin")
+
+
+def is_section_cr(section: dict[str, Any], uid: str, role: str) -> bool:
+    """The section's own CR, or an admin. A CR-role user only leads sections that name no other CR."""
+    if role in ADMIN_ROLES:
+        return True
+    cr_uid = section.get("crUid")
+    return cr_uid == uid or (role == "cr" and not cr_uid)
 
 
 def get_section_or_403(
@@ -29,15 +39,14 @@ def get_section_or_403(
     user_data = user_snap.to_dict() if user_snap.exists else {}
     role = user_data.get("role", "student")
 
-    if uid not in members and role not in ("university_admin", "platform_admin"):
+    if uid not in members and role not in ADMIN_ROLES:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this section.",
         )
 
     if require_cr:
-        is_cr = data.get("crUid") == uid or role in ("cr", "university_admin", "platform_admin")
-        if not is_cr:
+        if not is_section_cr(data, uid, role):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the Section CR or University Admin can publish confirmed deadlines directly.",
@@ -56,6 +65,14 @@ def sync_section_deadlines(
 ) -> dict[str, Any]:
     """Create deadlines for a section, flagging conflicts when dates disagree."""
     section_id = section["id"]
+    section_course = section.get("courseId")
+    if section_course:
+        wrong = sorted({i["courseId"] for i in items if i["courseId"] != section_course})
+        if wrong:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"This section is for {section_course}; deadlines for {', '.join(wrong)} belong elsewhere.",
+            )
     now = utc_now()
     existing_snaps = list(
         db.collection("deadlines")
@@ -94,9 +111,13 @@ def sync_section_deadlines(
         if conflict_target and not is_cr_publish:
             dl_status = "conflict"
             conflict_with = conflict_target["id"]
-            db.collection("deadlines").document(conflict_target["id"]).update(
-                {"status": "conflict", "updatedAt": now}
-            )
+            # A student's different date is flagged for the CR, but it never demotes a
+            # deadline the CR or the class already confirmed.
+            if conflict_target.get("status") != "confirmed" and not conflict_target.get("confirmedByCr"):
+                db.collection("deadlines").document(conflict_target["id"]).update(
+                    {"status": "conflict", "updatedAt": now}
+                )
+                conflict_target["status"] = "conflict"
 
         doc_ref = db.collection("deadlines").document()
         dl_doc = {
@@ -158,7 +179,7 @@ def confirm_deadline(
     section = get_section_or_403(db, uni_id, data["sectionId"], uid, require_cr=False)
     user_snap = db.collection("users").document(uid).get()
     role = (user_snap.to_dict() or {}).get("role", "student") if user_snap.exists else "student"
-    is_cr = section.get("crUid") == uid or role in ("cr", "university_admin", "platform_admin")
+    is_cr = is_section_cr(section, uid, role)
 
     confirmations = list(data.get("confirmations") or [])
     if uid not in confirmations:

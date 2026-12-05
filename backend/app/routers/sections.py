@@ -9,7 +9,7 @@ from app.agents import moderation, section_sync
 from app.agents.runs import utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.collaboration import PinToggleRequest, ShareNoteRequest
-from app.services.vault_store import VAULT, load_profile, public_item
+from app.services.vault_store import VAULT, item_share_text, load_profile, public_item
 
 router = APIRouter(prefix="/api/sections", tags=["sections"])
 
@@ -57,7 +57,12 @@ async def get_section_space(
         vis = d.get("visibility", "private")
         if vis not in ("section", "university", "public"):
             continue
-        if d.get("sectionId") != section_id and d.get("courseId") != course_id:
+        # Section-only items belong to the section they were shared with; university and
+        # public items of the same course show in every section of that course.
+        if vis == "section":
+            if d.get("sectionId") != section_id:
+                continue
+        elif not course_id or d.get("courseId") != course_id:
             continue
         item = public_item(s.id, d)
         item["pinned"] = bool(d.get("pinned", False))
@@ -96,29 +101,35 @@ async def create_section_note(
     section = section_sync.get_section_or_403(
         db, uni_id, section_id, user.uid, require_cr=False
     )
-    await moderation.enforce_moderation(
-        db,
-        uid=user.uid,
-        uni_id=uni_id,
-        text=f"{req.title}\n{req.content}",
-        context=f"section.note ({section_id})",
-        trigger="section.note",
-    )
-    now = utc_now()
-
+    v_ref = None
+    shared_text = ""
     if req.vaultItemId:
         v_ref = db.collection(VAULT).document(req.vaultItemId)
         v_snap = v_ref.get()
         v_data = v_snap.to_dict() if v_snap.exists else None
         if not v_data or v_data.get("uid") != user.uid:
             raise HTTPException(status_code=404, detail="Vault item not found.")
+        shared_text = item_share_text(db, user.uid, req.vaultItemId, v_data)
+
+    await moderation.enforce_moderation(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        text="\n".join(p for p in (req.title, req.content, shared_text) if p),
+        context=f"section.note ({section_id})",
+        trigger="section.note",
+        item_id=req.vaultItemId,
+    )
+    now = utc_now()
+
+    if v_ref is not None:
         v_ref.update({"visibility": "section", "sectionId": section_id, "updatedAt": now})
 
     note_ref = db.collection("notesHub").document()
     note_doc = {
         "id": note_ref.id,
         "uid": user.uid,
-        "authorName": profile.get("name", user.email),
+        "authorName": profile.get("name") or "Student",
         "uniId": uni_id,
         "sectionId": section_id,
         "courseId": section.get("courseId"),

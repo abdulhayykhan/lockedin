@@ -64,6 +64,13 @@ def get_current_user(
 
     uid = decoded["uid"]
     email = decoded.get("email")
+    # The university tenant comes from the email domain, so the address must be proven:
+    # email-link sign-in verifies it; unverified password sign-ups must not get in.
+    if not email or decoded.get("email_verified") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Verify your university email before using lockedin.",
+        )
 
     role = "student"
     uni_id = None

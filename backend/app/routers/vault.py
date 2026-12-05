@@ -17,6 +17,7 @@ from app.services.vault_store import (
     delete_item_chunks,
     filed_in_label,
     get_owned_item,
+    item_share_text,
     load_profile,
     load_user_courses,
     public_item,
@@ -102,16 +103,19 @@ async def update_visibility(
     uni_id = profile["uniId"]
     ref, data = get_owned_item(db, user.uid, item_id)
     previous_vis = data.get("visibility", "private")
+    previous_section = data.get("sectionId")
+
+    section_id: Optional[str] = None
+    if payload.visibility == "section":
+        section_id = payload.sectionId
+        if not section_id or section_id not in (profile.get("sectionIds") or []):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Choose one of your own sections to share with.",
+            )
 
     if payload.visibility != "private":
-        text = "\n".join(
-            [
-                data.get("title") or "",
-                data.get("summary") or "",
-                data.get("text") or "",
-                " ".join(data.get("keyPoints") or []),
-            ]
-        ).strip()
+        text = item_share_text(db, user.uid, item_id, data)
         await moderation.enforce_moderation(
             db,
             uid=user.uid,
@@ -126,8 +130,8 @@ async def update_visibility(
         "visibility": payload.visibility,
         "updatedAt": utc_now(),
     }
-    if payload.sectionId:
-        updates["sectionId"] = payload.sectionId
+    if section_id:
+        updates["sectionId"] = section_id
     ref.update(updates)
     data.update(updates)
 
@@ -139,7 +143,12 @@ async def update_visibility(
         trigger="vault.visibility",
         input_summary=f"{data.get('title')} → {payload.visibility}",
         output_summary=f"Updated visibility from {previous_vis} to {payload.visibility}",
-        undo={"type": "vault.visibility", "itemId": item_id, "previousVisibility": previous_vis},
+        undo={
+            "type": "vault.visibility",
+            "itemId": item_id,
+            "previousVisibility": previous_vis,
+            "previousSectionId": previous_section,
+        },
         item_id=item_id,
     )
     return {"item": public_item(item_id, data), "runId": run_id}

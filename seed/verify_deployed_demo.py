@@ -1,13 +1,13 @@
 """End-to-end 7-step demo verification against the deployed Cloud Run + Firebase Hosting app."""
 
 import os
-import sys
+
 import httpx
 
 HOSTING_URL = "https://lockedin-karachi-2026.web.app"
 API_URL = "https://lockedin-api-537643790748.asia-south1.run.app"
 WEB_API_KEY = "AIzaSyD00g4BTWq584mE3KhIwLZ0fVUR75GY6R4"
-DEMO_PW = os.environ.get("DEMO_USER_PASSWORD", "LockedInDemo#2026")
+DEMO_PW = os.environ.get("DEMO_USER_PASSWORD", "")
 
 
 def sign_in(client: httpx.Client, email: str) -> str:
@@ -20,6 +20,8 @@ def sign_in(client: httpx.Client, email: str) -> str:
 
 
 def run_demo() -> None:
+    if not DEMO_PW:
+        raise SystemExit("Set DEMO_USER_PASSWORD to the demo accounts' password first.")
     with httpx.Client(timeout=60.0) as client:
         # 0. Verify Hosting pages & Cloud Run health + CORS
         for page in [
