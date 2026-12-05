@@ -2,57 +2,285 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>lockedin — Your degree, locked in.</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>lockedin — Your whole semester, locked in</title>
+  <meta name="description" content="Lectures, slides, deadlines and study plans for every course, organized by AI agents. Built for students at Karachi's tech universities." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,600..800&amp;display=swap" />
+  <meta name="theme-color" content="#17153b" />
+  <script>try{var t=localStorage.getItem("lockedin_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/pages/home.css" />
 </head>
-<body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a href="index.html" class="brand">lockedin</a>
-      <nav class="nav-actions">
-        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
-        <a href="login.html" class="btn btn-primary">Sign in</a>
+<body class="home">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header site-header-ink">
+    <div class="container site-header-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg></span>
+        <span>lockedin</span>
+      </a>
+      <nav class="site-links" aria-label="Sections">
+        <a href="#week">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#trust">Privacy &amp; safety</a>
+        <a href="#faq">FAQ</a>
       </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light or dark theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6.5 6.5 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <a href="login.html" class="btn btn-highlight">Sign in</a>
+      </div>
     </div>
   </header>
 
-  <main class="container hero">
-    <span class="badge">Karachi Tech Universities • v1.0</span>
-    <h1>Your degree, locked in.</h1>
-    <p class="lead">
-      One place for every lecture, slide, deadline, study plan, and peer across
-      Karachi's tech universities — powered by 35 Google ADK &amp; Gemini agents.
-    </p>
-    <div class="hero-actions">
-      <a href="login.html" class="btn btn-primary">Get started with university email</a>
-      <button id="check-health-btn" class="btn btn-secondary" type="button">Check API Health</button>
-    </div>
-    <p id="health-status" class="status-text" aria-live="polite"></p>
+  <main id="main" tabindex="-1">
+    <!-- Hero: the semester stack -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-kicker">For students at 13 Karachi tech universities</p>
+          <h1 id="hero-title" class="hero-title">Your whole semester, locked&nbsp;in.</h1>
+          <p class="hero-lead">
+            Upload a lecture and it lands in the right course and week. Paste a WhatsApp
+            announcement and the deadline reaches your whole section. lockedin plans your
+            week and quizzes you before the exam.
+          </p>
+          <div class="hero-actions">
+            <a href="login.html" class="btn btn-highlight btn-lg">Sign in with university email</a>
+            <a href="#week" class="btn btn-on-ink btn-lg">See how a week works</a>
+          </div>
+          <p class="hero-note">Free for students. Sign in with a verified email from your university.</p>
+        </div>
+
+        <div class="scene" aria-hidden="true">
+          <div class="rig" id="rig">
+            <!-- App window (back layer) -->
+            <div class="plane window" style="--z: 0em">
+              <div class="win-side">
+                <span class="win-logo"></span>
+                <span class="win-dot is-on"></span><span class="win-dot"></span><span class="win-dot"></span><span class="win-dot"></span>
+              </div>
+              <div class="win-body">
+                <p class="win-hello">Good morning, Ayesha</p>
+                <p class="win-sub">BSCS, semester 3, section A</p>
+                <div class="win-cols">
+                  <div class="win-card">
+                    <p class="win-card-title">Today</p>
+                    <p class="win-task is-done"><span></span>Revise AVL rotations</p>
+                    <p class="win-task"><span></span>Heaps practice set</p>
+                    <p class="win-task"><span></span>Read DB normal forms</p>
+                  </div>
+                  <div class="win-card">
+                    <p class="win-card-title">Vault</p>
+                    <p class="win-file"><i class="ft-pdf"></i>Lecture 9 – AVL Trees</p>
+                    <p class="win-file"><i class="ft-ppt"></i>Week 5 slides</p>
+                    <p class="win-file"><i class="ft-doc"></i>Lab 6 handout</p>
+                  </div>
+                </div>
+                <div class="win-bar"><span style="--w: 72%"></span></div>
+              </div>
+            </div>
+
+            <!-- Deadline card -->
+            <div class="plane chip deadline" style="--z: 6em">
+              <p class="chip-label">CS2001 Data Structures</p>
+              <p class="chip-title">Quiz 2: AVL &amp; Heaps</p>
+              <p class="chip-row"><span class="chip-date">Thu 11 Dec, 10:00</span><span class="chip-ok">Confirmed by CR</span></p>
+            </div>
+
+            <!-- Agent action card -->
+            <div class="plane chip agent" style="--z: 9em">
+              <span class="agent-icon"></span>
+              <p><strong>Organizer</strong> filed “Lecture 9” into CS2001, week 5</p>
+              <span class="agent-undo">Undo</span>
+            </div>
+
+            <!-- Exam readiness -->
+            <div class="plane chip ready" style="--z: 7.5em">
+              <span class="ring" style="--p: 82"><b>82%</b></span>
+              <p><strong>Midterm ready</strong><br />2 weak topics left</p>
+            </div>
+
+            <!-- The lock -->
+            <div class="plane lock" style="--z: 12em">
+              <svg viewBox="0 0 48 48"><path class="shackle" d="M15 22v-6a9 9 0 0 1 18 0v6" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><rect x="9" y="21" width="30" height="21" rx="6" fill="currentColor"/><circle cx="24" cy="31.5" r="3"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="container unis">
+        <p class="unis-label">Works with your university email at</p>
+        <ul class="unis-list">
+          <li>FAST NUCES</li><li>NED UET</li><li>IBA</li><li>Dawood UET</li><li>Sir Syed UET</li>
+          <li>UBIT</li><li>SZABIST</li><li>Bahria University</li><li>DHA Suffa</li><li>MAJU</li>
+          <li>Iqra University</li><li>Hamdard University</li><li>PNEC (NUST)</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- A week with lockedin: a real sequence, so the days are the markers -->
+    <section id="week" class="section" aria-labelledby="week-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="week-title">One week with lockedin</h2>
+          <p>You keep studying the way you do now. The busywork around it happens on its own.</p>
+        </div>
+        <ol class="week">
+          <li class="day">
+            <p class="day-name">Monday</p>
+            <h3>Upload the lecture once</h3>
+            <p>Drop in the PDF or slides. The Organizer files it under the right course and week, writes a summary and makes flashcards.</p>
+            <div class="mini mini-file"><i class="ft-pdf"></i><span>Lecture 9 – AVL Trees.pdf</span><em>CS2001, week 5</em></div>
+          </li>
+          <li class="day">
+            <p class="day-name">Tuesday</p>
+            <h3>Catch every deadline</h3>
+            <p>Paste the class group message or a screenshot. The quiz date is read, your CR confirms it, and it reaches everyone in your section.</p>
+            <div class="mini mini-deadline"><span>Quiz 2</span><em>Thu 11 Dec</em><b>Confirmed</b></div>
+          </li>
+          <li class="day">
+            <p class="day-name">Wednesday</p>
+            <h3>Know what to study today</h3>
+            <p>Your plan is rebuilt around what is due first and the topics you find hard, in short blocks you can actually finish.</p>
+            <div class="mini mini-task"><span class="tick"></span><span>Revise AVL rotations</span><em>60 min</em></div>
+          </li>
+          <li class="day">
+            <p class="day-name">Thursday</p>
+            <h3>Walk into the quiz ready</h3>
+            <p>Ask the Study Tutor about your own notes, then take a practice quiz made from them. Answers point back to the page they came from.</p>
+            <div class="mini mini-quiz"><span>Practice quiz</span><em>9 / 10</em></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Features: sized by how much of your day they cover -->
+    <section id="features" class="section section-alt" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="features-title">Everything your degree needs, in one place</h2>
+          <p>Fourteen tabs and three WhatsApp groups, replaced by one app that knows your courses.</p>
+        </div>
+        <div class="bento">
+          <article class="tile tile-vault">
+            <h3>Academic Vault</h3>
+            <p>Every lecture, slide, past paper and note, sorted by semester, course and week. Search finds the passage, not just the file.</p>
+            <ul class="tree" aria-label="Example vault folders">
+              <li>Semester 3
+                <ul>
+                  <li class="is-open">CS2001 Data Structures
+                    <ul><li>Week 4</li><li class="is-here">Week 5 <span>3 items</span></li></ul>
+                  </li>
+                  <li>CS2005 Database Systems</li>
+                </ul>
+              </li>
+            </ul>
+          </article>
+          <article class="tile tile-tracker">
+            <h3>Smart Tracker</h3>
+            <p>Deadlines from announcements, screenshots and course outlines, with reminders before each one.</p>
+          </article>
+          <article class="tile tile-study">
+            <h3>Study Tutor and exam prep</h3>
+            <p>Questions answered from your own material, practice quizzes, and a revision plan counting down to the exam.</p>
+          </article>
+          <article class="tile tile-section">
+            <h3>Section Space and groups</h3>
+            <p>Shared notes your class upvotes, CR-confirmed dates, and group projects split fairly by skill.</p>
+          </article>
+          <article class="tile tile-people">
+            <h3>Study buddies across campuses</h3>
+            <p>Find students taking the same course at other universities, join topic rooms, and share what helped.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trust -->
+    <section id="trust" class="section" aria-labelledby="trust-title">
+      <div class="container trust">
+        <div class="section-head">
+          <h2 id="trust-title">Your notes stay yours</h2>
+          <p>Everything starts private. You decide what to share, and every agent action can be undone.</p>
+        </div>
+        <ul class="trust-list">
+          <li>
+            <h3>Students only</h3>
+            <p>Sign-in needs a verified email from a supported university, so everyone you meet is a real classmate.</p>
+          </li>
+          <li>
+            <h3>You choose who sees each item</h3>
+            <p>Private, your section, your university or public. Change it any time.</p>
+          </li>
+          <li>
+            <h3>Checked before it is shared</h3>
+            <p>A safety check reviews posts, comments and shared notes for spam and abuse before anyone sees them.</p>
+          </li>
+          <li>
+            <h3>Every action on the record</h3>
+            <p>The activity log shows what each agent did with your files, with an Undo next to it.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section section-alt" aria-labelledby="faq-title">
+      <div class="container faq">
+        <div class="section-head">
+          <h2 id="faq-title">Questions</h2>
+        </div>
+        <div class="faq-list">
+          <details>
+            <summary>Who can use lockedin?</summary>
+            <p>Students at the 13 supported Karachi universities, including FAST NUCES, NED UET, IBA, SZABIST and Bahria. You sign in with your university email.</p>
+          </details>
+          <details>
+            <summary>Does it cost anything?</summary>
+            <p>No. lockedin is free for students.</p>
+          </details>
+          <details>
+            <summary>Can my classmates see my uploads?</summary>
+            <p>Not unless you share them. New items are private. You can share one with your section, your university or everyone, and take it back later.</p>
+          </details>
+          <details>
+            <summary>What if an agent files something in the wrong place?</summary>
+            <p>Move it yourself in a tap, or open Activity and press Undo next to that action.</p>
+          </details>
+          <details>
+            <summary>Does it work on my phone?</summary>
+            <p>Yes. lockedin is built for phones first and works in any modern browser, with nothing to install.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="container cta-inner">
+        <h2 id="cta-title">Start this semester locked in.</h2>
+        <p>Set up takes two minutes: sign in, pick your courses, and your section is waiting.</p>
+        <a href="login.html" class="btn btn-highlight btn-lg">Sign in with university email</a>
+      </div>
+    </section>
   </main>
 
-  <script type="module">
-    import { apiFetch } from "./js/lib/api.js";
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="brand">lockedin</p>
+      <p class="footer-note">Built in Karachi with Google ADK and Gemini.</p>
+      <div class="footer-status">
+        <button id="check-health-btn" class="btn btn-ghost" type="button">Check service status</button>
+        <p id="health-status" class="status-text" aria-live="polite"></p>
+      </div>
+    </div>
+  </footer>
 
-    const btn = document.getElementById("check-health-btn");
-    const statusEl = document.getElementById("health-status");
-    const themeBtn = document.getElementById("theme-toggle");
-
-    themeBtn?.addEventListener("click", () => {
-      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = next;
-    });
-
-    btn?.addEventListener("click", async () => {
-      statusEl.textContent = "Checking backend...";
-      try {
-        const data = await apiFetch("/api/health", { auth: false });
-        statusEl.textContent = `Backend OK (${data.service} • project: ${data.project})`;
-      } catch (err) {
-        statusEl.textContent = `Backend unreachable: ${err.message}`;
-      }
-    });
-  </script>
+  <script type="module" src="js/pages/home.js"></script>
 </body>
 </html>

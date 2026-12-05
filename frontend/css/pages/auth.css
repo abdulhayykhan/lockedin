@@ -1,0 +1,155 @@
+/* Sign-in and onboarding: one focused card; an ink panel beside it on wide screens. */
+
+.auth {
+  display: grid;
+  gap: 1.5rem;
+  width: min(1040px, 100% - 2rem);
+  margin: 1.5rem auto 3rem;
+}
+
+.auth-panel {
+  display: none;
+}
+
+.auth-card {
+  padding: 1.5rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.auth-card h1 {
+  margin-bottom: 0.5rem;
+}
+
+.auth-lead {
+  color: var(--muted);
+  margin-bottom: 1.5rem;
+}
+
+.auth-unis {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+.auth-unis summary {
+  font-weight: 700;
+}
+
+.auth-unis ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-unis li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.auth-unis li strong {
+  color: var(--text);
+}
+
+@media (min-width: 860px) {
+  .auth {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+    margin-top: 3rem;
+  }
+
+  .auth-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 2.25rem;
+    border-radius: var(--r-lg);
+    background:
+      radial-gradient(30rem 20rem at 100% 0%, rgba(91, 82, 238, 0.55), transparent 60%),
+      repeating-linear-gradient(to bottom, transparent 0 31px, rgba(255, 255, 255, 0.05) 31px 32px),
+      var(--ink);
+    color: #fff;
+    min-height: 460px;
+  }
+
+  .auth-panel-title {
+    margin: 0 0 1.25rem;
+    font-family: var(--font-display);
+    font-size: 2.2rem;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  .auth-points {
+    display: grid;
+    gap: 0.7rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: #d9daf2;
+  }
+
+  .auth-points li {
+    display: flex;
+    gap: 0.6rem;
+  }
+
+  .auth-points li::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    margin-top: 0.45rem;
+    flex-shrink: 0;
+    border-radius: 3px;
+    background: var(--highlighter);
+  }
+
+  .auth-card {
+    padding: 2.25rem;
+    align-self: center;
+  }
+}
+
+/* Onboarding: one wide card */
+.auth-wide {
+  width: min(760px, 100% - 2rem);
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.form-section {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.form-section h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.form-hint {
+  margin: -0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.custom-course {
+  display: grid;
+  gap: 0.6rem;
+}
+
+@media (min-width: 640px) {
+  .custom-course {
+    grid-template-columns: 1fr 1.5fr auto;
+  }
+}

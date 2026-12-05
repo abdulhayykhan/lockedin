@@ -95,7 +95,7 @@ async function openGroup(groupId) {
         method: "POST",
         body: JSON.stringify({ email: document.getElementById("invite-email").value.trim() }),
       });
-      showToast("Member invited!", "success");
+      showToast("Invite sent", "success");
       await openGroup(groupId);
     } catch (err) {
       showToast(err.message, "error");
@@ -111,7 +111,7 @@ async function openGroup(groupId) {
         method: "POST",
         body: JSON.stringify({ briefText: document.getElementById("brief-text").value.trim() }),
       });
-      showToast("Group Project Manager split the tasks!", "success");
+      showToast("Tasks split between your teammates", "success");
       await openGroup(groupId);
       await loadGroups();
     } catch (err) {
@@ -172,7 +172,7 @@ createForm?.addEventListener("submit", async (e) => {
       }),
     });
     createForm.reset();
-    showToast("Group created!", "success");
+    showToast("Group created", "success");
     await loadGroups();
     await openGroup(res.group.id);
   } catch (err) {

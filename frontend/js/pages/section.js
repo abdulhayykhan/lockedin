@@ -129,7 +129,7 @@ noteForm?.addEventListener("submit", async (e) => {
       }),
     });
     noteForm.reset();
-    showToast("Note shared to Notes Hub!", "success");
+    showToast("Shared with your section", "success");
     await loadSection(sectionId);
   } catch (err) {
     showToast(err.message, "error");

@@ -3,103 +3,105 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Onboarding — lockedin</title>
+  <title>Set up your profile — lockedin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,600..800&amp;display=swap" />
+  <meta name="theme-color" content="#17153b" />
+  <script>try{var t=localStorage.getItem("lockedin_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/pages/auth.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a href="index.html" class="brand">lockedin</a>
-      <nav class="nav-actions">
-        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
-        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
-      </nav>
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="index.html" class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg></span><span>lockedin</span></a>
+      <div class="nav-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light or dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6.5 6.5 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+        <button class="btn btn-ghost" type="button" data-signout><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg>Sign out</button>
+      </div>
     </div>
   </header>
 
-  <main class="container page-main">
-    <div class="card stack" style="max-width: 720px; margin-inline: auto;">
-      <span id="uni-badge" class="badge">Detecting university...</span>
-      <h1 style="margin: 0;">Set up your academic profile</h1>
-      <p class="lead" style="font-size: 1rem;">
-        Your university is locked from your verified email. Pick your degree, semester, section,
-        and courses so we can connect your Section Spaces.
-      </p>
+  <main id="main" tabindex="-1" class="auth auth-wide">
+    <section class="auth-card stack" aria-labelledby="onboarding-title">
+      <div>
+        <p id="uni-badge" class="badge">Finding your university…</p>
+        <h1 id="onboarding-title">Set up your profile</h1>
+        <p class="auth-lead">Your university comes from your verified email. Add your courses and we'll put you in your section.</p>
+      </div>
 
       <form id="onboarding-form" class="stack">
-        <div class="grid-2">
-          <div class="form-field">
-            <label for="name-input">Full name</label>
-            <input id="name-input" class="input" type="text" placeholder="Ayesha Khan" required />
-          </div>
-
-          <div class="form-field">
-            <label for="degree-select">Degree program</label>
-            <select id="degree-select" class="select" required></select>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="form-field">
-            <label for="semester-select">Current semester</label>
-            <select id="semester-select" class="select" required>
-              <option value="1">Semester 1</option>
-              <option value="2">Semester 2</option>
-              <option value="3" selected>Semester 3</option>
-              <option value="4">Semester 4</option>
-              <option value="5">Semester 5</option>
-              <option value="6">Semester 6</option>
-              <option value="7">Semester 7</option>
-              <option value="8">Semester 8</option>
-            </select>
-          </div>
-
-          <div class="form-field">
-            <label for="section-input">Section (e.g., A, B, 3A)</label>
-            <input id="section-input" class="input" type="text" placeholder="A" required maxlength="15" />
+        <div class="form-section">
+          <h2>About you</h2>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="name-input">Full name</label>
+              <input id="name-input" class="input" type="text" placeholder="Ayesha Khan" required autocomplete="name" />
+            </div>
+            <div class="form-field">
+              <label for="degree-select">Degree</label>
+              <select id="degree-select" class="select" required></select>
+            </div>
+            <div class="form-field">
+              <label for="semester-select">Semester</label>
+              <select id="semester-select" class="select" required>
+                <option value="1">Semester 1</option>
+                <option value="2">Semester 2</option>
+                <option value="3" selected>Semester 3</option>
+                <option value="4">Semester 4</option>
+                <option value="5">Semester 5</option>
+                <option value="6">Semester 6</option>
+                <option value="7">Semester 7</option>
+                <option value="8">Semester 8</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="section-input">Section</label>
+              <input id="section-input" class="input" type="text" placeholder="A, B or 3A" required maxlength="15" autocapitalize="characters" />
+            </div>
           </div>
         </div>
 
-        <div class="form-field">
-          <label>This semester's courses</label>
-          <div id="courses-list" class="grid-2"></div>
+        <div class="form-section">
+          <h2 id="courses-label">This semester's courses</h2>
+          <p class="form-hint">Tick every course you're taking. Each one joins you to that course's section space.</p>
+          <div id="courses-list" class="grid-2" role="group" aria-labelledby="courses-label"></div>
+          <details>
+            <summary class="card-link">A course is missing</summary>
+            <div class="custom-course">
+              <input id="custom-code" class="input" type="text" placeholder="Code, e.g. CS3005" aria-label="Course code" />
+              <input id="custom-title" class="input" type="text" placeholder="Course title" aria-label="Course title" />
+              <button id="add-course-btn" class="btn btn-secondary" type="button">Add course</button>
+            </div>
+            <div id="custom-courses-list" class="pill-list"></div>
+          </details>
         </div>
 
-        <div class="card stack" style="background: var(--bg);">
-          <strong style="font-size: 0.95rem;">Course missing from catalog? Add it here</strong>
-          <div class="grid-3">
-            <input id="custom-code" class="input" type="text" placeholder="Code (e.g. CS3005)" />
-            <input id="custom-title" class="input" type="text" placeholder="Course title" />
-            <button id="add-course-btn" class="btn btn-secondary" type="button">Add course</button>
+        <div class="form-section">
+          <h2>Help us match you with study buddies <span class="badge">Optional</span></h2>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="skills-input">Skills</label>
+              <input id="skills-input" class="input" type="text" placeholder="Python, C++, SQL" aria-describedby="comma-hint" />
+            </div>
+            <div class="form-field">
+              <label for="interests-input">Interests</label>
+              <input id="interests-input" class="input" type="text" placeholder="AI, web dev" aria-describedby="comma-hint" />
+            </div>
           </div>
-          <div id="custom-courses-list" class="pill-list"></div>
-        </div>
-
-        <div class="grid-2">
+          <p id="comma-hint" class="form-hint">Separate with commas.</p>
           <div class="form-field">
-            <label for="skills-input">Skills (comma-separated)</label>
-            <input id="skills-input" class="input" type="text" placeholder="Python, C++, DSA, SQL" />
-          </div>
-
-          <div class="form-field">
-            <label for="interests-input">Interests (comma-separated)</label>
-            <input id="interests-input" class="input" type="text" placeholder="AI, Web Dev, Competitive Programming" />
+            <label for="goals-input">Goals this semester</label>
+            <textarea id="goals-input" class="textarea" rows="2" placeholder="Ace the DSA midterm, start my FYP idea"></textarea>
           </div>
         </div>
 
-        <div class="form-field">
-          <label for="goals-input">Academic / career goals</label>
-          <textarea id="goals-input" class="textarea" rows="2" placeholder="Ace DSA midterms, build an AI FYP, land summer internship"></textarea>
-        </div>
-
-        <button id="save-onboarding-btn" class="btn btn-primary" type="submit">
-          Complete setup &amp; join Section Spaces
-        </button>
+        <button id="save-onboarding-btn" class="btn btn-primary btn-lg form-submit" type="submit">Finish setup</button>
       </form>
-
       <p id="onboarding-status" class="status-text" aria-live="polite"></p>
-    </div>
+    </section>
   </main>
 
   <script type="module" src="js/pages/onboarding.js"></script>

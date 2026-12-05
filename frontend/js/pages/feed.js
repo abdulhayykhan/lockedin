@@ -87,7 +87,7 @@ postForm?.addEventListener("submit", async (e) => {
       }),
     });
     postForm.reset();
-    showToast("Post published!", "success");
+    showToast("Posted", "success");
     await loadPosts();
   } catch (err) {
     showToast(err.message, "error");

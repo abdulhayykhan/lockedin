@@ -47,7 +47,7 @@ async function loadPeople(query = "") {
           method: "POST",
           body: JSON.stringify({ targetUid: btn.dataset.connect }),
         });
-        showToast("Connection request sent!", "success");
+        showToast("Request sent", "success");
         await loadPeople(searchInput.value.trim());
       } catch (err) {
         showToast(err.message, "error");
@@ -87,7 +87,7 @@ async function loadPeople(query = "") {
       await apiFetch(`/api/social/connections/${encodeURIComponent(btn.dataset.accept)}/accept`, {
         method: "POST",
       });
-      showToast("Connection accepted!", "success");
+      showToast("Connected", "success");
       await loadPeople(searchInput.value.trim());
     });
   });

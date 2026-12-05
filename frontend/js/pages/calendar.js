@@ -2,6 +2,7 @@ import { ref, uploadBytes } from "https://www.gstatic.com/firebasejs/11.0.2/fire
 import { apiFetch } from "../lib/api.js";
 import { storage } from "../lib/firebase.js";
 import { requireAuth } from "../lib/guard.js";
+import { deadlineRow, formatDue } from "../lib/format.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 
 initTheme();
@@ -24,12 +25,6 @@ const rebuildPlanBtn = document.getElementById("rebuild-plan-btn");
 let ctx = null;
 let pendingDeadlines = [];
 
-function statusBadgeClass(status) {
-  if (status === "confirmed") return "badge badge-confirmed";
-  if (status === "conflict") return "badge badge-conflict";
-  return "badge badge-unconfirmed";
-}
-
 function renderExtracted() {
   if (!pendingDeadlines.length) {
     extractedPreview.classList.add("hidden");
@@ -38,22 +33,11 @@ function renderExtracted() {
   }
   extractedPreview.classList.remove("hidden");
   extractedList.innerHTML = pendingDeadlines
-    .map(
-      (d, idx) => `
-        <div class="deadline-card">
-          <div class="deadline-top">
-            <strong>${escapeHtml(d.title)}</strong>
-            <span class="badge">${escapeHtml(d.type)} • ${escapeHtml(d.dueAt)}</span>
-          </div>
-          <small style="color: var(--muted);">
-            Course: ${escapeHtml(d.courseId || d.courseCode || "Select from section")}
-            ${d.topics?.length ? `• Topics: ${escapeHtml(d.topics.join(", "))}` : ""}
-          </small>
-          <div>
-            <button type="button" class="btn btn-ghost" data-remove-idx="${idx}">Remove</button>
-          </div>
-        </div>
-      `
+    .map((d, idx) =>
+      deadlineRow(
+        { ...d, courseId: d.courseId || d.courseCode, status: null },
+        `<button type="button" class="btn btn-ghost btn-small" data-remove-idx="${idx}">Remove</button>`
+      )
     )
     .join("");
 
@@ -73,29 +57,16 @@ async function loadDeadlinesAndPlan() {
 
   const deadlines = dlRes.deadlines || [];
   if (!deadlines.length) {
-    deadlinesList.innerHTML = `<p class="status-text">No deadlines yet. Paste an announcement above to extract one.</p>`;
+    deadlinesList.innerHTML = `<li class="status-text">No deadlines yet. Paste a class announcement above to add one.</li>`;
   } else {
     deadlinesList.innerHTML = deadlines
       .map((d) => {
-        const canConfirm =
-          d.status !== "confirmed" && !(d.confirmations || []).includes(ctx.user.uid);
-        return `
-          <div class="deadline-card">
-            <div class="deadline-top">
-              <strong>${escapeHtml(d.title)}</strong>
-              <span class="${statusBadgeClass(d.status)}">${escapeHtml(d.status)}</span>
-            </div>
-            <small style="color: var(--muted);">
-              ${escapeHtml(d.courseId)} • ${escapeHtml(d.type)} • Due: ${escapeHtml(d.dueAt)}
-              (${(d.confirmations || []).length} confirmation${(d.confirmations || []).length === 1 ? "" : "s"})
-            </small>
-            ${
-              canConfirm
-                ? `<div class="nav-actions"><button type="button" class="btn btn-secondary" data-confirm-id="${escapeHtml(d.id)}">Confirm deadline</button></div>`
-                : ""
-            }
-          </div>
-        `;
+        const count = (d.confirmations || []).length;
+        const canConfirm = d.status !== "confirmed" && !(d.confirmations || []).includes(ctx.user.uid);
+        const extra = `
+          <small>${count} classmate${count === 1 ? "" : "s"} confirmed</small>
+          ${canConfirm ? `<button type="button" class="btn btn-secondary btn-small" data-confirm-id="${escapeHtml(d.id)}">This date is right</button>` : ""}`;
+        return deadlineRow(d, extra);
       })
       .join("");
 
@@ -106,7 +77,7 @@ async function loadDeadlinesAndPlan() {
           await apiFetch(`/api/deadlines/${encodeURIComponent(btn.dataset.confirmId)}/confirm`, {
             method: "POST",
           });
-          showToast("Deadline confirmed!", "success");
+          showToast("Thanks, your confirmation is counted", "success");
           await loadDeadlinesAndPlan();
         } catch (err) {
           showToast(err.message, "error");
@@ -117,21 +88,19 @@ async function loadDeadlinesAndPlan() {
   }
 
   const plan = planRes.plan || { summary: "", tasks: [] };
-  planSummary.textContent = plan.summary || "Your 7-day study plan.";
+  planSummary.textContent = plan.summary || "";
   const tasks = plan.tasks || [];
   if (!tasks.length) {
-    planTasks.innerHTML = `<p class="status-text">No tasks yet. Publish a deadline or click Rebuild Weekly Plan.</p>`;
+    planTasks.innerHTML = `<p class="status-text">No plan yet. Add a deadline, or choose Rebuild my plan.</p>`;
   } else {
     planTasks.innerHTML = tasks
       .map(
         (t) => `
-          <label class="task-row ${t.done ? "done" : ""}">
+          <label class="task">
             <input type="checkbox" data-task-id="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
-            <span>
-              <strong>${escapeHtml(t.title)}</strong><br />
-              <small style="color: var(--muted);">
-                ${escapeHtml(t.date)} • ${escapeHtml(t.durationMins)} mins • ${escapeHtml(t.priority)} priority
-              </small>
+            <span class="task-text">
+              <strong>${escapeHtml(t.title)}</strong>
+              <small>${escapeHtml(formatDue(t.date).when)}, ${escapeHtml(t.durationMins)} min${t.priority === "high" ? ", high priority" : ""}</small>
             </span>
           </label>
         `
@@ -145,7 +114,6 @@ async function loadDeadlinesAndPlan() {
             method: "PATCH",
             body: JSON.stringify({ done: cb.checked }),
           });
-          cb.closest(".task-row")?.classList.toggle("done", cb.checked);
         } catch (err) {
           showToast(err.message, "error");
           cb.checked = !cb.checked;
@@ -165,7 +133,7 @@ async function init() {
     .join("");
 
   const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
-  publishBtn.textContent = isCr ? "Publish Confirmed to Section" : "Post to Section (Unconfirmed)";
+  publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
 
   await loadDeadlinesAndPlan();
 }
@@ -175,7 +143,7 @@ extractForm?.addEventListener("submit", async (e) => {
   const text = announcementInput.value.trim();
   const file = screenshotInput.files?.[0];
   if (!text && !file) {
-    showToast("Paste an announcement or choose a screenshot.", "error");
+    showToast("Paste an announcement or add a screenshot first.", "error");
     return;
   }
 
@@ -201,7 +169,7 @@ extractForm?.addEventListener("submit", async (e) => {
     });
     pendingDeadlines = res.deadlines || [];
     renderExtracted();
-    showToast(`Extracted ${pendingDeadlines.length} deadline(s).`, "success");
+    showToast(`Found ${pendingDeadlines.length} deadline${pendingDeadlines.length === 1 ? "" : "s"}. Check them before sharing.`, "success");
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -237,7 +205,7 @@ publishBtn?.addEventListener("click", async () => {
     renderExtracted();
     announcementInput.value = "";
     screenshotInput.value = "";
-    showToast(isCr ? "Published to Section Space & updated plans!" : "Posted for section confirmation!", "success");
+    showToast(isCr ? "Shared with your section. Everyone's plan is updated." : "Shared. Classmates can now confirm the date.", "success");
     await loadDeadlinesAndPlan();
   } catch (err) {
     showToast(err.message, "error");
@@ -255,7 +223,7 @@ rebuildPlanBtn?.addEventListener("click", async () => {
   rebuildPlanBtn.disabled = true;
   try {
     await apiFetch("/api/tracker/plan/rebuild", { method: "POST" });
-    showToast("Weekly study plan & reminders updated!", "success");
+    showToast("Your plan is rebuilt", "success");
     await loadDeadlinesAndPlan();
   } catch (err) {
     showToast(err.message, "error");

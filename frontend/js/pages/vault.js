@@ -184,8 +184,29 @@ el.tree.addEventListener("click", (event) => {
   const week = btn.dataset.week === "" ? null : Number(btn.dataset.week);
   state.selected = { semester, courseId: course, week };
   render();
-  document.querySelector(".tree-btn[aria-current='true']")?.focus();
+  if (isPhoneTree()) {
+    setTreeOpen(false);
+    treeToggle.focus();
+  } else {
+    document.querySelector(".tree-btn[aria-current='true']")?.focus();
+  }
 });
+
+// On phones the folder tree folds into a "Folder" button so the items come first.
+const treeCard = document.querySelector(".vault-tree-card");
+const treeToggle = document.getElementById("tree-toggle");
+const phoneTree = window.matchMedia("(max-width: 859px)");
+
+function isPhoneTree() {
+  return phoneTree.matches;
+}
+
+function setTreeOpen(open) {
+  treeCard.classList.toggle("is-open", open);
+  treeToggle.setAttribute("aria-expanded", String(open));
+}
+
+treeToggle.addEventListener("click", () => setTreeOpen(!treeCard.classList.contains("is-open")));
 
 // ------------------------------------------------------------------ list
 
@@ -208,6 +229,7 @@ function uploadTarget() {
 
 function renderHeading() {
   el.heading.textContent = folderTitle();
+  document.getElementById("tree-current").textContent = folderTitle();
   const target = uploadTarget();
   el.hint.textContent = target.courseId
     ? `New items go into ${courseLabel(target.courseId)}${target.week ? ` › Week ${target.week}` : ""}. The Organizer adds a title, tags and a summary.`

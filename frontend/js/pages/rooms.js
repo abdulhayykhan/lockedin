@@ -104,7 +104,7 @@ roomForm?.addEventListener("submit", async (e) => {
       }),
     });
     roomForm.reset();
-    showToast("Study room created!", "success");
+    showToast("Room created", "success");
     await loadRooms();
     await openRoom(res.room.id);
   } catch (err) {

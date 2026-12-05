@@ -8,6 +8,14 @@ bindTopbarActions();
 const runsList = document.getElementById("runs-list");
 const refreshBtn = document.getElementById("refresh-runs-btn");
 
+/** "5 Dec, 7:42 pm" in the student's own locale. */
+function when(iso) {
+  const d = new Date(iso || "");
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
+
 async function loadRuns() {
   const res = await apiFetch("/api/agents/runs?limit=100");
   const runs = res.runs || [];
@@ -15,29 +23,24 @@ async function loadRuns() {
     ? runs
         .map(
           (r) => `
-            <article class="card stack">
-              <div class="nav-actions" style="justify-content: space-between;">
-                <div>
-                  <strong>${escapeHtml(r.agent)}</strong>
-                  <small style="color:var(--muted)"> • ${escapeHtml(r.trigger)}</small>
-                </div>
-                <span class="badge">${escapeHtml(r.undone ? "undone" : r.status)}</span>
+            <article class="card run${r.undone ? " is-undone" : ""}">
+              <div class="run-head">
+                <strong>${escapeHtml(r.agent)}</strong>
+                <span class="status-pill ${r.status === "failed" ? "status-conflict" : r.undone ? "status-unconfirmed" : "status-confirmed"}">${escapeHtml(r.undone ? "Undone" : r.status === "failed" ? "Failed" : "Done")}</span>
               </div>
-              <div style="font-size:0.95rem;">
-                <div><strong>Input:</strong> ${escapeHtml(r.inputSummary)}</div>
-                <div><strong>Output:</strong> ${escapeHtml(r.outputSummary)}</div>
-                <small style="color:var(--muted)">${escapeHtml(r.createdAt || "")}</small>
-              </div>
+              <p class="run-what">${escapeHtml(r.outputSummary)}</p>
+              <p class="run-meta">${escapeHtml(r.inputSummary)}</p>
+              <p class="run-meta">${escapeHtml(when(r.createdAt))}</p>
               ${
                 r.undoable && !r.undone
-                  ? `<div><button class="btn btn-secondary" data-undo-run="${escapeHtml(r.id)}">Undo action</button></div>`
+                  ? `<button class="btn btn-secondary btn-small" data-undo-run="${escapeHtml(r.id)}">Undo</button>`
                   : ""
               }
             </article>
           `
         )
         .join("")
-    : `<p class="status-text">No agent runs recorded yet.</p>`;
+    : `<p class="status-text">Nothing yet. When lockedin files, shares or plans something for you, it shows up here.</p>`;
 
   runsList.querySelectorAll("[data-undo-run]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -46,7 +49,7 @@ async function loadRuns() {
         await apiFetch(`/api/agents/runs/${encodeURIComponent(btn.dataset.undoRun)}/undo`, {
           method: "POST",
         });
-        showToast("Agent action undone!", "success");
+        showToast("Undone", "success");
         await loadRuns();
       } catch (err) {
         showToast(err.message, "error");

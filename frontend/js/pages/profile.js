@@ -46,7 +46,7 @@ async function init() {
           },
         }),
       });
-      showToast("Profile updated!", "success");
+      showToast("Changes saved", "success");
     } catch (err) {
       showToast(err.message, "error");
     }

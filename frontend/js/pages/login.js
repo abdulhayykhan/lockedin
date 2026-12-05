@@ -32,9 +32,9 @@ async function loadSupportedUniversities() {
     unisList.innerHTML = (data.universities || [])
       .map(
         (u) =>
-          `<li><strong>${escapeHtml(u.shortName)}</strong> — ${escapeHtml(
+          `<li><strong>${escapeHtml(u.shortName)}</strong> <span>${escapeHtml(
             (u.domains || []).join(", ")
-          )}</li>`
+          )}</span></li>`
       )
       .join("");
   } catch (err) {
@@ -49,7 +49,7 @@ async function init() {
   try {
     const linkUser = await completeEmailLinkSignIn();
     if (linkUser) {
-      statusEl.textContent = "Email verified! Loading your workspace...";
+      statusEl.textContent = "Email verified. Opening your workspace…";
       statusEl.className = "status-text status-ok";
       await redirectIfSignedIn(linkUser);
       return;
@@ -78,10 +78,10 @@ emailInput?.addEventListener("blur", async () => {
       auth: false,
       body: JSON.stringify({ email: value }),
     });
-    domainHint.textContent = `Verified domain: ${res.uniName}`;
+    domainHint.textContent = `${res.uniName} email`;
     domainHint.className = "status-text status-ok";
   } catch {
-    domainHint.textContent = "Domain is not on the supported Karachi universities list.";
+    domainHint.textContent = "This email isn't from a supported university. Use your university address.";
     domainHint.className = "status-text status-error";
   }
 });
@@ -92,14 +92,14 @@ form?.addEventListener("submit", async (e) => {
   if (!email) return;
 
   submitBtn.disabled = true;
-  statusEl.textContent = "Checking university domain and sending sign-in link...";
+  statusEl.textContent = "Sending your sign-in link…";
   statusEl.className = "status-text";
 
   try {
     const res = await sendUniversitySignInLink(email);
-    statusEl.textContent = `Sign-in link sent to ${email} (${res.uniName}). Check your inbox!`;
+    statusEl.textContent = `Sign-in link sent to ${email}. Open it on this device to finish signing in.`;
     statusEl.className = "status-text status-ok";
-    showToast("Verification link sent!", "success");
+    showToast("Sign-in link sent", "success");
   } catch (err) {
     let msg = err.message;
     try {

@@ -1,5 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
+import { deadlineRow } from "../lib/format.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 
 initTheme();
@@ -10,19 +11,21 @@ async function init() {
   if (!ctx) return;
 
   const { profile } = ctx;
-  document.getElementById("tenant-badge").textContent = `${profile.uniName} • Role: ${profile.role}`;
-  document.getElementById("welcome-heading").textContent = `Welcome, ${profile.name}`;
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const firstName = (profile.name || "").split(" ")[0];
+  document.getElementById("tenant-badge").textContent = profile.uniName || "Your university";
+  document.getElementById("welcome-heading").textContent = firstName ? `${greeting}, ${firstName}` : greeting;
   document.getElementById("academic-meta").textContent =
-    `${profile.degree} • Semester ${profile.semester} • Section ${profile.sectionName}`;
+    `${profile.degree}, semester ${profile.semester}, section ${profile.sectionName}`;
 
   const sectionsList = document.getElementById("sections-list");
   sectionsList.innerHTML =
     (profile.sectionIds || [])
-      .map((secId) => `<div class="pill">${escapeHtml(secId)}</div>`)
-      .join("") || `<p class="status-text">No sections joined yet.</p>`;
+      .map((secId) => `<a class="pill pill-link" href="section.html">${escapeHtml(secId)}</a>`)
+      .join("") || `<p class="status-text">You haven't joined a section yet. Add your courses in Profile.</p>`;
 
-  document.getElementById("community-info").textContent =
-    `Joined campus community: ${profile.communityId || `uni-${profile.uniId}`}`;
+  document.getElementById("community-info").textContent = profile.skills?.length ? "Your skills" : "";
 
   const skillsPills = document.getElementById("skills-pills");
   skillsPills.innerHTML = (profile.skills || [])
@@ -42,14 +45,14 @@ async function init() {
       ? tasks
           .map(
             (t) => `
-              <label class="course-check">
+              <label class="task">
                 <input type="checkbox" data-dash-task="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
-                <span><strong>${escapeHtml(t.title)}</strong><br /><small style="color:var(--muted)">${escapeHtml(t.date)} • ${escapeHtml(t.durationMins)}m</small></span>
+                <span class="task-text"><strong>${escapeHtml(t.title)}</strong><small>${escapeHtml(t.durationMins)} min${t.courseId ? `, ${escapeHtml(t.courseId)}` : ""}</small></span>
               </label>
             `
           )
           .join("")
-      : `<p class="status-text">No tasks yet.</p>`;
+      : `<p class="status-text">Nothing planned for today. Add a deadline and your plan builds itself.</p>`;
 
     todayTasksEl.querySelectorAll("[data-dash-task]").forEach((cb) => {
       cb.addEventListener("change", async () => {
@@ -68,22 +71,18 @@ async function init() {
     const dlEl = document.getElementById("upcoming-deadlines");
     const deadlines = (dlRes.deadlines || []).slice(0, 5);
     dlEl.innerHTML = deadlines.length
-      ? deadlines
-          .map(
-            (d) => `<div class="pill">${escapeHtml(d.title)} — ${escapeHtml(d.dueAt)} (${escapeHtml(d.status)})</div>`
-          )
-          .join("")
-      : `<p class="status-text">No deadlines yet.</p>`;
+      ? deadlines.map((d) => deadlineRow(d)).join("")
+      : `<li class="status-text">No deadlines yet. Add one from Calendar or paste a class announcement.</li>`;
 
     const notifEl = document.getElementById("notifications-list");
     const notifs = (notifRes.notifications || []).slice(0, 5);
     notifEl.innerHTML = notifs.length
       ? notifs
           .map(
-            (n) => `<div class="card" style="padding:0.65rem;background:var(--bg)"><strong>${escapeHtml(n.title)}</strong><br /><small style="color:var(--muted)">${escapeHtml(n.body)}</small></div>`
+            (n) => `<div class="reminder"><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.body)}</p></div>`
           )
           .join("")
-      : `<p class="status-text">No reminders yet.</p>`;
+      : `<p class="status-text">You're all caught up.</p>`;
   } catch (err) {
     showToast(`Could not load tracker widgets: ${err.message}`, "error");
   }

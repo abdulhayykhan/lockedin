@@ -9,8 +9,15 @@ export function initTheme() {
   }
 }
 
+/** The theme on screen: an explicit choice, or the device setting. */
+function currentTheme() {
+  const set = document.documentElement.dataset.theme;
+  if (set === "dark" || set === "light") return set;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
 export function toggleTheme() {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  const next = currentTheme() === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = next;
   window.localStorage.setItem(THEME_KEY, next);
 }
@@ -55,9 +62,29 @@ export function showToast(message, type = "info", options = {}) {
   return el;
 }
 
+/** Wire the shared shell: theme switches, sign out, and the phone "More" sheet. */
 export function bindTopbarActions() {
-  document.getElementById("theme-toggle")?.addEventListener("click", toggleTheme);
-  document.getElementById("signout-btn")?.addEventListener("click", signOutUser);
+  document
+    .querySelectorAll("#theme-toggle, [data-theme-toggle]")
+    .forEach((btn) => btn.addEventListener("click", toggleTheme));
+  document
+    .querySelectorAll("#signout-btn, [data-signout]")
+    .forEach((btn) => btn.addEventListener("click", signOutUser));
+
+  const sheet = document.getElementById("more-sheet");
+  const opener = document.querySelector("[data-more-open]");
+  if (sheet && opener && typeof sheet.showModal === "function") {
+    opener.addEventListener("click", () => {
+      sheet.showModal();
+      opener.setAttribute("aria-expanded", "true");
+    });
+    sheet.addEventListener("close", () => opener.setAttribute("aria-expanded", "false"));
+    sheet.querySelector("[data-more-close]")?.addEventListener("click", () => sheet.close());
+    // Tapping the dimmed backdrop closes the sheet.
+    sheet.addEventListener("click", (e) => {
+      if (e.target === sheet) sheet.close();
+    });
+  }
 }
 
 export function escapeHtml(str) {

@@ -78,7 +78,7 @@ function renderQuiz(quiz) {
           <small style="color: var(--muted);">Weak topics: ${escapeHtml((attempt.weakTopics || []).join(", ") || "None!")}</small>
         </div>
       `;
-      showToast(`Scored ${attempt.scorePct}%!`, "success");
+      showToast(`You scored ${attempt.scorePct}%`, "success");
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -182,7 +182,7 @@ genQuizBtn?.addEventListener("click", async () => {
       }),
     });
     renderQuiz(res.quiz);
-    showToast("Quiz ready!", "success");
+    showToast("Your quiz is ready", "success");
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -207,7 +207,7 @@ examForm?.addEventListener("submit", async (e) => {
         examDate: examDate.value,
       }),
     });
-    showToast("Exam Prep revision plan ready!", "success");
+    showToast("Your revision plan is ready", "success");
     await loadExamPlans();
   } catch (err) {
     showToast(err.message, "error");

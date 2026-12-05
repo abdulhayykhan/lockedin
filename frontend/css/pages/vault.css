@@ -12,7 +12,7 @@
 
   .vault-tree-card {
     position: sticky;
-    top: 4.75rem;
+    top: 5rem;
     max-height: calc(100vh - 6rem);
     overflow: auto;
   }
@@ -49,9 +49,8 @@
 
 .vault-tree .tree-semester {
   margin: 0.75rem 0 0.25rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.85rem;
+  font-weight: 700;
   color: var(--muted);
 }
 
@@ -290,4 +289,88 @@
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
+}
+
+/* Phone: the tree folds into a "Folder" button; tapping a folder folds it again. */
+.tree-toggle {
+  display: none;
+}
+
+@media (max-width: 859px) {
+  .vault-tree-card {
+    padding: 0.5rem;
+  }
+
+  .vault-tree-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .tree-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .tree-toggle-label {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+
+  .tree-toggle strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tree-toggle svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    transition: transform 0.2s;
+  }
+
+  .vault-tree-card.is-open .tree-toggle svg {
+    transform: rotate(180deg);
+  }
+
+  .vault-tree-card:not(.is-open) .vault-tree {
+    display: none;
+  }
+
+  .vault-tree-card.is-open .vault-tree {
+    padding: 0.25rem 0.5rem 0.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .vault-tree-card {
+    top: 2.25rem;
+    max-height: calc(100vh - 4.5rem);
+  }
+}
+
+.drop-zone {
+  min-width: 0;
+}
+
+.drop-zone input[type="file"],
+input[type="file"].input {
+  max-width: 100%;
+  min-width: 0;
 }

@@ -22,7 +22,7 @@ function renderCustomCourses() {
   customCoursesList.innerHTML = customCourses
     .map(
       (c, idx) =>
-        `<span class="pill">${escapeHtml(c.code)} — ${escapeHtml(c.title)} <button type="button" data-idx="${idx}" class="btn-ghost" style="border:none;cursor:pointer;padding:0 4px;">×</button></span>`
+        `<span class="pill">${escapeHtml(c.code)} — ${escapeHtml(c.title)} <button type="button" data-idx="${idx}" class="pill-remove" aria-label="Remove ${escapeHtml(c.code)}">×</button></span>`
     )
     .join("");
 
@@ -132,7 +132,7 @@ form?.addEventListener("submit", async (e) => {
       }),
     });
 
-    showToast("Onboarding complete!", "success");
+    showToast("You're all set", "success");
     window.location.replace("dashboard.html");
   } catch (err) {
     statusEl.textContent = err.message;
