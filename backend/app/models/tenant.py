@@ -1,7 +1,42 @@
 """Schemas for multi-tenant universities, catalog, and student onboarding."""
 
+import re
 from typing import Optional
 from pydantic import BaseModel, Field, field_validator
+
+# One DNS label: letters, digits and inner hyphens, 1-63 characters.
+_DNS_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def email_domain(email: str) -> Optional[str]:
+    """Return the lower-cased domain of a well-formed address, or None.
+
+    Exactly one "@", a non-empty local part, and a domain of at least two valid labels
+    (no empty, leading-hyphen or spaced labels, no trailing dot).
+    """
+    cleaned = (email or "").strip().lower()
+    if cleaned.count("@") != 1:
+        return None
+    local, domain = cleaned.split("@")
+    if not local or not domain or len(domain) > 253:
+        return None
+    labels = domain.split(".")
+    if len(labels) < 2 or not all(_DNS_LABEL.match(label) for label in labels):
+        return None
+    return domain
+
+
+def domain_candidates(domain: str) -> list[str]:
+    """The domain and each parent with at least two labels, most specific first.
+
+    "students.duet.edu.pk" -> ["students.duet.edu.pk", "duet.edu.pk", "edu.pk"].
+    A university's own subdomains (student mail servers, campus or department hosts)
+    belong to that university, so an address matches the longest listed domain it sits
+    under. Bare TLDs are never candidates, and a listed domain only matches on a whole
+    label boundary, so "evilduet.edu.pk" never matches "duet.edu.pk".
+    """
+    labels = domain.split(".")
+    return [".".join(labels[i:]) for i in range(len(labels) - 1)]
 
 
 class EmailValidateRequest(BaseModel):
@@ -13,8 +48,8 @@ class EmailValidateRequest(BaseModel):
     @classmethod
     def normalize_email(cls, v: str) -> str:
         cleaned = v.strip().lower()
-        if "@" not in cleaned or cleaned.startswith("@") or cleaned.endswith("@"):
-            raise ValueError("Invalid email address")
+        if email_domain(cleaned) is None:
+            raise ValueError("Enter a full email address, like k231234@nu.edu.pk.")
         return cleaned
 
 

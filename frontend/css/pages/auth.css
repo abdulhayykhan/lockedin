@@ -59,6 +59,11 @@
   color: var(--text);
 }
 
+.auth-unis-note {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.92rem;
+}
+
 @media (min-width: 860px) {
   .auth {
     grid-template-columns: 1fr 1fr;

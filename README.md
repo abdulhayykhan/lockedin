@@ -100,6 +100,8 @@ Defined in [`seed/universities.json`](seed/universities.json):
 | `iba-cs` | Institute of Business Administration (IBA CS) | `iba.edu.pk`, `khi.iba.edu.pk` | Config ready |
 | `pnec-nust` | Pakistan Navy Engineering College (PNEC NUST) | `pnec.nust.edu.pk`, `nust.edu.pk` | Config ready |
 
+Subdomains of an allowed domain are accepted too, so `name@students.duet.edu.pk` signs in to Dawood UET. Matching is on whole labels (`evilduet.edu.pk` does not match `duet.edu.pk`), and when two listed domains both fit, the most specific one decides the university.
+
 ---
 
 ## User Roles & Personas

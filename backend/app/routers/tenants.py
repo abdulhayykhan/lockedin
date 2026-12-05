@@ -14,6 +14,8 @@ from app.models.tenant import (
     EmailValidateResponse,
     OnboardingCompleteRequest,
     OnboardingCompleteResponse,
+    domain_candidates,
+    email_domain,
 )
 
 router = APIRouter(prefix="/api", tags=["tenants", "onboarding"])
@@ -24,28 +26,34 @@ def _slugify(value: str) -> str:
 
 
 def resolve_university_by_email(db: firestore.Client, email: str) -> dict[str, Any]:
-    """Match an email address against listed universities by domain."""
-    if not email or "@" not in email:
+    """Match an email address to a listed university by domain.
+
+    The address's domain or any parent of it may be listed, so student subdomains such as
+    students.duet.edu.pk resolve to the university that lists duet.edu.pk. The most
+    specific listed domain wins.
+    """
+    domain = email_domain(email)
+    if domain is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A valid university email is required.",
         )
-    domain = email.strip().lower().split("@", 1)[1]
-    matches = list(
-        db.collection("universities")
-        .where(filter=FieldFilter("domains", "array_contains", domain))
-        .limit(1)
-        .stream()
-    )
-    if not matches:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Domain '{domain}' is not a verified Karachi v1.0 university domain.",
+    for candidate in domain_candidates(domain):
+        matches = list(
+            db.collection("universities")
+            .where(filter=FieldFilter("domains", "array_contains", candidate))
+            .limit(1)
+            .stream()
         )
-    data = matches[0].to_dict() or {}
-    data["id"] = matches[0].id
-    data["matchedDomain"] = domain
-    return data
+        if matches:
+            data = matches[0].to_dict() or {}
+            data["id"] = matches[0].id
+            data["matchedDomain"] = candidate
+            return data
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=f"'{domain}' isn't a supported university email domain. Use the address your university gave you.",
+    )
 
 
 @router.get("/tenants/universities")
