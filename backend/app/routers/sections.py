@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from app.agents import section_sync
+from app.agents import moderation, section_sync
 from app.agents.runs import utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.collaboration import PinToggleRequest, ShareNoteRequest
@@ -95,6 +95,14 @@ async def create_section_note(
     uni_id = profile["uniId"]
     section = section_sync.get_section_or_403(
         db, uni_id, section_id, user.uid, require_cr=False
+    )
+    await moderation.enforce_moderation(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        text=f"{req.title}\n{req.content}",
+        context=f"section.note ({section_id})",
+        trigger="section.note",
     )
     now = utc_now()
 

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from app.agents import study_buddy_match
+from app.agents import moderation, study_buddy_match
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.social import (
@@ -234,9 +234,17 @@ async def create_post(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Create a feed post (moderation check hooks in via Phase 7 moderation agent when active)."""
+    """Create a feed post after Moderation safety check."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
+    mod = await moderation.enforce_moderation(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        text=f"{req.title}\n{req.content}",
+        context=f"feed.post ({req.visibility})",
+        trigger="social.post",
+    )
     now = utc_now()
     ref = db.collection("posts").document()
     post_doc = {
@@ -250,6 +258,7 @@ async def create_post(
         "content": req.content.strip(),
         "visibility": req.visibility,
         "tags": [t.strip() for t in req.tags if t.strip()],
+        "moderationStatus": mod.decision,
         "likes": [],
         "saves": [],
         "commentCount": 0,

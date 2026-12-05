@@ -1,12 +1,13 @@
 """Academic Vault routes: ingest (agent chain), list, move/rename, and delete."""
 
-from typing import Any
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud.firestore_v1.base_query import FieldFilter
+from pydantic import BaseModel
 
-from app.agents import orchestrator
-from app.agents.runs import utc_now
+from app.agents import moderation, orchestrator
+from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.vault import IngestRequest, MoveRequest
 from app.services import storage
@@ -82,6 +83,66 @@ async def move_item(
     update_chunk_placement(db, user.uid, item_id, updates)
     data.update(updates)
     return {"item": public_item(item_id, data), "filedIn": filed_in_label(data)}
+
+
+class VisibilityRequest(BaseModel):
+    visibility: Literal["private", "section", "university", "public"]
+    sectionId: Optional[str] = None
+
+
+@router.patch("/items/{item_id}/visibility")
+async def update_visibility(
+    item_id: str,
+    payload: VisibilityRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Share or unshare a vault item; runs Moderation whenever visibility goes beyond Private."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    ref, data = get_owned_item(db, user.uid, item_id)
+    previous_vis = data.get("visibility", "private")
+
+    if payload.visibility != "private":
+        text = "\n".join(
+            [
+                data.get("title") or "",
+                data.get("summary") or "",
+                data.get("text") or "",
+                " ".join(data.get("keyPoints") or []),
+            ]
+        ).strip()
+        await moderation.enforce_moderation(
+            db,
+            uid=user.uid,
+            uni_id=uni_id,
+            text=text or (data.get("title") or "Shared vault item"),
+            context=f"vault.share ({payload.visibility})",
+            trigger="vault.visibility",
+            item_id=item_id,
+        )
+
+    updates: dict[str, Any] = {
+        "visibility": payload.visibility,
+        "updatedAt": utc_now(),
+    }
+    if payload.sectionId:
+        updates["sectionId"] = payload.sectionId
+    ref.update(updates)
+    data.update(updates)
+
+    run_id = record_run(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        agent="Orchestrator",
+        trigger="vault.visibility",
+        input_summary=f"{data.get('title')} → {payload.visibility}",
+        output_summary=f"Updated visibility from {previous_vis} to {payload.visibility}",
+        undo={"type": "vault.visibility", "itemId": item_id, "previousVisibility": previous_vis},
+        item_id=item_id,
+    )
+    return {"item": public_item(item_id, data), "runId": run_id}
 
 
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

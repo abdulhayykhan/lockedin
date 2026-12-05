@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.auth import CurrentUser, get_current_user, get_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.agents.moderation import ModerationResult  # noqa: E402
 from app.models.vault import (  # noqa: E402
     Flashcard,
     LectureDigestResult,
@@ -82,6 +83,7 @@ class Stubs:
             }
         )
         self.embed_error: Exception | None = None
+        self.moderation = ModerationResult(decision="allow", reason="Safe academic content.")
         self.calls: list[str] = []
 
 
@@ -105,7 +107,7 @@ def fake_storage(monkeypatch) -> FakeStorage:
 @pytest.fixture
 def stubs(monkeypatch) -> Stubs:
     s = Stubs()
-    from app.agents import lecture_digest, organizer, outline_parser
+    from app.agents import lecture_digest, moderation, organizer, outline_parser
     from app.services import embeddings
 
     async def fake_organizer(parts, courses, hint_course_id, hint_week, item_meta, user_id):
@@ -131,10 +133,15 @@ def stubs(monkeypatch) -> Stubs:
             raise s.embed_error
         return [[0.1, 0.2, 0.3] for _ in texts]
 
+    async def fake_moderation(text, *, context, user_id):
+        s.calls.append("moderation")
+        return s.moderation
+
     monkeypatch.setattr(organizer, "run", fake_organizer)
     monkeypatch.setattr(lecture_digest, "run", fake_digest)
     monkeypatch.setattr(outline_parser, "run", fake_outline)
     monkeypatch.setattr(embeddings, "embed_texts", fake_embed)
+    monkeypatch.setattr(moderation, "run", fake_moderation)
     return s
 
 

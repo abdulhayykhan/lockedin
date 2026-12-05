@@ -67,9 +67,9 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - [x] Build `rooms.html`: cross-university study rooms with live chat.
 
 ### Phase 7: Safety & Trace
-- [ ] Enforce `Moderation` agent on every shared item and post.
-- [ ] Build `activity.html`: display `agentRuns` log with **Undo** where possible.
-- [ ] Final pass on Firestore and Storage security rules for every collection.
+- [x] Enforce `Moderation` agent on every shared item and post.
+- [x] Build `activity.html`: display `agentRuns` log with **Undo** where possible.
+- [x] Final pass on Firestore and Storage security rules for every collection.
 
 ### Phase 8: Deploy & Demo
 - [ ] Deploy backend to Google Cloud Run and frontend to Firebase Hosting.

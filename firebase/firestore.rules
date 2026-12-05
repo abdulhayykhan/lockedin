@@ -161,6 +161,37 @@ service cloud.firestore {
       }
     }
 
+    match /questions/{questionId} {
+      allow read: if hasUserDoc() && (
+        resource.data.uniId == userUniId() || resource.data.visibility == 'public'
+      );
+      allow write: if false;
+
+      match /answers/{answerId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+    }
+
+    match /conversations/{convId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow write: if false;
+
+      match /messages/{msgId} {
+        allow read: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
+        allow write: if false;
+      }
+    }
+
+    match /reports/{reportId} {
+      allow read: if hasUserDoc() && (
+        userRole() == 'platform_admin' ||
+        (userRole() == 'university_admin' && resource.data.uniId == userUniId())
+      );
+      allow write: if false;
+    }
+
     match /agentRuns/{runId} {
       allow read: if isSignedIn() && (
         resource.data.uid == request.auth.uid ||

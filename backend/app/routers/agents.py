@@ -65,7 +65,25 @@ def _undo_refile(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
     return {"item": public_item(undo["itemId"], data), "filedIn": filed_in_label(data)}
 
 
-UNDO_HANDLERS = {"vault.refile": _undo_refile}
+def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
+    item_ref = db.collection(VAULT).document(undo["itemId"])
+    snap = item_ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("uid") != uid:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The item this action shared no longer exists.",
+        )
+    prev = undo.get("previousVisibility", "private")
+    item_ref.update({"visibility": prev, "updatedAt": utc_now()})
+    data["visibility"] = prev
+    return {"item": public_item(undo["itemId"], data)}
+
+
+UNDO_HANDLERS = {
+    "vault.refile": _undo_refile,
+    "vault.visibility": _undo_visibility,
+}
 
 
 @router.post("/runs/{run_id}/undo")
