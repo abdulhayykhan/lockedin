@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>lockedin — Your degree, locked in.</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="index.html" class="brand">lockedin</a>
+      <nav class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <a href="login.html" class="btn btn-primary">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container hero">
+    <span class="badge">Karachi Tech Universities • v1.0</span>
+    <h1>Your degree, locked in.</h1>
+    <p class="lead">
+      One place for every lecture, slide, deadline, study plan, and peer across
+      Karachi's tech universities — powered by 35 Google ADK &amp; Gemini agents.
+    </p>
+    <div class="hero-actions">
+      <a href="login.html" class="btn btn-primary">Get started with university email</a>
+      <button id="check-health-btn" class="btn btn-secondary" type="button">Check API Health</button>
+    </div>
+    <p id="health-status" class="status-text" aria-live="polite"></p>
+  </main>
+
+  <script type="module">
+    import { apiFetch } from "./js/lib/api.js";
+
+    const btn = document.getElementById("check-health-btn");
+    const statusEl = document.getElementById("health-status");
+    const themeBtn = document.getElementById("theme-toggle");
+
+    themeBtn?.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+    });
+
+    btn?.addEventListener("click", async () => {
+      statusEl.textContent = "Checking backend...";
+      try {
+        const data = await apiFetch("/api/health", { auth: false });
+        statusEl.textContent = `Backend OK (${data.service} • project: ${data.project})`;
+      } catch (err) {
+        statusEl.textContent = `Backend unreachable: ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>

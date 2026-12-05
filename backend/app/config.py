@@ -1,0 +1,31 @@
+"""Application configuration loaded from environment variables."""
+
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed runtime settings for the lockedin backend."""
+
+    google_api_key: str = ""
+    gemini_fast_model: str = "gemini-3.5-flash-lite"
+    gemini_pro_model: str = "gemini-3.5-flash"
+    gemini_embed_model: str = "gemini-embedding-001"
+
+    firebase_project_id: str = "lockedin-karachi-2026"
+    storage_bucket: str = "lockedin-karachi-2026.firebasestorage.app"
+
+    frontend_origin: str = "http://localhost:5500"
+    scheduler_secret: str = "dev-scheduler-secret"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()

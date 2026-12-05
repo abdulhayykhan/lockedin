@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Phase 0 baseline rules: deny all unauthenticated access.
+    // Tenant (uniId) and section rules are expanded in Phase 1 and Phase 7.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    match /universities/{uniId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
