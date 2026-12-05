@@ -55,9 +55,9 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - [x] Implement `Exam Prep` (revision plan and daily quiz for an exam date).
 
 ### Phase 5: Collaboration
-- [ ] Build `section.html`: shared material, pinned items, Notes Hub with upvotes.
-- [ ] Build `groups.html`: create group, invite members, upload brief.
-- [ ] Implement `Group Project Manager`: task split, owners, nudges, risk flag.
+- [x] Build `section.html`: shared material, pinned items, Notes Hub with upvotes.
+- [x] Build `groups.html`: create group, invite members, upload brief.
+- [x] Implement `Group Project Manager`: task split, owners, nudges, risk flag.
 
 ### Phase 6: Social
 - [ ] Build `profile.html`: details, skills, projects, badges, stats, privacy settings.

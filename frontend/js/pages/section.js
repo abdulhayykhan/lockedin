@@ -1,0 +1,134 @@
+import { apiFetch } from "../lib/api.js";
+import { requireAuth } from "../lib/guard.js";
+import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+
+initTheme();
+bindTopbarActions();
+
+const sectionSelect = document.getElementById("section-select");
+const sectionMeta = document.getElementById("section-meta");
+const sharedItemsEl = document.getElementById("shared-items");
+const notesListEl = document.getElementById("notes-list");
+const noteForm = document.getElementById("note-form");
+
+let ctx = null;
+
+async function loadSection(sectionId) {
+  if (!sectionId) return;
+  const res = await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}`);
+  const sec = res.section;
+  const isCr = sec.crUid === ctx.user.uid || ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
+
+  sectionMeta.textContent = `${sec.courseCode || sec.courseId} — ${sec.courseTitle || ""} • ${(sec.members || []).length} member(s)`;
+
+  const shared = res.sharedItems || [];
+  sharedItemsEl.innerHTML = shared.length
+    ? shared
+        .map(
+          (item) => `
+            <div class="card" style="background: var(--bg);">
+              <div class="nav-actions" style="justify-content: space-between;">
+                <strong>${item.pinned ? "Pinned: " : ""}${escapeHtml(item.title)}</strong>
+                <span class="badge">${escapeHtml(item.category || "material")}</span>
+              </div>
+              <small style="color:var(--muted)">${escapeHtml(item.summary || "")}</small>
+              ${
+                isCr
+                  ? `<div style="margin-top:0.5rem;"><button class="btn btn-ghost" data-pin-id="${escapeHtml(item.id)}" data-pinned="${item.pinned ? "false" : "true"}">${item.pinned ? "Unpin" : "Pin"}</button></div>`
+                  : ""
+              }
+            </div>
+          `
+        )
+        .join("")
+    : `<p class="status-text">No shared material yet. Set a Vault item's visibility to Section.</p>`;
+
+  sharedItemsEl.querySelectorAll("[data-pin-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}/items/${encodeURIComponent(btn.dataset.pinId)}/pin`, {
+          method: "POST",
+          body: JSON.stringify({ pinned: btn.dataset.pinned === "true" }),
+        });
+        await loadSection(sectionId);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+  });
+
+  const notes = res.notes || [];
+  notesListEl.innerHTML = notes.length
+    ? notes
+        .map(
+          (n) => `
+            <div class="card" style="background: var(--bg);">
+              <div class="nav-actions" style="justify-content: space-between;">
+                <strong>${escapeHtml(n.title)}</strong>
+                <span class="badge">${escapeHtml(n.topic)}</span>
+              </div>
+              <p style="margin:0.4rem 0;">${escapeHtml(n.content)}</p>
+              <div class="nav-actions" style="justify-content: space-between;">
+                <small style="color:var(--muted)">By ${escapeHtml(n.authorName || "Peer")}</small>
+                <button class="btn btn-secondary" data-upvote-id="${escapeHtml(n.id)}">
+                  Upvote (${(n.upvotes || []).length})
+                </button>
+              </div>
+            </div>
+          `
+        )
+        .join("")
+    : `<p class="status-text">No shared notes yet.</p>`;
+
+  notesListEl.querySelectorAll("[data-upvote-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}/notes/${encodeURIComponent(btn.dataset.upvoteId)}/upvote`, {
+          method: "POST",
+        });
+        await loadSection(sectionId);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+  });
+}
+
+async function init() {
+  ctx = await requireAuth({ requireOnboarding: true });
+  if (!ctx) return;
+
+  const res = await apiFetch("/api/sections");
+  const sections = res.sections || [];
+  sectionSelect.innerHTML = sections
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)} — ${escapeHtml(s.courseTitle || "")}</option>`)
+    .join("");
+  if (sections.length) {
+    await loadSection(sections[0].id);
+  }
+}
+
+sectionSelect?.addEventListener("change", () => loadSection(sectionSelect.value));
+
+noteForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const sectionId = sectionSelect.value;
+  if (!sectionId) return;
+  try {
+    await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}/notes`, {
+      method: "POST",
+      body: JSON.stringify({
+        title: document.getElementById("note-title").value.trim(),
+        topic: document.getElementById("note-topic").value.trim(),
+        content: document.getElementById("note-content").value.trim(),
+      }),
+    });
+    noteForm.reset();
+    showToast("Note shared to Notes Hub!", "success");
+    await loadSection(sectionId);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+init();

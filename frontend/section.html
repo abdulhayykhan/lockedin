@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Section Space &amp; Notes Hub — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link active">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="feed.html" class="nav-link">Feed</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="rooms.html" class="nav-link">Rooms</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span class="badge">Collaboration • Section Space &amp; Notes Hub</span>
+      <div class="nav-actions" style="justify-content: space-between;">
+        <h1 style="margin: 0;">Section Space</h1>
+        <select id="section-select" class="select" style="max-width: 320px;"></select>
+      </div>
+      <p id="section-meta" class="status-text"></p>
+    </section>
+
+    <section class="grid-2">
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Shared Material &amp; Past Papers</h2>
+        <div id="shared-items" class="stack"></div>
+      </div>
+
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Notes Hub (Upvoted by peers)</h2>
+        <form id="note-form" class="stack">
+          <div class="grid-2">
+            <input id="note-title" class="input" type="text" placeholder="Note title" required />
+            <input id="note-topic" class="input" type="text" placeholder="Topic (e.g. AVL Trees)" required />
+          </div>
+          <textarea id="note-content" class="textarea" rows="3" placeholder="Share concise notes or summary..." required></textarea>
+          <button id="share-note-btn" class="btn btn-primary" type="submit">Share Note to Section</button>
+        </form>
+        <div id="notes-list" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/section.js"></script>
+</body>
+</html>

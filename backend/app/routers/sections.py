@@ -1,0 +1,179 @@
+"""Phase 5 Section Space & Notes Hub routes."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+from app.agents import section_sync
+from app.agents.runs import utc_now
+from app.auth import CurrentUser, get_current_user, get_db
+from app.models.collaboration import PinToggleRequest, ShareNoteRequest
+from app.services.vault_store import VAULT, load_profile, public_item
+
+router = APIRouter(prefix="/api/sections", tags=["sections"])
+
+
+@router.get("")
+async def list_my_sections(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """List Section Spaces the user belongs to."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    sec_ref = db.collection("universities").document(uni_id).collection("sections")
+    sections = []
+    for sec_id in profile.get("sectionIds") or []:
+        snap = sec_ref.document(sec_id).get()
+        if snap.exists:
+            sections.append({"id": snap.id, **(snap.to_dict() or {})})
+    return {"sections": sections}
+
+
+@router.get("/{section_id}")
+async def get_section_space(
+    section_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Return section details, pinned/shared vault material, past papers, and Notes Hub."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    section = section_sync.get_section_or_403(
+        db, uni_id, section_id, user.uid, require_cr=False
+    )
+    course_id = section.get("courseId")
+
+    vault_snaps = (
+        db.collection(VAULT)
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .stream()
+    )
+    shared_items = []
+    past_papers = []
+    for s in vault_snaps:
+        d = s.to_dict() or {}
+        vis = d.get("visibility", "private")
+        if vis not in ("section", "university", "public"):
+            continue
+        if d.get("sectionId") != section_id and d.get("courseId") != course_id:
+            continue
+        item = public_item(s.id, d)
+        item["pinned"] = bool(d.get("pinned", False))
+        shared_items.append(item)
+        if d.get("category") == "past_paper":
+            past_papers.append(item)
+
+    shared_items.sort(key=lambda x: (not x.get("pinned"), -(len(x.get("createdAt") or ""))))
+
+    notes = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("notesHub")
+        .where(filter=FieldFilter("sectionId", "==", section_id))
+        .stream()
+    ]
+    notes.sort(key=lambda n: len(n.get("upvotes") or []), reverse=True)
+
+    return {
+        "section": section,
+        "sharedItems": shared_items,
+        "pastPapers": past_papers,
+        "notes": notes,
+    }
+
+
+@router.post("/{section_id}/notes")
+async def create_section_note(
+    section_id: str,
+    req: ShareNoteRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Share notes into the section Notes Hub (or promote a vault item to section visibility)."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    section = section_sync.get_section_or_403(
+        db, uni_id, section_id, user.uid, require_cr=False
+    )
+    now = utc_now()
+
+    if req.vaultItemId:
+        v_ref = db.collection(VAULT).document(req.vaultItemId)
+        v_snap = v_ref.get()
+        v_data = v_snap.to_dict() if v_snap.exists else None
+        if not v_data or v_data.get("uid") != user.uid:
+            raise HTTPException(status_code=404, detail="Vault item not found.")
+        v_ref.update({"visibility": "section", "sectionId": section_id, "updatedAt": now})
+
+    note_ref = db.collection("notesHub").document()
+    note_doc = {
+        "id": note_ref.id,
+        "uid": user.uid,
+        "authorName": profile.get("name", user.email),
+        "uniId": uni_id,
+        "sectionId": section_id,
+        "courseId": section.get("courseId"),
+        "title": req.title.strip(),
+        "content": req.content.strip(),
+        "topic": req.topic.strip(),
+        "vaultItemId": req.vaultItemId,
+        "upvotes": [user.uid],
+        "pinned": False,
+        "createdAt": now,
+    }
+    note_ref.set(note_doc)
+    return {"note": note_doc}
+
+
+@router.post("/{section_id}/notes/{note_id}/upvote")
+async def toggle_note_upvote(
+    section_id: str,
+    note_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Toggle upvote on a Notes Hub entry."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    section_sync.get_section_or_403(db, uni_id, section_id, user.uid, require_cr=False)
+
+    ref = db.collection("notesHub").document(note_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("sectionId") != section_id or data.get("uniId") != uni_id:
+        raise HTTPException(status_code=404, detail="Note not found.")
+
+    upvotes = list(data.get("upvotes") or [])
+    if user.uid in upvotes:
+        upvotes.remove(user.uid)
+    else:
+        upvotes.append(user.uid)
+    ref.update({"upvotes": upvotes})
+    data["upvotes"] = upvotes
+    return {"note": {"id": snap.id, **data}}
+
+
+@router.post("/{section_id}/items/{item_id}/pin")
+async def pin_section_item(
+    section_id: str,
+    item_id: str,
+    req: PinToggleRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """CR pins or unpins a shared item or note in Section Space."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    section_sync.get_section_or_403(db, uni_id, section_id, user.uid, require_cr=True)
+
+    for col in (VAULT, "notesHub"):
+        ref = db.collection(col).document(item_id)
+        snap = ref.get()
+        if snap.exists:
+            data = snap.to_dict() or {}
+            if data.get("uniId") != uni_id:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch.")
+            ref.update({"pinned": req.pinned})
+            return {"id": item_id, "pinned": req.pinned}
+    raise HTTPException(status_code=404, detail="Item not found.")

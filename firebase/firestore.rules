@@ -71,7 +71,11 @@ service cloud.firestore {
     // Shared visibility (Section/University/Public) opens up once Moderation runs on
     // every shared item (Phase 5/7).
     match /vaultItems/{itemId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        (hasUserDoc() && resource.data.uniId == userUniId() && resource.data.visibility in ['section', 'university', 'public']) ||
+        resource.data.visibility == 'public'
+      );
       allow write: if false;
     }
 
@@ -110,6 +114,22 @@ service cloud.firestore {
     match /examPlans/{planId} {
       allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow write: if false;
+    }
+
+    match /notesHub/{noteId} {
+      allow read: if hasUserDoc() && resource.data.uniId == userUniId();
+      allow write: if false;
+    }
+
+    match /groups/{groupId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.members;
+      allow write: if false;
+
+      match /tasks/{taskId} {
+        allow read: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        allow write: if false;
+      }
     }
 
     match /agentRuns/{runId} {
