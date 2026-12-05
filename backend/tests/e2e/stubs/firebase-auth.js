@@ -27,6 +27,14 @@ export async function signInWithEmailLink() {
   return { user };
 }
 
+export async function signInWithCustomToken() {
+  return { user };
+}
+
+export async function signInWithEmailAndPassword() {
+  return { user: user ? { ...user, emailVerified: true } : null };
+}
+
 export async function signOut() {
   window.localStorage.setItem("e2e_signed_out", "1");
 }

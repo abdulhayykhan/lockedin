@@ -2,7 +2,9 @@ import { ApiError, apiFetch } from "../lib/api.js";
 import {
   completeEmailLinkSignIn,
   getUserProfile,
-  sendUniversitySignInLink,
+  sendUniversitySignInCode,
+  signInWithUniversityPassword,
+  verifyUniversitySignInCode,
   waitForAuthState,
 } from "../lib/auth.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
@@ -16,6 +18,22 @@ const domainHint = document.getElementById("domain-hint");
 const statusEl = document.getElementById("login-status");
 const submitBtn = document.getElementById("send-link-btn");
 const unisList = document.getElementById("supported-unis");
+
+const modeCodeBtn = document.getElementById("mode-code-btn");
+const modePasswordBtn = document.getElementById("mode-password-btn");
+const codeRequestPanel = document.getElementById("code-request-panel");
+const otpStep = document.getElementById("otp-step");
+const codeInput = document.getElementById("code-input");
+const setupPasswordInput = document.getElementById("setup-password-input");
+const verifyCodeBtn = document.getElementById("verify-code-btn");
+const resendCodeBtn = document.getElementById("resend-code-btn");
+
+const passwordStep = document.getElementById("password-step");
+const loginPasswordInput = document.getElementById("login-password-input");
+const passwordSigninBtn = document.getElementById("password-signin-btn");
+const useCodeInsteadBtn = document.getElementById("use-code-instead-btn");
+
+let authMode = "code"; // "code" | "password"
 
 async function redirectIfSignedIn(user) {
   const profile = await getUserProfile(user.uid);
@@ -42,10 +60,28 @@ async function loadSupportedUniversities() {
   }
 }
 
+function setMode(nextMode) {
+  authMode = nextMode;
+  const isCode = nextMode === "code";
+  modeCodeBtn?.setAttribute("aria-selected", String(isCode));
+  modePasswordBtn?.setAttribute("aria-selected", String(!isCode));
+
+  if (isCode) {
+    codeRequestPanel.hidden = false;
+    passwordStep.hidden = true;
+  } else {
+    codeRequestPanel.hidden = true;
+    otpStep.hidden = true;
+    passwordStep.hidden = false;
+    loginPasswordInput?.focus();
+  }
+  clearStatus();
+}
+
 async function init() {
   loadSupportedUniversities();
 
-  // Handle returning from Firebase email link
+  // Keep supporting returning from a Firebase email link if one was used
   try {
     const linkUser = await completeEmailLinkSignIn();
     if (linkUser) {
@@ -61,7 +97,7 @@ async function init() {
   }
 
   const existing = await waitForAuthState();
-  if (existing) {
+  if (existing && existing.emailVerified) {
     await redirectIfSignedIn(existing);
   }
 }
@@ -76,6 +112,8 @@ function emailProblem(err) {
     return "This email isn’t from a supported university. Use the address your university gave you.";
   }
   if (err.status === 422 || err.status === 400) {
+    // Only blame the email field for validation errors, not wrong OTP code.
+    if ((err.message || "").toLowerCase().includes("code")) return null;
     return "Enter a full email address, like k231234@nu.edu.pk.";
   }
   return null;
@@ -94,12 +132,37 @@ function clearStatus() {
   statusEl.className = "status-text";
 }
 
+function showError(err, fallbackMsg) {
+  const problem = emailProblem(err);
+  if (problem) {
+    clearStatus();
+    setEmailHint(problem, "error");
+    emailInput.focus();
+    return;
+  }
+  const msg =
+    err?.code === "auth/invalid-credential" || err?.code === "auth/wrong-password"
+      ? "Incorrect email or password. Try again or use a 6-digit code."
+      : err instanceof ApiError
+      ? err.message || fallbackMsg
+      : err?.name === "TypeError"
+      ? "We couldn’t reach lockedin. Try again in a moment."
+      : err.message || fallbackMsg;
+  statusEl.textContent = msg;
+  statusEl.className = "status-text status-error";
+  showToast(msg, "error");
+}
+
 let checkSeq = 0;
 
 emailInput?.addEventListener("input", () => {
-  // A stale verdict about the previous text is misleading while the student types.
   checkSeq += 1;
   setEmailHint("");
+  if (authMode === "code" && !otpStep.hidden) {
+    otpStep.hidden = true;
+    codeRequestPanel.hidden = false;
+    codeInput.value = "";
+  }
   if (statusEl.classList.contains("status-error")) clearStatus();
 });
 
@@ -120,45 +183,120 @@ emailInput?.addEventListener("blur", async () => {
   } catch (err) {
     if (seq !== checkSeq) return;
     const problem = emailProblem(err);
-    // Only the server's verdict marks the email wrong; a failed check says nothing about it.
     setEmailHint(problem || "", problem ? "error" : "");
   }
 });
 
-form?.addEventListener("submit", async (e) => {
-  e.preventDefault();
+modeCodeBtn?.addEventListener("click", () => setMode("code"));
+modePasswordBtn?.addEventListener("click", () => setMode("password"));
+useCodeInsteadBtn?.addEventListener("click", () => setMode("code"));
+
+async function requestCode() {
   const email = emailInput.value.trim();
   if (!email) return;
 
   checkSeq += 1;
   submitBtn.disabled = true;
-  statusEl.textContent = "Sending your sign-in link…";
+  resendCodeBtn.disabled = true;
+  statusEl.textContent = "Sending your 6-digit sign-in code…";
   statusEl.className = "status-text";
 
   try {
-    await sendUniversitySignInLink(email);
+    const res = await sendUniversitySignInCode(email);
     setEmailHint("");
-    statusEl.textContent = `Sign-in link sent to ${email}. Open it on this device to finish signing in.`;
-    statusEl.className = "status-text status-ok";
-    showToast("Sign-in link sent", "success");
-  } catch (err) {
-    const problem = emailProblem(err);
-    if (problem) {
-      clearStatus();
-      setEmailHint(problem, "error");
-      emailInput.focus();
+    if (res.mode === "link") {
+      statusEl.textContent = `Sign-in link sent to ${email}. Open it on this device to finish signing in.`;
+      statusEl.className = "status-text status-ok";
+      showToast("Sign-in link sent", "success");
     } else {
-      const msg =
-        err instanceof ApiError || err?.name === "TypeError"
-          ? "We couldn’t reach lockedin to send the link. Try again in a moment."
-          : err.message || "We couldn’t send the sign-in link. Try again.";
-      statusEl.textContent = msg;
-      statusEl.className = "status-text status-error";
-      showToast(msg, "error");
+      otpStep.hidden = false;
+      codeRequestPanel.hidden = true;
+      statusEl.textContent = `6-digit sign-in code sent to ${email}. Check your inbox and enter it below.`;
+      statusEl.className = "status-text status-ok";
+      showToast("Verification code sent", "success");
+      codeInput?.focus();
     }
+  } catch (err) {
+    showError(err, "We couldn’t send the verification code. Try again.");
   } finally {
     submitBtn.disabled = false;
+    resendCodeBtn.disabled = false;
+  }
+}
+
+async function verifyCode() {
+  const email = emailInput.value.trim();
+  const code = codeInput.value.trim();
+  const password = setupPasswordInput.value;
+  if (!email) return;
+  if (!code) {
+    statusEl.textContent = "Enter the 6-digit verification code from your email.";
+    statusEl.className = "status-text status-error";
+    codeInput.focus();
+    return;
+  }
+  if (password && password.length < 8) {
+    statusEl.textContent = "Optional password must be at least 8 characters (or leave it blank).";
+    statusEl.className = "status-text status-error";
+    setupPasswordInput.focus();
+    return;
+  }
+
+  verifyCodeBtn.disabled = true;
+  statusEl.textContent = "Verifying code…";
+  statusEl.className = "status-text";
+
+  try {
+    const user = await verifyUniversitySignInCode(email, code, password);
+    statusEl.textContent = "Email verified. Opening your workspace…";
+    statusEl.className = "status-text status-ok";
+    await redirectIfSignedIn(user);
+  } catch (err) {
+    showError(err, "Could not verify that code. Check the digits and try again.");
+  } finally {
+    verifyCodeBtn.disabled = false;
+  }
+}
+
+async function signInPassword() {
+  const email = emailInput.value.trim();
+  const password = loginPasswordInput.value;
+  if (!email) return;
+  if (!password) {
+    statusEl.textContent = "Enter your password or switch to a 6-digit email code.";
+    statusEl.className = "status-text status-error";
+    loginPasswordInput.focus();
+    return;
+  }
+
+  passwordSigninBtn.disabled = true;
+  statusEl.textContent = "Signing in…";
+  statusEl.className = "status-text";
+
+  try {
+    const user = await signInWithUniversityPassword(email, password);
+    statusEl.textContent = "Signed in. Opening your workspace…";
+    statusEl.className = "status-text status-ok";
+    await redirectIfSignedIn(user);
+  } catch (err) {
+    showError(err, "Could not sign in with that email and password.");
+  } finally {
+    passwordSigninBtn.disabled = false;
+  }
+}
+
+form?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (authMode === "password") {
+    await signInPassword();
+  } else if (!otpStep.hidden) {
+    await verifyCode();
+  } else {
+    await requestCode();
   }
 });
+
+verifyCodeBtn?.addEventListener("click", verifyCode);
+resendCodeBtn?.addEventListener("click", requestCode);
 
 init();

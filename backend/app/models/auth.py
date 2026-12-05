@@ -1,0 +1,57 @@
+"""Schemas for 6-digit university email OTP authentication."""
+
+import re
+from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+
+from app.models.tenant import EmailValidateRequest
+
+_OTP_PATTERN = re.compile(r"^\d{6}$")
+
+
+class SendCodeRequest(EmailValidateRequest):
+    """Request to email a 6-digit sign-in code to a supported university address."""
+
+
+class SendCodeResponse(BaseModel):
+    """Confirmation that a verification code was dispatched."""
+
+    sent: bool
+    email: str
+    uniId: str
+    uniName: str
+    expiresInSeconds: int
+
+
+class VerifyCodeRequest(EmailValidateRequest):
+    """Request to verify a 6-digit sign-in code and optionally set a password."""
+
+    code: str = Field(..., min_length=6, max_length=12)
+    password: Optional[str] = Field(default=None, max_length=128)
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, value: str) -> str:
+        digits = re.sub(r"\s+", "", value or "")
+        if not _OTP_PATTERN.match(digits):
+            raise ValueError("Enter the 6-digit verification code.")
+        return digits
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        if len(value) < 8:
+            raise ValueError("Password must be at least 8 characters.")
+        return value
+
+
+class VerifyCodeResponse(BaseModel):
+    """Firebase custom token and tenant info returned after verifying the email code."""
+
+    customToken: str
+    email: str
+    uniId: str
+    uniName: str
+    passwordConfigured: bool = False

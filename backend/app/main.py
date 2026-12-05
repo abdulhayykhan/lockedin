@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import init_firebase
 from app.config import get_settings
 from app.agents.orchestrator import run_test_agent
-from app.routers import agents, groups, sections, social, study, tenants, tracker, vault
+from app.routers import agents, auth, groups, sections, social, study, tenants, tracker, vault
 
 settings = get_settings()
 init_firebase()
@@ -26,6 +26,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(tenants.router)
 app.include_router(vault.router)
 app.include_router(tracker.router)

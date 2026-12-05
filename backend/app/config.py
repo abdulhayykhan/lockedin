@@ -23,6 +23,17 @@ class Settings(BaseSettings):
     # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET (16+ chars) is set.
     scheduler_secret: str = ""
 
+    # Direct SMTP for 6-digit university email verification codes (falls back to Firebase email link if unset).
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_security: str = "ssl"  # "ssl" (465) or "starttls" (587)
+    otp_ttl_seconds: int = 600
+    otp_resend_cooldown_seconds: int = 45
+    otp_max_attempts: int = 5
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

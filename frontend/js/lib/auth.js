@@ -2,12 +2,14 @@ import {
   isSignInWithEmailLink,
   onAuthStateChanged,
   sendSignInLinkToEmail,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
   signInWithEmailLink,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { auth, db } from "./firebase.js";
-import { apiFetch } from "./api.js";
+import { ApiError, apiFetch } from "./api.js";
 
 const EMAIL_STORAGE_KEY = "lockedin_email_for_signin";
 
@@ -31,6 +33,71 @@ export async function sendUniversitySignInLink(email) {
   await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
   window.localStorage.setItem(EMAIL_STORAGE_KEY, cleanEmail);
   return validation;
+}
+
+/**
+ * Send a 6-digit verification code via the backend; falls back to Firebase email link if SMTP is unconfigured (503).
+ * @param {string} email
+ */
+export async function sendUniversitySignInCode(email) {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const res = await apiFetch("/api/auth/send-code", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+    return { ...res, mode: "code" };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 503) {
+      const validation = await sendUniversitySignInLink(cleanEmail);
+      return { ...validation, email: cleanEmail, mode: "link" };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Verify a 6-digit university email code, optionally save a password, and sign in via Firebase Custom Token.
+ * @param {string} email
+ * @param {string} code
+ * @param {string} [password]
+ */
+export async function verifyUniversitySignInCode(email, code, password = "") {
+  const cleanEmail = email.trim().toLowerCase();
+  const payload = { email: cleanEmail, code: code.trim() };
+  if (password) {
+    payload.password = password;
+  }
+  const data = await apiFetch("/api/auth/verify-code", {
+    method: "POST",
+    auth: false,
+    body: JSON.stringify(payload),
+  });
+  const result = await signInWithCustomToken(auth, data.customToken);
+  window.localStorage.removeItem(EMAIL_STORAGE_KEY);
+  return result.user;
+}
+
+/**
+ * Sign in an already-verified university student with email + password.
+ * @param {string} email
+ * @param {string} password
+ */
+export async function signInWithUniversityPassword(email, password) {
+  const cleanEmail = email.trim().toLowerCase();
+  await apiFetch("/api/tenants/validate-email", {
+    method: "POST",
+    auth: false,
+    body: JSON.stringify({ email: cleanEmail }),
+  });
+
+  const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
+  if (!result.user?.emailVerified) {
+    await signOut(auth);
+    throw new Error("Verify your university email with a 6-digit code before signing in with a password.");
+  }
+  return result.user;
 }
 
 /**

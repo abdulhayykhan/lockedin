@@ -1,0 +1,90 @@
+"""Authentication routes for 6-digit university email OTP verification."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from firebase_admin import auth as fb_auth
+
+from app.auth import get_db, init_firebase
+from app.config import get_settings
+from app.models.auth import (
+    SendCodeRequest,
+    SendCodeResponse,
+    VerifyCodeRequest,
+    VerifyCodeResponse,
+)
+from app.routers.tenants import resolve_university_by_email
+from app.services.email_auth import issue_email_otp, verify_email_otp
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+def _upsert_verified_firebase_user(email: str, password: str | None) -> tuple[str, bool]:
+    """Ensure the Firebase Auth user exists, is marked email_verified, and optionally set password."""
+    init_firebase()
+    try:
+        user_record = fb_auth.get_user_by_email(email)
+        updates: dict[str, Any] = {}
+        if not user_record.email_verified:
+            updates["email_verified"] = True
+        if password:
+            updates["password"] = password
+        if updates:
+            user_record = fb_auth.update_user(user_record.uid, **updates)
+        return user_record.uid, bool(password)
+    except fb_auth.UserNotFoundError:
+        create_kwargs: dict[str, Any] = {
+            "email": email,
+            "email_verified": True,
+        }
+        if password:
+            create_kwargs["password"] = password
+        user_record = fb_auth.create_user(**create_kwargs)
+        return user_record.uid, bool(password)
+
+
+@router.post("/send-code", response_model=SendCodeResponse)
+async def send_verification_code(
+    payload: SendCodeRequest,
+    db: Any = Depends(get_db),
+) -> SendCodeResponse:
+    """Validate university email domain and email a single-use 6-digit sign-in code."""
+    uni = resolve_university_by_email(db, payload.email)
+    settings = get_settings()
+    ttl = await issue_email_otp(db, settings, payload.email, uni)
+    return SendCodeResponse(
+        sent=True,
+        email=payload.email,
+        uniId=uni["id"],
+        uniName=uni["name"],
+        expiresInSeconds=ttl,
+    )
+
+
+@router.post("/verify-code", response_model=VerifyCodeResponse)
+async def verify_verification_code(
+    payload: VerifyCodeRequest,
+    db: Any = Depends(get_db),
+) -> VerifyCodeResponse:
+    """Verify the 6-digit email code, mark user email_verified=True, and mint a Firebase custom token."""
+    uni = resolve_university_by_email(db, payload.email)
+    settings = get_settings()
+    verify_email_otp(db, settings, payload.email, payload.code)
+
+    try:
+        uid, password_set = _upsert_verified_firebase_user(payload.email, payload.password)
+        raw_token = fb_auth.create_custom_token(uid)
+        custom_token = raw_token.decode("utf-8") if isinstance(raw_token, bytes) else str(raw_token)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Verified your code, but could not start your session. Please try again.",
+        ) from exc
+
+    return VerifyCodeResponse(
+        customToken=custom_token,
+        email=payload.email,
+        uniId=uni["id"],
+        uniName=uni["name"],
+        passwordConfigured=password_set,
+    )
