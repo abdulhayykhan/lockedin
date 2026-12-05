@@ -80,6 +80,23 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /deadlines/{deadlineId} {
+      allow read: if isSignedIn() && hasUserDoc() &&
+        resource.data.uniId == userUniId() &&
+        request.auth.uid in get(/databases/$(database)/documents/universities/$(resource.data.uniId)/sections/$(resource.data.sectionId)).data.members;
+      allow write: if false;
+    }
+
+    match /plans/{planId} {
+      allow read: if isSignedIn() && (planId == request.auth.uid || resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /agentRuns/{runId} {
       allow read: if isSignedIn() && (
         resource.data.uid == request.auth.uid ||

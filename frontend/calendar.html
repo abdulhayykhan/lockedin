@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calendar &amp; Smart Tracker — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/pages/calendar.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link active">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="feed.html" class="nav-link">Feed</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="rooms.html" class="nav-link">Rooms</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <div class="tracker-head">
+        <div>
+          <span class="badge">Smart Tracker • Deadline Tracker + Section Sync + Planner</span>
+          <h1 style="margin: 0.35rem 0 0;">Calendar &amp; Weekly Study Plan</h1>
+        </div>
+        <button id="rebuild-plan-btn" class="btn btn-secondary" type="button">
+          Rebuild Weekly Plan
+        </button>
+      </div>
+
+      <form id="extract-form" class="stack">
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="announcement-input">Paste WhatsApp announcement or syllabus text</label>
+            <textarea
+              id="announcement-input"
+              class="textarea"
+              rows="4"
+              placeholder="e.g. Quiz 2 for CS2001 Data Structures is on Friday 2026-12-11 at 10:00 AM covering AVL trees and Heaps."
+            ></textarea>
+          </div>
+          <div class="stack">
+            <div class="form-field">
+              <label for="screenshot-input">Or upload a screenshot / image</label>
+              <input id="screenshot-input" class="input" type="file" accept="image/*,.pdf" />
+            </div>
+            <div class="form-field">
+              <label for="section-select">Target Section Space</label>
+              <select id="section-select" class="select"></select>
+            </div>
+            <button id="extract-btn" class="btn btn-primary" type="submit">
+              Extract Deadlines with AI
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div id="extracted-preview" class="stack hidden">
+        <h2 style="margin: 0; font-size: 1.05rem;">Extracted Deadlines (Review before publishing)</h2>
+        <div id="extracted-list" class="stack"></div>
+        <div class="nav-actions">
+          <button id="publish-btn" class="btn btn-primary" type="button">Publish to Section</button>
+          <button id="clear-extract-btn" class="btn btn-ghost" type="button">Discard</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Upcoming Deadlines</h2>
+        <div id="deadlines-list" class="stack"></div>
+      </div>
+
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Weekly Study Plan</h2>
+        <p id="plan-summary" class="status-text"></p>
+        <div id="plan-tasks" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/calendar.js"></script>
+</body>
+</html>

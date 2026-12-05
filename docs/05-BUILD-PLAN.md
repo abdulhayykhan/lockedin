@@ -43,11 +43,11 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - [x] Display *"Filed in …"* toast/banner with an **Undo** action.
 
 ### Phase 3: Tracker
-- [ ] Implement `Deadline Tracker` (text, screenshot, or file in → structured deadlines out).
-- [ ] Implement `Section Sync` (CR publish, 3-student confirm, conflict flag).
-- [ ] Implement `Planner` (weekly plan from deadlines and workload).
-- [ ] Implement `Reminder` (web push and in-app notifications).
-- [ ] Build `calendar.html` and dashboard widgets (`dashboard.html`).
+- [x] Implement `Deadline Tracker` (text, screenshot, or file in → structured deadlines out).
+- [x] Implement `Section Sync` (CR publish, 3-student confirm, conflict flag).
+- [x] Implement `Planner` (weekly plan from deadlines and workload).
+- [x] Implement `Reminder` (web push and in-app notifications).
+- [x] Build `calendar.html` and dashboard widgets (`dashboard.html`).
 
 ### Phase 4: Study
 - [ ] Implement `Study Tutor` (answers with source citations from student's & section's material).
