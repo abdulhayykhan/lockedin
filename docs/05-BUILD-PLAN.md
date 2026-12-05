@@ -72,9 +72,9 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - [x] Final pass on Firestore and Storage security rules for every collection.
 
 ### Phase 8: Deploy & Demo
-- [ ] Deploy backend to Google Cloud Run and frontend to Firebase Hosting.
-- [ ] Build `seed/demo_seed.py`: 2 universities, 3 students (2 in the same section, 1 at the other university), sample files, and past papers.
-- [ ] Run the full 7-step demo script end-to-end on the deployed app.
+- [x] Deploy backend to Google Cloud Run and frontend to Firebase Hosting.
+- [x] Build `seed/demo_seed.py`: 2 universities, 3 students (2 in the same section, 1 at the other university), sample files, and past papers.
+- [x] Run the full 7-step demo script end-to-end on the deployed app.
 
 ---
 

@@ -30,8 +30,9 @@ An AI-powered academic and social platform that organizes a student's entire deg
 
 ## Project Status
 
-- **Completed:** Phase 0 (setup), Phase 1 (tenants, sign-up, onboarding), Phase 2 (Vault & first agents: Orchestrator, Organizer, Lecture Digest, Outline Parser, embeddings, Undo)
-- **Next Phase:** Phase 3 — Tracker (Deadline Tracker, Section Sync, Planner, Reminder, calendar)
+- **Completed:** Hackathon MVP Phases 0–8 (Setup, Tenants/Onboarding, Vault, Smart Tracker, Study Studio, Collaboration & Groups, Social Layer, Safety & Moderation, Cloud Run + Firebase Hosting Deployment, Demo Seed & End-to-End Demo)
+- **Live Frontend (Firebase Hosting):** `https://lockedin-karachi-2026.web.app`
+- **Live Backend (Cloud Run):** `https://lockedin-api-537643790748.asia-south1.run.app`
 - **GCP / Firebase Project:** `lockedin-karachi-2026`
 - **Source Specification:** `lockedin - PRD & Build Plan.pdf`
 - **Repository:** `https://github.com/amnananaa/lockedin`
