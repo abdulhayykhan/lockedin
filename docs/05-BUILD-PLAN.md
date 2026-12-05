@@ -1,6 +1,6 @@
 # 05 — Build Plan & Demo Script
 
-The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followed by the **Full v1.0 Roadmap (Phases A–I)**. Each phase ends with a runnable, demonstrable increment.
+The project is built in two stages: the **Hackathon MVP (Phases 0–8 — Complete & Deployed)** followed by the **Full v1.0 Roadmap (Phases A–I)**. Each phase ends with a runnable, verifiable increment.
 
 ---
 
@@ -10,14 +10,14 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - **Modules & SDK:** Use ES modules and load the Firebase JavaScript SDK from the official CDN.
 - **Page Structure:** One HTML page per screen, one JS module per page, shared utilities in `frontend/js/lib/`.
 - **Backend:** Python with FastAPI and Google ADK. All agent logic lives in the backend.
-- **Security Boundary:** The frontend never calls Gemini directly; it calls the FastAPI backend with the user's Firebase ID token.
-- **Observability:** Every agent run writes one record to `agentRuns` (`agent`, `input summary`, `output summary`, `status`, `time`, `undo data`).
+- **Security Boundary:** The frontend never calls Gemini directly; it calls the FastAPI backend with the user's verified Firebase ID token.
+- **Observability:** Every agent run writes one record to `agentRuns` (`agent`, `inputSummary`, `outputSummary`, `status`, `createdAt`, `undo`).
 - **Secrets:** Stored in environment variables only. Commit `.env.example`, never `.env`.
 - **Multi-Tenancy:** Every university's data is always read and written under its `uniId`.
 
 ---
 
-## 2. Hackathon MVP (Phases 0–8)
+## 2. Hackathon MVP (Phases 0–8) — Complete
 
 ### Phase 0: Setup
 - [x] Create the repository structure with `README.md`.
@@ -74,30 +74,38 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 ### Phase 8: Deploy & Demo
 - [x] Deploy backend to Google Cloud Run and frontend to Firebase Hosting.
 - [x] Build `seed/demo_seed.py`: 2 universities, 3 students (2 in the same section, 1 at the other university), sample files, and past papers.
-- [x] Run the full 7-step demo script end-to-end on the deployed app.
+- [x] Run the full 7-step demo script end-to-end on the deployed app (`seed/verify_deployed_demo.py`).
+
+### Post-Phase 8 Security & UI Polish (Commits `9828b07`, `1fdae2a`)
+- [x] Enforce `email_verified === True` in `backend/app/auth.py` and fail-closed `Moderation` across comments, rooms, room messages, profile text, notes, posts, and vault shares.
+- [x] Harden Firestore rules (`users` owner-only read, `isSectionMember` checks on `vaultItems` and `notesHub`), deadline date validation, section-scoped CR checks, and `SCHEDULER_SECRET` enforcement.
+- [x] Upgrade UI to mobile-first Ink/Paper/Highlighter/Indigo design system with 3D SaaS landing page (`index.html`).
+- [x] Full regression suite passing (`82` tests in `backend/tests/`).
 
 ---
 
 ## 3. Hackathon Demo Script (7 Steps)
 
-1. **Log in as Student A (CR):** Upload lecture slides; show them automatically filed, summarized, and turned into flashcards.
+Automated verification: `python seed/verify_deployed_demo.py` against `https://lockedin-karachi-2026.web.app` and `https://lockedin-api-537643790748.asia-south1.run.app`.
+
+1. **Log in as Student A (CR — `hamza.cr@nu.edu.pk`):** Upload lecture slides; show them automatically filed, summarized, and turned into flashcards.
 2. **Paste a WhatsApp announcement:** Show the extracted deadlines and tap **Publish**.
-3. **Switch to Student B (same section):** Verify the deadline appears on Student B's calendar and their weekly plan has updated.
+3. **Switch to Student B (`ayesha.student@nu.edu.pk`, same section):** Verify the deadline appears on Student B's calendar and their weekly plan has updated.
 4. **Study & Quiz (Student B):** Ask `Study Tutor` a question and show the answer with source citations; take a 10-question quiz.
-5. **Group Work:** Create a group, upload an assignment brief, and show `Group Project Manager`'s task split.
-6. **Cross-University Social:** Open `Study Buddy Match`, connect with **Student C** from the other university, and join a study room.
+5. **Group Work:** Create a group, upload/paste an assignment brief, and show `Group Project Manager`'s task split.
+6. **Cross-University Social:** Open `Study Buddy Match`, connect with **Student C (`sana.ned@neduet.edu.pk`)** from NED UET, and join `Karachi DSA Prep Room`.
 7. **Agent Traceability:** Open `activity.html` to show every agent run behind the demo.
 
 ---
 
 ## 4. Full v1.0 Roadmap (Phases A–I)
 
-- **Phase A — Vault, complete:** `Version Keeper`, `Link Curator`, `Vault Search` agents; audio/video lecture support; per-item visibility controls; past semester archive.
+- **Phase A — Vault, complete:** `Version Keeper`, `Link Curator`, `Vault Search` agents; audio/video lecture support; past semester archive.
 - **Phase B — Tracker, complete:** `Clash Detector`, `Attendance Watch`, `GPA Advisor`, `Semester Wrap-up` agents; semester report page.
 - **Phase C — Study, complete:** `Weak Topic Finder`, `Past Paper Analyst` agents; Past Papers Bank with topic frequency.
-- **Phase D — Collaboration, complete:** `Section Digest`, `Doubt Resolver`, `Notes Ranker` agents; Peer Q&A with best answers and topic packs.
-- **Phase E — Social, complete:** `Profile Builder`, `Feed Curator`, `Study Room Host`, `Community Agent`, `Opportunity Scout` agents; messaging, communities, events board, reputation & leaderboards.
-- **Phase F — Trust and safety, complete:** `Privacy Guard` and `Academic Integrity` agents; reporting flow to University Admin and Platform Admin; data export and account deletion.
+- **Phase D — Collaboration, complete:** `Section Digest`, `Doubt Resolver`, `Notes Ranker` agents; Peer Q&A (`course.html`) with best answers and topic packs.
+- **Phase E — Social, complete:** `Profile Builder`, `Feed Curator`, `Study Room Host`, `Community Agent`, `Opportunity Scout` agents; direct messaging (`messages.html`), communities, events board, reputation & leaderboards.
+- **Phase F — Trust and safety, complete:** `Privacy Guard` and `Academic Integrity` agents; reporting UI flow to University Admin and Platform Admin; data export and account deletion.
 - **Phase G — Integrations:** `Inbox Agent` with Google Classroom and Gmail; two-way Google Calendar sync.
-- **Phase H — All universities:** Admin pages for catalogs, sections, and CR approvals; onboard all 13 v1.0 universities; `Campus Insights` agent for University Admins.
+- **Phase H — All universities:** Admin console (`admin.html`) for catalogs, sections, and CR approvals; onboard all 13 v1.0 universities; `Campus Insights` agent for University Admins.
 - **Phase I — Launch readiness:** Load testing, monitoring, error alerts; per-user cost limits for agent runs; mobile layout check on every page; installable web app (PWA).
