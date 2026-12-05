@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Studio — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/pages/study.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link active">Study</a>
+        <a href="feed.html" class="nav-link">Feed</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="rooms.html" class="nav-link">Rooms</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span class="badge">Study Studio • Study Tutor + Quiz Generator + Exam Prep</span>
+      <h1 style="margin: 0;">AI Study Tutor, Quizzes &amp; Exam Prep</h1>
+      <div class="grid-3">
+        <div class="form-field">
+          <label for="study-course">Course filter</label>
+          <select id="study-course" class="select"></select>
+        </div>
+        <div class="form-field">
+          <label for="study-week">Week (optional)</label>
+          <input id="study-week" class="input" type="number" min="1" max="20" placeholder="All weeks" />
+        </div>
+        <div class="form-field">
+          <label for="quiz-count">Quiz questions</label>
+          <input id="quiz-count" class="input" type="number" min="3" max="20" value="10" />
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Ask Study Tutor (Grounded in Vault &amp; Section)</h2>
+        <form id="tutor-form" class="stack">
+          <textarea
+            id="tutor-question"
+            class="textarea"
+            rows="3"
+            placeholder="Ask a question, e.g. How do AVL tree rotations work?"
+            required
+          ></textarea>
+          <button id="ask-btn" class="btn btn-primary" type="submit">Ask Study Tutor</button>
+        </form>
+        <div id="tutor-response" class="stack hidden">
+          <div id="tutor-answer" class="tutor-box"></div>
+          <div id="tutor-sources" class="stack"></div>
+        </div>
+      </div>
+
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Quiz Generator</h2>
+        <div class="nav-actions">
+          <input id="quiz-topic" class="input" type="text" placeholder="Optional topic (e.g. Week 5 AVL)" style="flex:1" />
+          <button id="gen-quiz-btn" class="btn btn-primary" type="button">Generate Quiz</button>
+        </div>
+        <div id="quiz-stage" class="stack"></div>
+      </div>
+    </section>
+
+    <section class="card stack">
+      <h2 style="margin: 0; font-size: 1.15rem;">Exam Prep (14-Day Revision Plan + Daily Quiz)</h2>
+      <form id="exam-form" class="grid-3" style="align-items: end;">
+        <div class="form-field">
+          <label for="exam-title">Exam title</label>
+          <input id="exam-title" class="input" type="text" value="Midterm Exam" required />
+        </div>
+        <div class="form-field">
+          <label for="exam-date">Exam date</label>
+          <input id="exam-date" class="input" type="date" required />
+        </div>
+        <button id="exam-btn" class="btn btn-primary" type="submit">Build Revision Plan</button>
+      </form>
+      <div id="exam-plans" class="stack"></div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/study.js"></script>
+</body>
+</html>

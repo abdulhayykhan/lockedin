@@ -50,9 +50,9 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - [x] Build `calendar.html` and dashboard widgets (`dashboard.html`).
 
 ### Phase 4: Study
-- [ ] Implement `Study Tutor` (answers with source citations from student's & section's material).
-- [ ] Implement `Quiz Generator` (create, take, and score a quiz).
-- [ ] Implement `Exam Prep` (revision plan and daily quiz for an exam date).
+- [x] Implement `Study Tutor` (answers with source citations from student's & section's material).
+- [x] Implement `Quiz Generator` (create, take, and score a quiz).
+- [x] Implement `Exam Prep` (revision plan and daily quiz for an exam date).
 
 ### Phase 5: Collaboration
 - [ ] Build `section.html`: shared material, pinned items, Notes Hub with upvotes.

@@ -1,0 +1,312 @@
+"""Phase 4 Study routes: Study Tutor, Quiz Generator + scoring, and Exam Prep."""
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+from app.agents import exam_prep, quiz_generator, study_tutor
+from app.agents.runs import record_run, utc_now
+from app.auth import CurrentUser, get_current_user, get_db
+from app.models.study import AskRequest, ExamPrepRequest, QuizRequest
+from app.services import retrieval, tracker_service
+from app.services.vault_store import load_profile, load_user_courses
+
+router = APIRouter(prefix="/api/study", tags=["study"])
+
+
+@router.post("/ask")
+async def ask_study_tutor(
+    req: AskRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Answer a student's question grounded in personal & shared section material."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    passages = await retrieval.retrieve_study_context(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        section_ids=list(profile.get("sectionIds") or []),
+        course_id=req.courseId,
+        week=req.week,
+        query=req.question,
+        limit=8,
+    )
+    tutor_res = await study_tutor.run(req.question, passages, user.uid)
+
+    by_id: dict[str, dict[str, Any]] = {}
+    for p in passages:
+        by_id.setdefault(p["itemId"], p)
+
+    cited_ids = [iid for iid in tutor_res.usedItemIds if iid in by_id] or list(by_id.keys())[:3]
+    sources = [
+        {
+            "itemId": iid,
+            "title": by_id[iid]["title"],
+            "courseId": by_id[iid].get("courseId"),
+            "week": by_id[iid].get("week"),
+            "excerpt": by_id[iid]["text"][:220],
+        }
+        for iid in cited_ids
+        if iid in by_id
+    ]
+
+    record_run(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        agent="Study Tutor",
+        trigger="study.ask",
+        input_summary=req.question,
+        output_summary=f"Answered ({tutor_res.confidence} confidence) with {len(sources)} source(s)",
+    )
+    return {
+        "answer": tutor_res.answer,
+        "confidence": tutor_res.confidence,
+        "sources": sources,
+    }
+
+
+@router.post("/quiz")
+async def handle_quiz(
+    req: QuizRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Create a quiz (mode='generate') or score an attempt (mode='score')."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+
+    if req.mode == "score":
+        if not req.quizId:
+            raise HTTPException(status_code=400, detail="quizId is required to score a quiz.")
+        q_snap = db.collection("quizzes").document(req.quizId).get()
+        quiz = q_snap.to_dict() if q_snap.exists else None
+        if not quiz or quiz.get("uid") != user.uid:
+            raise HTTPException(status_code=404, detail="Quiz not found.")
+
+        questions = quiz.get("questions") or []
+        correct_count = 0
+        weak_topics: list[str] = []
+        breakdown: list[dict[str, Any]] = []
+        for idx, q in enumerate(questions):
+            chosen = req.answers[idx] if idx < len(req.answers) else -1
+            is_correct = chosen == q.get("correctIndex")
+            if is_correct:
+                correct_count += 1
+            else:
+                topic = q.get("topic") or "General"
+                if topic not in weak_topics:
+                    weak_topics.append(topic)
+            breakdown.append(
+                {
+                    "questionId": q.get("id"),
+                    "chosenIndex": chosen,
+                    "correctIndex": q.get("correctIndex"),
+                    "correct": is_correct,
+                    "topic": q.get("topic"),
+                    "explanation": q.get("explanation", ""),
+                }
+            )
+
+        total = len(questions) or 1
+        score_pct = round((correct_count / total) * 100, 1)
+        attempt_ref = db.collection("quizAttempts").document()
+        now = utc_now()
+        attempt_doc = {
+            "id": attempt_ref.id,
+            "uid": user.uid,
+            "uniId": uni_id,
+            "quizId": req.quizId,
+            "courseId": quiz.get("courseId"),
+            "correctCount": correct_count,
+            "totalQuestions": len(questions),
+            "scorePct": score_pct,
+            "weakTopics": weak_topics,
+            "breakdown": breakdown,
+            "createdAt": now,
+        }
+        attempt_ref.set(attempt_doc)
+
+        if weak_topics:
+            merged_weak = list(dict.fromkeys([*(profile.get("weakTopics") or []), *weak_topics]))[:12]
+            db.collection("users").document(user.uid).update({"weakTopics": merged_weak})
+
+        record_run(
+            db,
+            uid=user.uid,
+            uni_id=uni_id,
+            agent="Quiz Generator",
+            trigger="study.quiz.score",
+            input_summary=f"Scored quiz {quiz.get('title')}",
+            output_summary=f"Score {correct_count}/{len(questions)} ({score_pct}%); weak: {', '.join(weak_topics) or 'none'}",
+        )
+        return {"attempt": attempt_doc}
+
+    # mode == "generate"
+    courses = load_user_courses(db, profile)
+    course = next((c for c in courses if c["id"] == req.courseId), None) if req.courseId else None
+    course_label = f"{course['code']} {course['title']}" if course else "Enrolled Courses"
+
+    passages = await retrieval.retrieve_study_context(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        section_ids=list(profile.get("sectionIds") or []),
+        course_id=req.courseId,
+        week=req.week,
+        query=req.topic or course_label,
+        limit=10,
+    )
+    gen = await quiz_generator.run(
+        passages,
+        num_questions=req.numQuestions,
+        course_label=course_label,
+        topic=req.topic,
+        user_id=user.uid,
+    )
+    quiz_ref = db.collection("quizzes").document()
+    now = utc_now()
+    quiz_doc = {
+        "id": quiz_ref.id,
+        "uid": user.uid,
+        "uniId": uni_id,
+        "courseId": req.courseId,
+        "week": req.week,
+        "title": gen.title,
+        "questions": [q.model_dump() for q in gen.questions],
+        "createdAt": now,
+    }
+    quiz_ref.set(quiz_doc)
+
+    record_run(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        agent="Quiz Generator",
+        trigger="study.quiz.generate",
+        input_summary=f"{course_label} ({req.numQuestions} questions)",
+        output_summary=f"Generated quiz '{gen.title}' with {len(gen.questions)} questions",
+    )
+    return {"quiz": quiz_doc}
+
+
+@router.get("/quizzes")
+async def list_quizzes(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """List the student's generated quizzes and recent attempts."""
+    load_profile(db, user.uid)
+    quizzes = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("quizzes").where(filter=FieldFilter("uid", "==", user.uid)).stream()
+    ]
+    attempts = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("quizAttempts").where(filter=FieldFilter("uid", "==", user.uid)).stream()
+    ]
+    quizzes.sort(key=lambda x: x.get("createdAt") or "", reverse=True)
+    attempts.sort(key=lambda x: x.get("createdAt") or "", reverse=True)
+    return {"quizzes": quizzes[:20], "attempts": attempts[:20]}
+
+
+@router.post("/exam-prep")
+async def start_exam_prep(
+    req: ExamPrepRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Start or refresh an Exam Prep revision plan and daily quiz for an exam date."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    courses = load_user_courses(db, profile)
+    course = next((c for c in courses if c["id"] == req.courseId), None)
+    if not course:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You are not enrolled in that course.",
+        )
+
+    course_label = f"{course['code']} {course['title']}"
+    passages = await retrieval.retrieve_study_context(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        section_ids=list(profile.get("sectionIds") or []),
+        course_id=req.courseId,
+        query=req.examTitle,
+        limit=10,
+    )
+    prep = await exam_prep.run(
+        course_label=course_label,
+        exam_title=req.examTitle,
+        exam_date=req.examDate,
+        today_iso=tracker_service.today_iso(),
+        passages=passages,
+        weak_topics=list(profile.get("weakTopics") or []),
+        user_id=user.uid,
+    )
+
+    now = utc_now()
+    # Save daily quiz as a scorable quiz too so the student can take and score it!
+    daily_quiz_id = None
+    if prep.dailyQuiz:
+        dq_ref = db.collection("quizzes").document()
+        daily_quiz_id = dq_ref.id
+        dq_ref.set(
+            {
+                "id": daily_quiz_id,
+                "uid": user.uid,
+                "uniId": uni_id,
+                "courseId": req.courseId,
+                "title": f"{req.examTitle} — Daily Prep Quiz",
+                "questions": [q.model_dump() for q in prep.dailyQuiz],
+                "createdAt": now,
+            }
+        )
+
+    ep_ref = db.collection("examPlans").document(f"{user.uid}_{req.courseId}")
+    ep_doc = {
+        "id": ep_ref.id,
+        "uid": user.uid,
+        "uniId": uni_id,
+        "courseId": req.courseId,
+        "courseLabel": course_label,
+        "examTitle": req.examTitle,
+        "examDate": req.examDate,
+        "summary": prep.summary,
+        "revisionDays": [d.model_dump() for d in prep.revisionDays],
+        "dailyQuizId": daily_quiz_id,
+        "dailyQuiz": [q.model_dump() for q in prep.dailyQuiz],
+        "updatedAt": now,
+    }
+    ep_ref.set(ep_doc)
+
+    record_run(
+        db,
+        uid=user.uid,
+        uni_id=uni_id,
+        agent="Exam Prep",
+        trigger="study.exam_prep",
+        input_summary=f"{course_label} — {req.examTitle} ({req.examDate})",
+        output_summary=f"Built {len(ep_doc['revisionDays'])}-day revision plan and daily quiz",
+    )
+    return {"examPlan": ep_doc}
+
+
+@router.get("/exam-prep")
+async def list_exam_prep(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """List the student's active Exam Prep plans."""
+    load_profile(db, user.uid)
+    plans = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("examPlans").where(filter=FieldFilter("uid", "==", user.uid)).stream()
+    ]
+    plans.sort(key=lambda p: p.get("examDate") or "")
+    return {"examPlans": plans}

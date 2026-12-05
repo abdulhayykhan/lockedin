@@ -97,6 +97,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /quizzes/{quizId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /quizAttempts/{attemptId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /examPlans/{planId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /agentRuns/{runId} {
       allow read: if isSignedIn() && (
         resource.data.uid == request.auth.uid ||
