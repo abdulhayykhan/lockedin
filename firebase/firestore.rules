@@ -1,19 +1,77 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Phase 0 baseline rules: deny all unauthenticated access.
-    // Tenant (uniId) and section rules are expanded in Phase 1 and Phase 7.
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userUniId() {
+      return userData().uniId;
+    }
+
+    function userRole() {
+      return userData().role;
+    }
+
+    function isUniMember(uniId) {
+      return hasUserDoc() && userUniId() == uniId;
+    }
+
+    function isUniAdmin(uniId) {
+      return isUniMember(uniId) && userRole() in ['university_admin', 'platform_admin'];
     }
 
     match /universities/{uniId} {
       allow read: if isSignedIn();
       allow write: if false;
+
+      match /courses/{courseId} {
+        allow read: if isUniMember(uniId);
+        allow create: if isUniMember(uniId) && request.resource.data.uniId == uniId;
+        allow update, delete: if isUniAdmin(uniId);
+      }
+
+      match /sections/{sectionId} {
+        allow read: if isUniMember(uniId) &&
+          (request.auth.uid in resource.data.members || isUniAdmin(uniId));
+        allow write: if false;
+      }
     }
 
     match /users/{userId} {
-      allow read, write: if isSignedIn() && request.auth.uid == userId;
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId ||
+        (hasUserDoc() &&
+         resource.data.uniId == userUniId() &&
+         resource.data.privacy.profileVisibility != 'private')
+      );
+      allow update: if isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.uniId == resource.data.uniId;
+      allow create, delete: if false;
+    }
+
+    match /communities/{communityId} {
+      allow read: if hasUserDoc() && resource.data.uniId == userUniId();
+      allow write: if false;
+    }
+
+    match /agentRuns/{runId} {
+      allow read: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        (hasUserDoc() && userRole() in ['university_admin', 'platform_admin'] && resource.data.uniId == userUniId())
+      );
+      allow write: if false;
     }
 
     match /{document=**} {

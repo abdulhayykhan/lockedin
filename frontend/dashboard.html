@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link active">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span id="tenant-badge" class="badge">Loading tenant...</span>
+      <h1 id="welcome-heading" style="margin: 0;">Welcome back</h1>
+      <p id="academic-meta" class="lead" style="font-size: 1rem;"></p>
+    </section>
+
+    <section class="grid-2">
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Enrolled Courses &amp; Section Spaces</h2>
+        <div id="sections-list" class="stack"></div>
+      </div>
+
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">University Community &amp; Profile</h2>
+        <p id="community-info" class="status-text"></p>
+        <div id="skills-pills" class="pill-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "fast-nuces",
+    "name": "FAST NUCES (Karachi)",
+    "shortName": "FAST NUCES",
+    "domains": ["nu.edu.pk", "khi.nu.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering", "Artificial Intelligence", "Cyber Security", "Data Science"],
+    "degrees": ["BSCS", "BSSE", "BSAI", "BSCY", "BSDS"],
+    "minAttendancePct": 80,
+    "demoSeeded": true
+  },
+  {
+    "id": "ned-uet",
+    "name": "NED University of Engineering & Technology",
+    "shortName": "NED UET",
+    "domains": ["neduet.edu.pk", "cloud.neduet.edu.pk"],
+    "departments": ["Computer Science & Information Technology", "Software Engineering", "Computer & Information Systems"],
+    "degrees": ["BSCS", "BE-SE", "BE-CIS", "BSDS"],
+    "minAttendancePct": 75,
+    "demoSeeded": true
+  },
+  {
+    "id": "dawood-uet",
+    "name": "Dawood University of Engineering & Technology",
+    "shortName": "Dawood UET",
+    "domains": ["duet.edu.pk"],
+    "departments": ["Computer Science", "Artificial Intelligence", "Cyber Security", "Data Science"],
+    "degrees": ["BSCS", "BSAI", "BSCY", "BSDS"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "sir-syed-uet",
+    "name": "Sir Syed University of Engineering & Technology",
+    "shortName": "Sir Syed UET",
+    "domains": ["ssuet.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering", "Computer Engineering"],
+    "degrees": ["BSCS", "BSSE", "BSCE"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "uok-ubit",
+    "name": "University of Karachi (UBIT)",
+    "shortName": "UBIT (UoK)",
+    "domains": ["uok.edu.pk", "ubit.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering"],
+    "degrees": ["BSCS", "BSSE"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "szabist",
+    "name": "SZABIST Karachi",
+    "shortName": "SZABIST",
+    "domains": ["szabist.edu.pk", "szabist.pk"],
+    "departments": ["Computer Science", "Software Engineering", "Artificial Intelligence"],
+    "degrees": ["BSCS", "BSSE", "BSAI"],
+    "minAttendancePct": 80,
+    "demoSeeded": false
+  },
+  {
+    "id": "bahria-karachi",
+    "name": "Bahria University (Karachi Campus)",
+    "shortName": "Bahria University",
+    "domains": ["bahria.edu.pk", "student.bahria.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering", "Information Technology"],
+    "degrees": ["BSCS", "BSSE", "BSIT"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "dha-suffa",
+    "name": "DHA Suffa University",
+    "shortName": "DHA Suffa",
+    "domains": ["dsu.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering", "Data Science"],
+    "degrees": ["BSCS", "BSSE", "BSDS"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "maju",
+    "name": "Mohammad Ali Jinnah University (MAJU)",
+    "shortName": "MAJU",
+    "domains": ["jinnah.edu"],
+    "departments": ["Computer Science", "Software Engineering"],
+    "degrees": ["BSCS", "BSSE"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "iqra",
+    "name": "Iqra University",
+    "shortName": "Iqra University",
+    "domains": ["iqra.edu.pk", "iuk.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering", "Artificial Intelligence"],
+    "degrees": ["BSCS", "BSSE", "BSAI"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "hamdard",
+    "name": "Hamdard University",
+    "shortName": "Hamdard University",
+    "domains": ["hamdard.edu.pk"],
+    "departments": ["Computer Science", "Software Engineering"],
+    "degrees": ["BSCS", "BSSE"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  },
+  {
+    "id": "iba-cs",
+    "name": "Institute of Business Administration (IBA CS)",
+    "shortName": "IBA (CS)",
+    "domains": ["iba.edu.pk", "khi.iba.edu.pk"],
+    "departments": ["Computer Science", "Mathematics & Computer Science"],
+    "degrees": ["BSCS"],
+    "minAttendancePct": 80,
+    "demoSeeded": false
+  },
+  {
+    "id": "pnec-nust",
+    "name": "Pakistan Navy Engineering College (PNEC NUST)",
+    "shortName": "PNEC (NUST)",
+    "domains": ["pnec.nust.edu.pk", "nust.edu.pk"],
+    "departments": ["Computer & Software Engineering", "Management Information Systems"],
+    "degrees": ["BE-SE", "BSCS"],
+    "minAttendancePct": 75,
+    "demoSeeded": false
+  }
+]

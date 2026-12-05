@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="index.html" class="brand">lockedin</a>
+      <nav class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <div class="card stack" style="max-width: 540px; margin-inline: auto;">
+      <span class="badge">Verified University Email Only</span>
+      <h1 style="margin: 0;">Sign in to lockedin</h1>
+      <p class="lead" style="font-size: 1rem;">
+        Enter your Karachi university email (for example <code>k231234@nu.edu.pk</code> or
+        <code>student@neduet.edu.pk</code>). We will send you a passwordless sign-in link.
+      </p>
+
+      <form id="login-form" class="stack">
+        <div class="form-field">
+          <label for="email-input">University email</label>
+          <input
+            id="email-input"
+            class="input"
+            type="email"
+            placeholder="name@nu.edu.pk"
+            required
+            autocomplete="email"
+          />
+          <small id="domain-hint" class="status-text"></small>
+        </div>
+
+        <button id="send-link-btn" class="btn btn-primary" type="submit">
+          Send sign-in link
+        </button>
+      </form>
+
+      <p id="login-status" class="status-text" aria-live="polite"></p>
+
+      <details>
+        <summary style="cursor: pointer; color: var(--muted); font-size: 0.9rem;">
+          Supported v1.0 Karachi universities (13)
+        </summary>
+        <ul id="supported-unis" class="stack" style="margin-top: 0.75rem; padding-left: 1.25rem; font-size: 0.9rem; color: var(--muted);"></ul>
+      </details>
+    </div>
+  </main>
+
+  <script type="module" src="js/pages/login.js"></script>
+</body>
+</html>

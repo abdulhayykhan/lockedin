@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onboarding — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="index.html" class="brand">lockedin</a>
+      <nav class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-main">
+    <div class="card stack" style="max-width: 720px; margin-inline: auto;">
+      <span id="uni-badge" class="badge">Detecting university...</span>
+      <h1 style="margin: 0;">Set up your academic profile</h1>
+      <p class="lead" style="font-size: 1rem;">
+        Your university is locked from your verified email. Pick your degree, semester, section,
+        and courses so we can connect your Section Spaces.
+      </p>
+
+      <form id="onboarding-form" class="stack">
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="name-input">Full name</label>
+            <input id="name-input" class="input" type="text" placeholder="Ayesha Khan" required />
+          </div>
+
+          <div class="form-field">
+            <label for="degree-select">Degree program</label>
+            <select id="degree-select" class="select" required></select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="semester-select">Current semester</label>
+            <select id="semester-select" class="select" required>
+              <option value="1">Semester 1</option>
+              <option value="2">Semester 2</option>
+              <option value="3" selected>Semester 3</option>
+              <option value="4">Semester 4</option>
+              <option value="5">Semester 5</option>
+              <option value="6">Semester 6</option>
+              <option value="7">Semester 7</option>
+              <option value="8">Semester 8</option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="section-input">Section (e.g., A, B, 3A)</label>
+            <input id="section-input" class="input" type="text" placeholder="A" required maxlength="15" />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>This semester's courses</label>
+          <div id="courses-list" class="grid-2"></div>
+        </div>
+
+        <div class="card stack" style="background: var(--bg);">
+          <strong style="font-size: 0.95rem;">Course missing from catalog? Add it here</strong>
+          <div class="grid-3">
+            <input id="custom-code" class="input" type="text" placeholder="Code (e.g. CS3005)" />
+            <input id="custom-title" class="input" type="text" placeholder="Course title" />
+            <button id="add-course-btn" class="btn btn-secondary" type="button">Add course</button>
+          </div>
+          <div id="custom-courses-list" class="pill-list"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="skills-input">Skills (comma-separated)</label>
+            <input id="skills-input" class="input" type="text" placeholder="Python, C++, DSA, SQL" />
+          </div>
+
+          <div class="form-field">
+            <label for="interests-input">Interests (comma-separated)</label>
+            <input id="interests-input" class="input" type="text" placeholder="AI, Web Dev, Competitive Programming" />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="goals-input">Academic / career goals</label>
+          <textarea id="goals-input" class="textarea" rows="2" placeholder="Ace DSA midterms, build an AI FYP, land summer internship"></textarea>
+        </div>
+
+        <button id="save-onboarding-btn" class="btn btn-primary" type="submit">
+          Complete setup &amp; join Section Spaces
+        </button>
+      </form>
+
+      <p id="onboarding-status" class="status-text" aria-live="polite"></p>
+    </div>
+  </main>
+
+  <script type="module" src="js/pages/onboarding.js"></script>
+</body>
+</html>

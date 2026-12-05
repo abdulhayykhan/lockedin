@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import init_firebase
 from app.config import get_settings
 from app.agents.orchestrator import run_test_agent
+from app.routers import tenants
 
 settings = get_settings()
 init_firebase()
@@ -24,6 +25,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(tenants.router)
 
 
 @app.get("/api/health")

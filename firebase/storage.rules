@@ -1,10 +1,19 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Phase 0 baseline rules: authenticated users can access their own user folder.
-    // Tenant and section sharing rules are expanded in Phase 1 and Phase 7.
-    match /users/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Tenant-scoped user uploads (Phase 1+)
+    match /tenants/{uniId}/users/{userId}/{allPaths=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Section-scoped shared files (read-only for authenticated users; section membership enforced via signed metadata / rules in Phase 2+)
+    match /tenants/{uniId}/sections/{sectionId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if false;
     }
 
     match /{allPaths=**} {
