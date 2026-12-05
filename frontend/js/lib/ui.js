@@ -15,19 +15,44 @@ export function toggleTheme() {
   window.localStorage.setItem(THEME_KEY, next);
 }
 
-export function showToast(message, type = "info") {
+/**
+ * Show a toast. Pass `action` to add a button (e.g. Undo); the toast then stays
+ * longer so keyboard and screen-reader users can reach it.
+ * @param {string} message
+ * @param {"info"|"success"|"error"} [type]
+ * @param {{ action?: { label: string, onClick: () => void }, duration?: number }} [options]
+ */
+export function showToast(message, type = "info", options = {}) {
   let container = document.getElementById("toast-container");
   if (!container) {
     container = document.createElement("div");
     container.id = "toast-container";
     container.className = "toast-container";
+    container.setAttribute("role", "status");
+    container.setAttribute("aria-live", "polite");
     document.body.appendChild(container);
   }
   const el = document.createElement("div");
   el.className = `toast toast-${type}`;
-  el.textContent = message;
+  const text = document.createElement("span");
+  text.textContent = message;
+  el.appendChild(text);
+
+  const { action, duration = action ? 10000 : 4500 } = options;
+  if (action) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = action.label;
+    btn.addEventListener("click", () => {
+      el.remove();
+      action.onClick();
+    });
+    el.appendChild(btn);
+  }
   container.appendChild(el);
-  window.setTimeout(() => el.remove(), 4500);
+  window.setTimeout(() => el.remove(), duration);
+  return el;
 }
 
 export function bindTopbarActions() {

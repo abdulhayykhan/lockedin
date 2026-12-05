@@ -29,8 +29,34 @@ export async function apiFetch(path, options = {}) {
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(text || `HTTP ${response.status}`);
+    throw new ApiError(errorMessage(text, response.status), response.status, text);
   }
 
+  if (response.status === 204) {
+    return null;
+  }
   return response.json();
+}
+
+/** Error thrown for non-2xx API responses; `message` is the readable detail. */
+export class ApiError extends Error {
+  constructor(message, status, body) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function errorMessage(text, status) {
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed.detail === "string") return parsed.detail;
+    if (Array.isArray(parsed.detail) && parsed.detail[0]?.msg) {
+      return parsed.detail.map((d) => d.msg).join("; ");
+    }
+  } catch {
+    // Not JSON: fall through.
+  }
+  return text || `Request failed (HTTP ${status})`;
 }

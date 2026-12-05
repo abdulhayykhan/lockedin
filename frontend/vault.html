@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vault — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/pages/vault.css" />
+</head>
+<body>
+  <a class="skip-link" href="#vault-content">Skip to vault content</a>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link active" aria-current="page">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main vault-layout">
+    <aside class="card vault-tree-card" aria-labelledby="tree-heading">
+      <h2 id="tree-heading" class="vault-tree-heading">Your vault</h2>
+      <nav id="vault-tree" class="vault-tree" aria-label="Vault folders">
+        <p class="status-text">Loading folders…</p>
+      </nav>
+    </aside>
+
+    <section id="vault-content" class="stack" tabindex="-1" aria-labelledby="folder-heading">
+      <div class="card stack">
+        <div class="vault-folder-head">
+          <div>
+            <h1 id="folder-heading" class="vault-folder-title">All material</h1>
+            <p id="folder-hint" class="status-text">New items are filed by the Organizer agent.</p>
+          </div>
+        </div>
+
+        <fieldset class="segmented" aria-describedby="folder-hint">
+          <legend class="sr-only">What to add</legend>
+          <label><input type="radio" name="add-kind" value="file" checked /> <span>Upload file</span></label>
+          <label><input type="radio" name="add-kind" value="link" /> <span>Add link</span></label>
+          <label><input type="radio" name="add-kind" value="note" /> <span>Write note</span></label>
+        </fieldset>
+
+        <form id="file-form" class="stack add-panel" data-kind="file">
+          <label id="drop-zone" class="drop-zone" for="file-input">
+            <strong>Drop files here or choose files</strong>
+            <span class="status-text">PDF, slides (PPTX), Word (DOCX), images or text — up to 20 MB each</span>
+            <input id="file-input" type="file" multiple
+              accept=".pdf,.pptx,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+          </label>
+        </form>
+
+        <form id="link-form" class="stack add-panel" data-kind="link" hidden>
+          <div class="grid-2">
+            <div class="form-field">
+              <label for="link-url">Link</label>
+              <input id="link-url" class="input" type="url" placeholder="https://…" required maxlength="2000" />
+            </div>
+            <div class="form-field">
+              <label for="link-title">Title (optional)</label>
+              <input id="link-title" class="input" type="text" maxlength="120" />
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit">Add link</button>
+        </form>
+
+        <form id="note-form" class="stack add-panel" data-kind="note" hidden>
+          <div class="form-field">
+            <label for="note-title">Title (optional)</label>
+            <input id="note-title" class="input" type="text" maxlength="120" />
+          </div>
+          <div class="form-field">
+            <label for="note-text">Note</label>
+            <textarea id="note-text" class="textarea" rows="5" required maxlength="50000"></textarea>
+          </div>
+          <button class="btn btn-primary" type="submit">Save note</button>
+        </form>
+      </div>
+
+      <div class="card stack">
+        <div class="vault-list-head">
+          <h2 id="items-heading" class="vault-section-title">Items</h2>
+          <span id="items-count" class="badge" aria-live="polite"></span>
+        </div>
+        <ul id="pending-list" class="vault-items" aria-label="Items being filed"></ul>
+        <ul id="items-list" class="vault-items" aria-labelledby="items-heading"></ul>
+        <p id="items-empty" class="status-text" hidden>Nothing here yet. Add a file, link or note above.</p>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="item-dialog" class="vault-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title" class="vault-section-title"></h2>
+      <button id="dialog-close" class="btn btn-ghost" type="button" aria-label="Close details">Close</button>
+    </div>
+    <p id="dialog-meta" class="status-text"></p>
+    <div id="dialog-preview" class="vault-preview"></div>
+    <div id="dialog-digest" class="stack"></div>
+
+    <form id="move-form" class="card stack">
+      <h3 class="vault-subtitle">Move or rename</h3>
+      <div class="grid-3">
+        <div class="form-field">
+          <label for="move-course">Course</label>
+          <select id="move-course" class="select"></select>
+        </div>
+        <div class="form-field">
+          <label for="move-week">Week</label>
+          <select id="move-week" class="select"></select>
+        </div>
+        <div class="form-field">
+          <label for="move-title">Title</label>
+          <input id="move-title" class="input" type="text" maxlength="120" required />
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn btn-primary" type="submit">Save</button>
+        <button id="delete-btn" class="btn btn-danger" type="button">Delete item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="vault-dialog vault-dialog-small" aria-labelledby="confirm-title">
+    <h2 id="confirm-title" class="vault-section-title">Delete this item?</h2>
+    <p id="confirm-text" class="status-text">The file, its summary and its search index are removed. This cannot be undone.</p>
+    <div class="hero-actions">
+      <button id="confirm-delete" class="btn btn-danger" type="button">Delete</button>
+      <button id="confirm-cancel" class="btn btn-secondary" type="button">Cancel</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="js/pages/vault.js"></script>
+</body>
+</html>

@@ -6,6 +6,10 @@
   --border: #e2e8f0;
   --accent: #2563eb;
   --accent-contrast: #ffffff;
+  --accent-text: #1d4ed8;
+  --danger: #b91c1c;
+  --success: #15803d;
+  --focus: #2563eb;
   --radius: 10px;
 }
 
@@ -15,14 +19,22 @@
   --text: #f1f5f9;
   --muted: #94a3b8;
   --border: #1e293b;
-  --accent: #3b82f6;
+  --accent: #2563eb;
   --accent-contrast: #ffffff;
+  --accent-text: #93c5fd;
+  --danger: #f87171;
+  --success: #4ade80;
+  --focus: #93c5fd;
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {

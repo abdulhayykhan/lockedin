@@ -1,0 +1,594 @@
+import {
+  deleteObject,
+  getDownloadURL,
+  ref as storageRef,
+  uploadBytes,
+} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
+import { apiFetch } from "../lib/api.js";
+import { storage } from "../lib/firebase.js";
+import { requireAuth } from "../lib/guard.js";
+import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+
+initTheme();
+bindTopbarActions();
+
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_WEEK = 16;
+const EXTENSION_MIME = {
+  pdf: "application/pdf",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  txt: "text/plain",
+  md: "text/markdown",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+const CATEGORY_LABELS = {
+  lecture: "Lecture",
+  slides: "Slides",
+  notes: "Notes",
+  outline: "Course outline",
+  assignment: "Assignment",
+  lab: "Lab",
+  past_paper: "Past paper",
+  reading: "Reading",
+  other: "Other",
+};
+
+const state = {
+  user: null,
+  profile: null,
+  items: [],
+  courses: [],
+  semester: null,
+  // Selected folder: { semester, courseId } where courseId "" = Unsorted, null = whole semester / all.
+  selected: { semester: null, courseId: null, week: null },
+  openItemId: null,
+};
+
+const el = {
+  tree: document.getElementById("vault-tree"),
+  heading: document.getElementById("folder-heading"),
+  hint: document.getElementById("folder-hint"),
+  itemsList: document.getElementById("items-list"),
+  pendingList: document.getElementById("pending-list"),
+  itemsEmpty: document.getElementById("items-empty"),
+  itemsCount: document.getElementById("items-count"),
+  fileInput: document.getElementById("file-input"),
+  dropZone: document.getElementById("drop-zone"),
+  linkForm: document.getElementById("link-form"),
+  noteForm: document.getElementById("note-form"),
+  dialog: document.getElementById("item-dialog"),
+  dialogTitle: document.getElementById("dialog-title"),
+  dialogMeta: document.getElementById("dialog-meta"),
+  dialogPreview: document.getElementById("dialog-preview"),
+  dialogDigest: document.getElementById("dialog-digest"),
+  moveForm: document.getElementById("move-form"),
+  moveCourse: document.getElementById("move-course"),
+  moveWeek: document.getElementById("move-week"),
+  moveTitle: document.getElementById("move-title"),
+  deleteBtn: document.getElementById("delete-btn"),
+  confirmDialog: document.getElementById("confirm-dialog"),
+  confirmDelete: document.getElementById("confirm-delete"),
+  confirmCancel: document.getElementById("confirm-cancel"),
+};
+
+// ------------------------------------------------------------------ helpers
+
+function courseLabel(courseId) {
+  const course = state.courses.find((c) => c.id === courseId);
+  return course ? `${course.code} ${course.title}` : courseId;
+}
+
+function filedInLabel(item) {
+  if (!item.courseId) return "Unsorted";
+  let label = `${item.courseCode || item.courseId} ${item.courseTitle || ""}`.trim();
+  if (item.week) label += ` › Week ${item.week}`;
+  return label;
+}
+
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function mimeFor(file) {
+  if (file.type) return file.type;
+  const ext = file.name.split(".").pop()?.toLowerCase() || "";
+  return EXTENSION_MIME[ext] || "";
+}
+
+function safeFileName(name) {
+  const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+  return (cleaned || "file").slice(-120);
+}
+
+function semesterOf(item) {
+  return item.semester ?? state.semester;
+}
+
+function itemsInSelection() {
+  const { semester, courseId, week } = state.selected;
+  return state.items.filter((item) => {
+    if (semester !== null && semesterOf(item) !== semester) return false;
+    if (courseId === "") return !item.courseId;
+    if (courseId !== null && item.courseId !== courseId) return false;
+    if (week !== null && item.week !== week) return false;
+    return true;
+  });
+}
+
+// ------------------------------------------------------------------ tree
+
+function treeButton(label, count, selection) {
+  const { semester, courseId, week } = state.selected;
+  const current =
+    selection.semester === semester && selection.courseId === courseId && selection.week === week;
+  return `<button type="button" class="tree-btn" data-semester="${selection.semester ?? ""}"
+    data-course="${selection.courseId === null ? "__all__" : escapeHtml(selection.courseId)}"
+    data-week="${selection.week ?? ""}" ${current ? 'aria-current="true"' : ""}>
+    <span>${escapeHtml(label)}</span><span class="tree-count" aria-label="${count} item${count === 1 ? "" : "s"}">${count}</span>
+  </button>`;
+}
+
+function renderTree() {
+  const semesters = new Set([state.semester, ...state.items.map(semesterOf)].filter((s) => s != null));
+  const sorted = [...semesters].sort((a, b) => b - a);
+
+  let html = `<ul><li>${treeButton("All material", state.items.length, { semester: null, courseId: null, week: null })}</li></ul>`;
+  for (const semester of sorted) {
+    const semItems = state.items.filter((i) => semesterOf(i) === semester);
+    // Enrolled courses first (catalog order), then any older courses found on items.
+    const courseIds = new Set(semester === state.semester ? state.courses.map((c) => c.id) : []);
+    semItems.forEach((i) => i.courseId && courseIds.add(i.courseId));
+
+    html += `<p class="tree-semester">Semester ${escapeHtml(semester)}</p><ul>`;
+    html += `<li>${treeButton("Everything this semester", semItems.length, { semester, courseId: null, week: null })}</li>`;
+    for (const courseId of courseIds) {
+      const courseItems = semItems.filter((i) => i.courseId === courseId);
+      const weeks = [...new Set(courseItems.map((i) => i.week).filter(Boolean))].sort((a, b) => a - b);
+      html += `<li>${treeButton(courseLabel(courseId), courseItems.length, { semester, courseId, week: null })}`;
+      if (weeks.length) {
+        html += "<ul>";
+        for (const week of weeks) {
+          const count = courseItems.filter((i) => i.week === week).length;
+          html += `<li>${treeButton(`Week ${week}`, count, { semester, courseId, week })}</li>`;
+        }
+        html += "</ul>";
+      }
+      html += "</li>";
+    }
+    const unsorted = semItems.filter((i) => !i.courseId).length;
+    html += `<li>${treeButton("Unsorted", unsorted, { semester, courseId: "", week: null })}</li></ul>`;
+  }
+  el.tree.innerHTML = html;
+}
+
+el.tree.addEventListener("click", (event) => {
+  const btn = event.target.closest(".tree-btn");
+  if (!btn) return;
+  const semester = btn.dataset.semester === "" ? null : Number(btn.dataset.semester);
+  const course = btn.dataset.course === "__all__" ? null : btn.dataset.course;
+  const week = btn.dataset.week === "" ? null : Number(btn.dataset.week);
+  state.selected = { semester, courseId: course, week };
+  render();
+  document.querySelector(".tree-btn[aria-current='true']")?.focus();
+});
+
+// ------------------------------------------------------------------ list
+
+function folderTitle() {
+  const { semester, courseId, week } = state.selected;
+  if (semester === null) return "All material";
+  if (courseId === "") return `Semester ${semester} › Unsorted`;
+  if (courseId === null) return `Semester ${semester}`;
+  return week ? `${courseLabel(courseId)} › Week ${week}` : courseLabel(courseId);
+}
+
+/** The folder hint sent with new items, so uploads into a course folder stay there. */
+function uploadTarget() {
+  const { semester, courseId, week } = state.selected;
+  const isCurrent = semester === state.semester;
+  const enrolled = state.courses.some((c) => c.id === courseId);
+  if (!isCurrent || !courseId || !enrolled) return { courseId: null, week: null };
+  return { courseId, week };
+}
+
+function renderHeading() {
+  el.heading.textContent = folderTitle();
+  const target = uploadTarget();
+  el.hint.textContent = target.courseId
+    ? `New items go into ${courseLabel(target.courseId)}${target.week ? ` › Week ${target.week}` : ""}. The Organizer adds a title, tags and a summary.`
+    : "New items are filed into the right course and week by the Organizer agent.";
+}
+
+function itemRow(item) {
+  const category = CATEGORY_LABELS[item.category] || "Other";
+  const statusPill =
+    item.status === "needs_review"
+      ? `<span class="pill pill-warn">Needs review</span>`
+      : item.status === "processing"
+        ? `<span class="pill">Processing</span>`
+        : "";
+  const tags = (item.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join("");
+  const kind = item.kind === "file" ? formatBytes(item.sizeBytes) : item.kind === "link" ? "Link" : "Note";
+  return `<li class="vault-item" data-id="${escapeHtml(item.id)}">
+    <h3 class="vault-item-title"><button type="button" data-open="${escapeHtml(item.id)}">${escapeHtml(item.title || "Untitled")}</button></h3>
+    <div class="vault-item-meta">${escapeHtml(filedInLabel(item))} · ${escapeHtml(category)} · ${escapeHtml(kind)} · ${escapeHtml(formatDate(item.createdAt))}</div>
+    <div class="pill-list">${statusPill}${tags}</div>
+  </li>`;
+}
+
+function renderList() {
+  const items = itemsInSelection();
+  el.itemsList.innerHTML = items.map(itemRow).join("");
+  el.itemsEmpty.hidden = items.length > 0;
+  el.itemsCount.textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
+}
+
+function render() {
+  renderTree();
+  renderHeading();
+  renderList();
+}
+
+el.itemsList.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-open]");
+  if (btn) openItem(btn.dataset.open);
+});
+
+// ------------------------------------------------------------------ data
+
+async function loadItems() {
+  const data = await apiFetch("/api/vault/items");
+  state.items = data.items || [];
+  state.courses = data.courses || [];
+  state.semester = data.semester ?? state.profile?.semester ?? null;
+  if (state.selected.semester === null && state.selected.courseId === null) {
+    // Start in the current semester when there is one.
+    state.selected = { semester: state.semester, courseId: null, week: null };
+  }
+}
+
+function upsertItem(item) {
+  const index = state.items.findIndex((i) => i.id === item.id);
+  if (index >= 0) state.items[index] = { ...state.items[index], ...item };
+  else state.items.unshift(item);
+}
+
+function addPending(label) {
+  const li = document.createElement("li");
+  li.className = "vault-item is-pending";
+  li.innerHTML = `<h3 class="vault-item-title">${escapeHtml(label)}</h3>
+    <div class="vault-item-meta" role="status">Uploading and filing… the Organizer is reading it.</div>`;
+  el.pendingList.appendChild(li);
+  return () => li.remove();
+}
+
+async function undoFiling(runId) {
+  try {
+    const res = await apiFetch(`/api/agents/runs/${encodeURIComponent(runId)}/undo`, { method: "POST" });
+    upsertItem(res.item);
+    render();
+    showToast(`Undone — moved back to ${res.filedIn}.`, "success");
+  } catch (err) {
+    showToast(`Could not undo: ${err.message}`, "error");
+  }
+}
+
+function announceFiled(result) {
+  upsertItem(result.item);
+  render();
+  const failed = result.item.status === "needs_review";
+  const message = failed
+    ? `Saved to ${result.filedIn}, but the agents could not read it. Open it to check where it is filed.`
+    : `Filed in ${result.filedIn}.`;
+  showToast(message, failed ? "error" : "success", result.undoRunId
+    ? { action: { label: "Undo", onClick: () => undoFiling(result.undoRunId) } }
+    : {});
+}
+
+async function ingest(payload) {
+  return apiFetch("/api/vault/ingest", {
+    method: "POST",
+    body: JSON.stringify({ ...payload, ...uploadTarget() }),
+  });
+}
+
+async function uploadFile(file) {
+  const mimeType = mimeFor(file);
+  if (!mimeType || !Object.values(EXTENSION_MIME).includes(mimeType)) {
+    showToast(`${file.name}: this file type is not supported.`, "error");
+    return;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    showToast(`${file.name} is larger than 20 MB.`, "error");
+    return;
+  }
+
+  const done = addPending(file.name);
+  const path = `tenants/${state.profile.uniId}/users/${state.user.uid}/vault/${crypto.randomUUID()}/${safeFileName(file.name)}`;
+  const fileRef = storageRef(storage, path);
+  let uploaded = false;
+  try {
+    await uploadBytes(fileRef, file, { contentType: mimeType });
+    uploaded = true;
+    const result = await ingest({
+      kind: "file",
+      storagePath: path,
+      fileName: file.name.slice(0, 255),
+      mimeType,
+      sizeBytes: file.size,
+    });
+    announceFiled(result);
+  } catch (err) {
+    if (uploaded) {
+      // The backend did not keep the item; remove the orphaned upload.
+      deleteObject(fileRef).catch(() => {});
+    }
+    showToast(`${file.name}: ${err.message}`, "error");
+  } finally {
+    done();
+  }
+}
+
+async function uploadFiles(files) {
+  for (const file of files) {
+    // One at a time keeps Gemini requests and toasts readable.
+    // eslint-disable-next-line no-await-in-loop
+    await uploadFile(file);
+  }
+}
+
+// ------------------------------------------------------------------ add forms
+
+document.querySelectorAll('input[name="add-kind"]').forEach((radio) => {
+  radio.addEventListener("change", () => {
+    document.querySelectorAll(".add-panel").forEach((panel) => {
+      panel.hidden = panel.dataset.kind !== radio.value;
+    });
+  });
+});
+
+el.fileInput.addEventListener("change", async () => {
+  const files = [...el.fileInput.files];
+  el.fileInput.value = "";
+  await uploadFiles(files);
+});
+
+["dragenter", "dragover"].forEach((type) =>
+  el.dropZone.addEventListener(type, (event) => {
+    event.preventDefault();
+    el.dropZone.classList.add("is-dragging");
+  })
+);
+["dragleave", "drop"].forEach((type) =>
+  el.dropZone.addEventListener(type, () => el.dropZone.classList.remove("is-dragging"))
+);
+el.dropZone.addEventListener("drop", async (event) => {
+  event.preventDefault();
+  await uploadFiles([...(event.dataTransfer?.files || [])]);
+});
+
+async function submitSimple(form, payload, label) {
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  const done = addPending(label);
+  try {
+    announceFiled(await ingest(payload));
+    form.reset();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    done();
+    button.disabled = false;
+  }
+}
+
+el.linkForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const url = document.getElementById("link-url").value.trim();
+  const title = document.getElementById("link-title").value.trim();
+  submitSimple(el.linkForm, { kind: "link", url, title: title || null }, title || url);
+});
+
+el.noteForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = document.getElementById("note-text").value;
+  const title = document.getElementById("note-title").value.trim();
+  if (!text.trim()) {
+    showToast("Write something in the note first.", "error");
+    return;
+  }
+  submitSimple(el.noteForm, { kind: "note", text, title: title || null }, title || "Note");
+});
+
+// ------------------------------------------------------------------ details dialog
+
+function list(items) {
+  return `<ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
+}
+
+function renderOutline(outline) {
+  const parts = [];
+  const instructor = outline.instructor || {};
+  const info = [instructor.name, instructor.email, instructor.office, instructor.officeHours].filter(Boolean);
+  if (info.length) parts.push(`<p><strong>Instructor:</strong> ${escapeHtml(info.join(" · "))}</p>`);
+  if (outline.weeklyTopics?.length) {
+    parts.push(`<table class="outline-table"><caption class="sr-only">Weekly topics</caption>
+      <thead><tr><th scope="col">Week</th><th scope="col">Topic</th></tr></thead><tbody>
+      ${outline.weeklyTopics.map((w) => `<tr><td>${escapeHtml(w.week)}</td><td>${escapeHtml(w.topic)}</td></tr>`).join("")}
+      </tbody></table>`);
+  }
+  if (outline.gradingWeights?.length) {
+    parts.push(`<h4>Grading</h4>${list(outline.gradingWeights.map((g) => `${g.component}: ${g.weightPct}%`))}`);
+  }
+  if (outline.assessments?.length) {
+    parts.push(`<h4>Assessments</h4>${list(
+      outline.assessments.map((a) =>
+        [a.title, a.date || (a.week ? `week ${a.week}` : "date not stated"), a.weightPct != null ? `${a.weightPct}%` : ""]
+          .filter(Boolean)
+          .join(" — ")
+      )
+    )}`);
+  }
+  return parts.length
+    ? `<section class="stack"><h3 class="vault-subtitle">Course outline (Outline Parser)</h3>${parts.join("")}</section>`
+    : "";
+}
+
+function renderDigest(item) {
+  let html = "";
+  if (item.summary) {
+    html += `<section class="stack"><h3 class="vault-subtitle">Summary (Lecture Digest)</h3><p>${escapeHtml(item.summary)}</p>`;
+    if (item.keyPoints?.length) html += `<h4>Key points</h4>${list(item.keyPoints)}`;
+    html += "</section>";
+  }
+  if (item.flashcards?.length) {
+    html += `<section class="stack"><h3 class="vault-subtitle">Flashcards</h3><div class="flashcards">
+      ${item.flashcards
+        .map((f) => `<details><summary>${escapeHtml(f.question)}</summary><p>${escapeHtml(f.answer)}</p></details>`)
+        .join("")}</div></section>`;
+  }
+  if (item.outline) html += renderOutline(item.outline);
+  return html;
+}
+
+async function renderPreview(item) {
+  el.dialogPreview.innerHTML = "";
+  if (item.kind === "note") {
+    el.dialogPreview.innerHTML = `<pre>${escapeHtml(item.text || "")}</pre>`;
+    return;
+  }
+  if (item.kind === "link") {
+    const safeUrl = /^https?:\/\//i.test(item.url || "") ? item.url : "#";
+    el.dialogPreview.innerHTML = `<p><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a> (opens in a new tab)</p>`;
+    return;
+  }
+  el.dialogPreview.innerHTML = `<p class="status-text">Loading preview…</p>`;
+  try {
+    const url = await getDownloadURL(storageRef(storage, item.storagePath));
+    if (state.openItemId !== item.id) return;
+    const safe = escapeHtml(url);
+    if (item.mimeType === "application/pdf") {
+      el.dialogPreview.innerHTML = `<iframe src="${safe}" title="Preview of ${escapeHtml(item.title)}"></iframe>`;
+    } else if (item.mimeType?.startsWith("image/")) {
+      el.dialogPreview.innerHTML = `<img src="${safe}" alt="${escapeHtml(item.title)}" />`;
+    } else {
+      el.dialogPreview.innerHTML = "";
+    }
+    el.dialogPreview.insertAdjacentHTML(
+      "beforeend",
+      `<p><a href="${safe}" target="_blank" rel="noopener noreferrer">Open ${escapeHtml(item.fileName || "file")}</a> (opens in a new tab)</p>`
+    );
+  } catch (err) {
+    el.dialogPreview.innerHTML = `<p class="status-text status-error">Preview unavailable: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function fillMoveForm(item) {
+  el.moveCourse.innerHTML =
+    `<option value="">Unsorted</option>` +
+    state.courses
+      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(`${c.code} ${c.title}`)}</option>`)
+      .join("");
+  el.moveCourse.value = state.courses.some((c) => c.id === item.courseId) ? item.courseId : "";
+  el.moveWeek.innerHTML =
+    `<option value="">No week</option>` +
+    Array.from({ length: MAX_WEEK }, (_, i) => `<option value="${i + 1}">Week ${i + 1}</option>`).join("");
+  el.moveWeek.value = item.week ? String(item.week) : "";
+  el.moveTitle.value = item.title || "";
+}
+
+function openItem(itemId) {
+  const item = state.items.find((i) => i.id === itemId);
+  if (!item) return;
+  state.openItemId = itemId;
+  el.dialogTitle.textContent = item.title || "Untitled";
+  const bits = [filedInLabel(item), CATEGORY_LABELS[item.category] || "Other", formatDate(item.createdAt)];
+  if (item.status === "needs_review") bits.push("needs review");
+  el.dialogMeta.textContent = bits.filter(Boolean).join(" · ");
+  el.dialogDigest.innerHTML = renderDigest(item);
+  fillMoveForm(item);
+  el.dialog.showModal();
+  renderPreview(item);
+}
+
+document.getElementById("dialog-close").addEventListener("click", () => el.dialog.close());
+el.dialog.addEventListener("close", () => {
+  state.openItemId = null;
+  el.dialogPreview.innerHTML = "";
+});
+
+el.moveForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const itemId = state.openItemId;
+  const submit = el.moveForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const res = await apiFetch(`/api/vault/items/${encodeURIComponent(itemId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        courseId: el.moveCourse.value || null,
+        week: el.moveWeek.value ? Number(el.moveWeek.value) : null,
+        title: el.moveTitle.value.trim(),
+      }),
+    });
+    upsertItem(res.item);
+    el.dialog.close();
+    render();
+    showToast(`Moved to ${res.filedIn}.`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+el.deleteBtn.addEventListener("click", () => el.confirmDialog.showModal());
+el.confirmCancel.addEventListener("click", () => el.confirmDialog.close());
+el.confirmDelete.addEventListener("click", async () => {
+  const itemId = state.openItemId;
+  el.confirmDelete.disabled = true;
+  try {
+    await apiFetch(`/api/vault/items/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+    state.items = state.items.filter((i) => i.id !== itemId);
+    el.confirmDialog.close();
+    el.dialog.close();
+    render();
+    showToast("Item deleted.", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    el.confirmDelete.disabled = false;
+  }
+});
+
+// ------------------------------------------------------------------ init
+
+async function init() {
+  const ctx = await requireAuth({ requireOnboarding: true });
+  if (!ctx) return;
+  state.user = ctx.user;
+  state.profile = ctx.profile;
+  try {
+    await loadItems();
+    render();
+  } catch (err) {
+    el.tree.innerHTML = `<p class="status-text status-error">Could not load your vault: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+init();
