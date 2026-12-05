@@ -30,7 +30,8 @@ An AI-powered academic and social platform that organizes a student's entire deg
 
 ## Project Status
 
-- **Current Phase:** Phase 0 — Setup (Repository, Firebase/GCP project, FastAPI + Google ADK health & test agent)
+- **Completed:** Phase 0 (setup), Phase 1 (tenants, sign-up, onboarding), Phase 2 (Vault & first agents: Orchestrator, Organizer, Lecture Digest, Outline Parser, embeddings, Undo)
+- **Next Phase:** Phase 3 — Tracker (Deadline Tracker, Section Sync, Planner, Reminder, calendar)
 - **GCP / Firebase Project:** `lockedin-karachi-2026`
 - **Source Specification:** `lockedin - PRD & Build Plan.pdf`
 - **Repository:** `https://github.com/amnananaa/lockedin`
@@ -64,3 +65,31 @@ python -m http.server 5500
 
 Open `http://localhost:5500` in your browser.
 
+
+### 3. Tests
+
+```powershell
+cd backend
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The suite uses in-memory Firestore and Storage fakes, stubbed agents, and a fake ADK model, so it needs no Firebase credentials or Gemini key.
+
+### 4. Browser test harness (no Firebase project needed)
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m tests.e2e.server
+```
+
+Open `http://localhost:8000/vault.html`. The harness serves the real frontend and API with fake Firebase modules, an in-memory database seeded with demo students (`alice`, `bob`, `carol`; switch with `localStorage.e2e_uid`), and deterministic agents. It trusts the user id in the bearer token, so it is for local testing only and must never be deployed.
+
+### 5. Deploy rules and indexes
+
+Phase 2 adds vault rules (`firebase/firestore.rules`, `firebase/storage.rules`) and the `chunks` vector indexes (`firebase/firestore.indexes.json`, 768 dimensions to match `EMBED_DIMENSIONS`). Deploy them with the Firebase CLI from the `firebase` folder:
+
+```powershell
+firebase deploy --only firestore:rules,firestore:indexes,storage
+```

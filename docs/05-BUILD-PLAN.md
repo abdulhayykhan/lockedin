@@ -20,27 +20,27 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 ## 2. Hackathon MVP (Phases 0–8)
 
 ### Phase 0: Setup
-- [ ] Create the repository structure with `README.md`.
-- [ ] Set up the Firebase project: Authentication, Firestore, Storage, Hosting, and Cloud Messaging.
-- [ ] Set up the FastAPI app with `/api/health`, CORS for the frontend, and Firebase Admin SDK.
-- [ ] Add Google ADK and the Gemini API key; run one test agent.
-- [ ] Add `.env.example` and run instructions for frontend and backend.
+- [x] Create the repository structure with `README.md`.
+- [x] Set up the Firebase project: Authentication, Firestore, Storage, Hosting, and Cloud Messaging.
+- [x] Set up the FastAPI app with `/api/health`, CORS for the frontend, and Firebase Admin SDK.
+- [x] Add Google ADK and the Gemini API key; run one test agent.
+- [x] Add `.env.example` and run instructions for frontend and backend.
 
 ### Phase 1: Sign Up, Tenants & Onboarding
-- [ ] Create `seed/universities.json` with all 13 v1.0 universities and their email domains.
-- [ ] Seed 2 universities fully for the demo: departments, degrees, courses, and sections.
-- [ ] Implement email-link sign-up; reject domains not in the list.
-- [ ] Build `onboarding.html`: degree, semester, section, courses, profile basics.
-- [ ] Auto-join the user to Section Spaces and their university community.
-- [ ] Write initial Firestore and Storage security rules (tenant and section checks).
+- [x] Create `seed/universities.json` with all 13 v1.0 universities and their email domains.
+- [x] Seed 2 universities fully for the demo: departments, degrees, courses, and sections.
+- [x] Implement email-link sign-up; reject domains not in the list.
+- [x] Build `onboarding.html`: degree, semester, section, courses, profile basics.
+- [x] Auto-join the user to Section Spaces and their university community.
+- [x] Write initial Firestore and Storage security rules (tenant and section checks).
 
 ### Phase 2: Vault & First Agents
-- [ ] Build `vault.html`: `semester → course → week` tree, upload, preview, move, delete.
-- [ ] Upload files to Firebase Storage, then call `POST /api/vault/ingest`.
-- [ ] Implement `Orchestrator` with `agentRuns` activity logging.
-- [ ] Implement `Organizer`, `Lecture Digest`, and `Outline Parser` agents.
-- [ ] Split text into chunks, generate Gemini embeddings, and store in `chunks` for search.
-- [ ] Display *"Filed in …"* toast/banner with an **Undo** action.
+- [x] Build `vault.html`: `semester → course → week` tree, upload, preview, move, delete.
+- [x] Upload files to Firebase Storage, then call `POST /api/vault/ingest`.
+- [x] Implement `Orchestrator` with `agentRuns` activity logging.
+- [x] Implement `Organizer`, `Lecture Digest`, and `Outline Parser` agents.
+- [x] Split text into chunks, generate Gemini embeddings, and store in `chunks` for search.
+- [x] Display *"Filed in …"* toast/banner with an **Undo** action.
 
 ### Phase 3: Tracker
 - [ ] Implement `Deadline Tracker` (text, screenshot, or file in → structured deadlines out).

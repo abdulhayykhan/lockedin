@@ -66,6 +66,20 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Vault items are created, moved and deleted only through the backend, which keeps
+    // their search chunks and stored files in step. Owners can read their own items.
+    // Shared visibility (Section/University/Public) opens up once Moderation runs on
+    // every shared item (Phase 5/7).
+    match /vaultItems/{itemId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Embedding chunks are read only by the backend (Admin SDK).
+    match /chunks/{chunkId} {
+      allow read, write: if false;
+    }
+
     match /agentRuns/{runId} {
       allow read: if isSignedIn() && (
         resource.data.uid == request.auth.uid ||
