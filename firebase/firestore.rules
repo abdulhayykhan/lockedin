@@ -132,6 +132,35 @@ service cloud.firestore {
       }
     }
 
+    match /connections/{connId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.users;
+      allow write: if false;
+    }
+
+    match /posts/{postId} {
+      allow read: if isSignedIn() && (
+        resource.data.visibility == 'public' ||
+        (hasUserDoc() && resource.data.uniId == userUniId())
+      );
+      allow write: if false;
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+
+      match /messages/{msgId} {
+        allow read: if isSignedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.members;
+        allow write: if false;
+      }
+    }
+
     match /agentRuns/{runId} {
       allow read: if isSignedIn() && (
         resource.data.uid == request.auth.uid ||

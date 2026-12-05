@@ -60,11 +60,11 @@ The project is built in two stages: the **Hackathon MVP (Phases 0–8)** followe
 - [x] Implement `Group Project Manager`: task split, owners, nudges, risk flag.
 
 ### Phase 6: Social
-- [ ] Build `profile.html`: details, skills, projects, badges, stats, privacy settings.
-- [ ] Implement Connections: request, accept, list.
-- [ ] Build `feed.html`: post, like, comment, save.
-- [ ] Implement `Study Buddy Match` on `people.html`.
-- [ ] Build `rooms.html`: cross-university study rooms with live chat.
+- [x] Build `profile.html`: details, skills, projects, badges, stats, privacy settings.
+- [x] Implement Connections: request, accept, list.
+- [x] Build `feed.html`: post, like, comment, save.
+- [x] Implement `Study Buddy Match` on `people.html`.
+- [x] Build `rooms.html`: cross-university study rooms with live chat.
 
 ### Phase 7: Safety & Trace
 - [ ] Enforce `Moderation` agent on every shared item and post.

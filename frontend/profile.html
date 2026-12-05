@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="feed.html" class="nav-link">Feed</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="rooms.html" class="nav-link">Rooms</a>
+        <a href="profile.html" class="nav-link active">Profile</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span id="profile-badge" class="badge">Student Profile</span>
+      <h1 id="profile-name" style="margin: 0;">Loading...</h1>
+      <p id="profile-meta" class="status-text"></p>
+      <div id="profile-stats" class="pill-list"></div>
+    </section>
+
+    <section class="card stack">
+      <h2 style="margin: 0; font-size: 1.15rem;">Edit Details, Projects &amp; Privacy</h2>
+      <form id="profile-form" class="stack">
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="p-name">Full name</label>
+            <input id="p-name" class="input" type="text" required />
+          </div>
+          <div class="form-field">
+            <label for="p-visibility">Profile visibility</label>
+            <select id="p-visibility" class="select">
+              <option value="public">Public (all Karachi universities)</option>
+              <option value="university">University only</option>
+              <option value="private">Private</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="p-skills">Skills (comma-separated)</label>
+            <input id="p-skills" class="input" type="text" />
+          </div>
+          <div class="form-field">
+            <label for="p-interests">Interests (comma-separated)</label>
+            <input id="p-interests" class="input" type="text" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="p-goals">Academic &amp; career goals</label>
+          <textarea id="p-goals" class="textarea" rows="2"></textarea>
+        </div>
+        <button class="btn btn-primary" type="submit" style="width:fit-content;">Save Profile</button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/profile.js"></script>
+</body>
+</html>

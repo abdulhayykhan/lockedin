@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Rooms — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="feed.html" class="nav-link">Feed</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="rooms.html" class="nav-link active">Rooms</a>
+        <a href="profile.html" class="nav-link">Profile</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span class="badge">Social Layer • Cross-University Study Rooms</span>
+      <h1 style="margin: 0;">Topic Study Rooms</h1>
+      <form id="room-form" class="grid-3" style="align-items: end;">
+        <input id="room-name" class="input" type="text" placeholder="Room name (e.g. DSA Prep Night)" required />
+        <input id="room-topic" class="input" type="text" placeholder="Topic (e.g. Graphs & DP)" required />
+        <button class="btn btn-primary" type="submit">Create Study Room</button>
+      </form>
+    </section>
+
+    <section class="grid-2">
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Open Rooms</h2>
+        <div id="rooms-list" class="stack"></div>
+      </div>
+
+      <div id="room-chat" class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Live Room Chat</h2>
+        <p class="status-text">Join or select a study room to chat across campuses.</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/rooms.js"></script>
+</body>
+</html>

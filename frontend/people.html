@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>People &amp; Study Buddy Match — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="feed.html" class="nav-link">Feed</a>
+        <a href="people.html" class="nav-link active">People</a>
+        <a href="rooms.html" class="nav-link">Rooms</a>
+        <a href="profile.html" class="nav-link">Profile</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span class="badge">Social Layer • Study Buddy Match Agent</span>
+      <h1 style="margin: 0;">Find Study Buddies Across Karachi</h1>
+      <form id="search-form" class="nav-actions">
+        <input id="peer-search" class="input" type="text" placeholder="Search by course, skill, or university..." style="flex:1" />
+        <button class="btn btn-primary" type="submit">Find Matches</button>
+      </form>
+    </section>
+
+    <section class="grid-2">
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">AI Study Buddy Suggestions</h2>
+        <div id="suggestions-list" class="stack"></div>
+      </div>
+
+      <div class="card stack">
+        <h2 style="margin: 0; font-size: 1.15rem;">Connections &amp; Requests</h2>
+        <div id="connections-list" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/pages/people.js"></script>
+</body>
+</html>

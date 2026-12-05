@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feed — lockedin</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="dashboard.html" class="brand">lockedin</a>
+      <nav class="nav-links">
+        <a href="dashboard.html" class="nav-link">Dashboard</a>
+        <a href="vault.html" class="nav-link">Vault</a>
+        <a href="calendar.html" class="nav-link">Calendar</a>
+        <a href="section.html" class="nav-link">Section</a>
+        <a href="groups.html" class="nav-link">Groups</a>
+        <a href="study.html" class="nav-link">Study</a>
+        <a href="feed.html" class="nav-link active">Feed</a>
+        <a href="people.html" class="nav-link">People</a>
+        <a href="rooms.html" class="nav-link">Rooms</a>
+        <a href="profile.html" class="nav-link">Profile</a>
+        <a href="activity.html" class="nav-link">Activity</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="btn btn-ghost" type="button">Theme</button>
+        <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container page-main stack">
+    <section class="card stack">
+      <span class="badge">Social Layer • Moderated Campus Feed</span>
+      <h1 style="margin: 0;">Student Feed</h1>
+      <form id="post-form" class="stack">
+        <div class="grid-3">
+          <input id="post-title" class="input" type="text" placeholder="Post title" required />
+          <select id="post-kind" class="select">
+            <option value="resource">Resource</option>
+            <option value="question">Question</option>
+            <option value="achievement">Achievement</option>
+            <option value="event">Event</option>
+          </select>
+          <select id="post-visibility" class="select">
+            <option value="public">Public (All Karachi Unis)</option>
+            <option value="university">University Only</option>
+          </select>
+        </div>
+        <textarea id="post-content" class="textarea" rows="3" placeholder="Share notes, study tips, hackathon updates, or questions..." required></textarea>
+        <button id="post-btn" class="btn btn-primary" type="submit" style="width:fit-content;">Publish Post</button>
+      </form>
+    </section>
+
+    <section id="posts-list" class="stack"></section>
+  </main>
+
+  <script type="module" src="js/pages/feed.js"></script>
+</body>
+</html>
