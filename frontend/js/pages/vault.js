@@ -12,7 +12,7 @@ import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.j
 initTheme();
 bindTopbarActions();
 
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_WEEK = 16;
 const EXTENSION_MIME = {
   pdf: "application/pdf",

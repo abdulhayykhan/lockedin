@@ -15,7 +15,9 @@ export const firebaseConfig = {
 export const API_BASE_URL =
   window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
     ? "http://localhost:8000"
-    : "https://lockedin-api-537643790748.asia-south1.run.app";
+    : window.location.hostname.endsWith(".web.app") || window.location.hostname.endsWith(".firebaseapp.com")
+      ? "https://lockedin-app-eight.vercel.app"
+      : "";
 
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
