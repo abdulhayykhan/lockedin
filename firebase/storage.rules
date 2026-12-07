@@ -14,7 +14,7 @@ service firebase.storage {
     }
 
     // Vault files: tenants/{uniId}/users/{uid}/vault/{itemKey}/{fileName}
-    // Owners upload (20 MB max, supported types only), read and delete their own files.
+    // Owners upload (10 MB max, supported types only), read and delete their own files.
     // Files are never overwritten; the backend records them as vault items.
     match /tenants/{uniId}/users/{userId}/vault/{itemKey}/{fileName} {
       allow read, delete: if isSignedIn() && request.auth.uid == userId;
@@ -22,7 +22,7 @@ service firebase.storage {
         && request.auth.uid == userId
         && isTenantMember(uniId)
         && request.resource.size > 0
-        && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.size <= 10 * 1024 * 1024
         && request.resource.contentType.matches(
           'application/pdf|image/(png|jpeg|webp)|text/(plain|markdown)|application/vnd[.]openxmlformats-officedocument[.](presentationml[.]presentation|wordprocessingml[.]document)'
         );

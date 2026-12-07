@@ -3,6 +3,7 @@
 import asyncio
 import json
 
+import pytest
 from google.genai import types
 
 from app.agents import organizer, runtime
@@ -10,6 +11,14 @@ from app.config import get_settings
 from app.models.vault import OrganizerResult
 from app.services import retrieval
 from tests.conftest import UNI, seed_basic
+
+
+@pytest.fixture(autouse=True)
+def _clean_settings_cache(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_retrieval_batches_chunks_by_accessible_items_and_skips_unrelated(db, monkeypatch):
@@ -52,9 +61,9 @@ def test_retrieval_batches_chunks_by_accessible_items_and_skips_unrelated(db, mo
 
 def test_runtime_retries_and_falls_back_on_transient_errors(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key-not-real")
-    monkeypatch.setenv("GEMINI_FAST_MODEL", "gemini-fast-test")
-    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-fallback-test")
-    get_settings.cache_clear()
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_fast_model", "gemini-fast-test")
+    monkeypatch.setattr(s, "gemini_fallback_model", "gemini-fallback-test")
 
     seen_models: list[str] = []
 
@@ -88,4 +97,49 @@ def test_runtime_retries_and_falls_back_on_transient_errors(monkeypatch):
         "gemini-fallback-test",
     ]
     assert agent.model == "gemini-pro-test"
-    get_settings.cache_clear()
+
+
+def test_embeddings_retries_on_transient_429(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import embeddings
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key-not-real")
+    attempts = 0
+
+    async def fake_sleep(_sec):
+        return None
+
+    class FakeModels:
+        async def embed_content(self, **_kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts < 2:
+                raise RuntimeError("429 RESOURCE_EXHAUSTED")
+            return SimpleNamespace(embeddings=[SimpleNamespace(values=[0.1, 0.2])])
+
+    monkeypatch.setattr(embeddings.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(embeddings, "get_client", lambda: SimpleNamespace(aio=SimpleNamespace(models=FakeModels())))
+
+    vecs = asyncio.run(embeddings.embed_texts(["hello"]))
+    assert attempts == 2
+    assert vecs == [[0.1, 0.2]]
+
+
+def test_chunk_text_caps_at_50_chunks():
+    from app.services import chunking
+
+    long_text = ("Paragraph of lecture notes about distributed databases. " * 2000).strip()
+    chunks = chunking.chunk_text(long_text)
+    assert len(chunks) <= 50
+
+
+def test_jobs_accepts_vercel_cron_bearer_secret(client, tracker_setup, monkeypatch):
+    secret = "vercel-cron-secret-0123456789abcdef"
+    monkeypatch.setattr(get_settings(), "cron_secret", secret)
+
+    r_bad = client.post("/api/jobs/reminder", headers={"Authorization": "Bearer wrong"})
+    assert r_bad.status_code == 403
+
+    r_ok = client.post("/api/jobs/reminder", headers={"Authorization": f"Bearer {secret}"})
+    assert r_ok.status_code == 200
+    assert r_ok.json()["job"] == "reminder"

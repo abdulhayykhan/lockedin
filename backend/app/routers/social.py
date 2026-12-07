@@ -137,9 +137,23 @@ async def get_study_buddy_suggestions(
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
 
-    all_users = list(
-        db.collection("users").where(filter=FieldFilter("onboarded", "==", True)).stream()
+    own_snaps = list(
+        db.collection("users")
+        .where(filter=FieldFilter("onboarded", "==", True))
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .limit(100)
+        .stream()
     )
+    public_snaps = list(
+        db.collection("users")
+        .where(filter=FieldFilter("onboarded", "==", True))
+        .limit(100)
+        .stream()
+    )
+    seen_uids: dict[str, Any] = {}
+    for snap in own_snaps + public_snaps:
+        seen_uids[snap.id] = snap
+    all_users = list(seen_uids.values())
     candidates: list[dict[str, Any]] = []
     search = (q or "").strip().lower()
 
@@ -321,17 +335,39 @@ async def list_posts(
     """List visible posts for the student's feed."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
-    posts = []
-    for snap in db.collection("posts").stream():
+    own_snaps = list(
+        db.collection("posts")
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .limit(60)
+        .stream()
+    )
+    public_snaps = list(
+        db.collection("posts")
+        .where(filter=FieldFilter("visibility", "==", "public"))
+        .limit(60)
+        .stream()
+    )
+    visible_snaps: dict[str, tuple[Any, dict[str, Any]]] = {}
+    for snap in own_snaps + public_snaps:
+        if snap.id in visible_snaps:
+            continue
         d = snap.to_dict() or {}
         if _post_visible(d, uni_id):
-            comments = [
-                {"id": c.id, **(c.to_dict() or {})}
-                for c in snap.reference.collection("comments").stream()
-            ]
-            posts.append({"id": snap.id, **d, "comments": comments})
-    posts.sort(key=lambda p: p.get("createdAt") or "", reverse=True)
-    return {"posts": posts[:50]}
+            visible_snaps[snap.id] = (snap, d)
+
+    ordered = sorted(
+        visible_snaps.values(),
+        key=lambda pair: pair[1].get("createdAt") or "",
+        reverse=True,
+    )[:50]
+    posts = []
+    for snap, d in ordered:
+        comments = [
+            {"id": c.id, **(c.to_dict() or {})}
+            for c in snap.reference.collection("comments").limit(50).stream()
+        ]
+        posts.append({"id": snap.id, **d, "comments": comments})
+    return {"posts": posts}
 
 
 @router.post("/social/posts/{post_id}/like")
@@ -407,7 +443,13 @@ async def list_rooms(
 ) -> dict[str, Any]:
     """List cross-university topic study rooms."""
     load_profile(db, user.uid)
-    rooms = [{"id": s.id, **(s.to_dict() or {})} for s in db.collection("rooms").stream()]
+    room_snaps = (
+        db.collection("rooms")
+        .order_by("createdAt", direction=firestore.Query.DESCENDING)
+        .limit(100)
+        .stream()
+    )
+    rooms = [{"id": s.id, **(s.to_dict() or {})} for s in room_snaps]
     rooms.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
     return {"rooms": rooms}
 
@@ -474,9 +516,15 @@ async def list_room_messages(
     ref = db.collection("rooms").document(room_id)
     if not ref.get().exists:
         raise HTTPException(status_code=404, detail="Study room not found.")
-    msgs = [{"id": s.id, **(s.to_dict() or {})} for s in ref.collection("messages").stream()]
+    msg_snaps = (
+        ref.collection("messages")
+        .order_by("createdAt", direction=firestore.Query.DESCENDING)
+        .limit(100)
+        .stream()
+    )
+    msgs = [{"id": s.id, **(s.to_dict() or {})} for s in msg_snaps]
     msgs.sort(key=lambda m: m.get("createdAt") or "")
-    return {"messages": msgs[-100:]}
+    return {"messages": msgs}
 
 
 @router.post("/social/rooms/{room_id}/messages")

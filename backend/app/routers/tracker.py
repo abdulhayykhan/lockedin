@@ -36,6 +36,22 @@ def _scheduler_secret_ok(given: Optional[str], expected: str) -> bool:
     return bool(given) and hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8"))
 
 
+def _job_authorized(x_scheduler_secret: Optional[str], authorization: Optional[str], settings: Any) -> bool:
+    """Allow either X-Scheduler-Secret or Vercel Schedules Authorization: Bearer <CRON_SECRET>."""
+    if _scheduler_secret_ok(x_scheduler_secret, settings.scheduler_secret):
+        return True
+    bearer = ""
+    if authorization and authorization.startswith("Bearer "):
+        bearer = authorization.removeprefix("Bearer ").strip()
+    return bool(
+        bearer
+        and (
+            _scheduler_secret_ok(bearer, settings.cron_secret)
+            or _scheduler_secret_ok(bearer, settings.scheduler_secret)
+        )
+    )
+
+
 def _build_extract_parts(
     req: DeadlineExtractRequest, user: CurrentUser, uni_id: str, max_bytes: int
 ) -> list[types.Part]:
@@ -306,11 +322,12 @@ async def mark_notification_read(
 async def run_scheduled_job(
     name: str,
     x_scheduler_secret: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Protected Cloud Scheduler route for daily/weekly planner & reminder jobs."""
+    """Protected scheduler route for daily/weekly planner & reminder jobs."""
     settings = get_settings()
-    if not _scheduler_secret_ok(x_scheduler_secret, settings.scheduler_secret):
+    if not _job_authorized(x_scheduler_secret, authorization, settings):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid scheduler secret.",
@@ -322,6 +339,7 @@ async def run_scheduled_job(
         (s.id, s.to_dict() or {})
         for s in db.collection("users")
         .where(filter=FieldFilter("onboarded", "==", True))
+        .limit(500)
         .stream()
     ]
     processed = 0

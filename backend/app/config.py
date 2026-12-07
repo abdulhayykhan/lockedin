@@ -23,8 +23,9 @@ class Settings(BaseSettings):
     firebase_service_account_json: str = ""
 
     frontend_origin: str = "http://localhost:5500"
-    # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET (16+ chars) is set.
+    # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET or CRON_SECRET (16+ chars) is set.
     scheduler_secret: str = ""
+    cron_secret: str = ""
 
     # Direct SMTP for 6-digit university email verification codes (falls back to Firebase email link if unset).
     smtp_host: str = ""

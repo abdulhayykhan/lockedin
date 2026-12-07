@@ -4,7 +4,7 @@ import re
 
 DEFAULT_CHUNK_CHARS = 1500
 DEFAULT_OVERLAP_CHARS = 200
-MAX_CHUNKS_PER_ITEM = 200
+MAX_CHUNKS_PER_ITEM = 50
 
 
 def normalize_whitespace(text: str) -> str:

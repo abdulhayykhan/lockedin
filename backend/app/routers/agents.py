@@ -35,7 +35,11 @@ async def list_runs(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """Return the user's most recent agent runs, newest first."""
-    query = db.collection("agentRuns").where(filter=FieldFilter("uid", "==", user.uid))
+    query = (
+        db.collection("agentRuns")
+        .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(max(limit * 2, 100))
+    )
     runs = [_public_run(s.id, s.to_dict() or {}) for s in query.stream()]
     runs.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
     return {"runs": runs[:limit]}

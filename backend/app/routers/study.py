@@ -202,11 +202,17 @@ async def list_quizzes(
     load_profile(db, user.uid)
     quizzes = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in db.collection("quizzes").where(filter=FieldFilter("uid", "==", user.uid)).stream()
+        for s in db.collection("quizzes")
+        .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(50)
+        .stream()
     ]
     attempts = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in db.collection("quizAttempts").where(filter=FieldFilter("uid", "==", user.uid)).stream()
+        for s in db.collection("quizAttempts")
+        .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(50)
+        .stream()
     ]
     quizzes.sort(key=lambda x: x.get("createdAt") or "", reverse=True)
     attempts.sort(key=lambda x: x.get("createdAt") or "", reverse=True)
@@ -306,7 +312,10 @@ async def list_exam_prep(
     load_profile(db, user.uid)
     plans = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in db.collection("examPlans").where(filter=FieldFilter("uid", "==", user.uid)).stream()
+        for s in db.collection("examPlans")
+        .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(50)
+        .stream()
     ]
     plans.sort(key=lambda p: p.get("examDate") or "")
     return {"examPlans": plans}

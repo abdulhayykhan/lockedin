@@ -12,5 +12,17 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
-  ]
+  ],
+  "schedules": {
+    "daily-planner": {
+      "schedule": "0 2 * * *",
+      "path": "/api/jobs/planner",
+      "requestMethod": "POST"
+    },
+    "daily-reminders": {
+      "schedule": "0 3 * * *",
+      "path": "/api/jobs/reminder",
+      "requestMethod": "POST"
+    }
+  }
 }
