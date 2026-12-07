@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     gemini_pro_model: str = "gemini-3.5-flash"
     gemini_fallback_model: str = "gemini-3.5-flash-lite"
     gemini_embed_model: str = "gemini-embedding-001"
+    groq_api_key: str = ""
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     embed_dimensions: int = 768
 
     # Largest vault upload the backend will read and send to Gemini (inline limit ~20 MB).

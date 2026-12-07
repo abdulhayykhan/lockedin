@@ -143,3 +143,71 @@ def test_jobs_accepts_vercel_cron_bearer_secret(client, tracker_setup, monkeypat
     r_ok = client.post("/api/jobs/reminder", headers={"Authorization": f"Bearer {secret}"})
     assert r_ok.status_code == 200
     assert r_ok.json()["job"] == "reminder"
+
+
+def test_runtime_falls_back_to_groq_when_gemini_exhausted(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key-not-real")
+    s = get_settings()
+    monkeypatch.setattr(s, "gemini_fast_model", "gemini-fast-test")
+    monkeypatch.setattr(s, "gemini_fallback_model", "gemini-fallback-test")
+    monkeypatch.setattr(s, "groq_api_key", "gsk_test_not_real")
+    monkeypatch.setattr(s, "groq_fallback_model", "openai/gpt-oss-20b")
+
+    async def fake_sleep(_sec):
+        return None
+
+    async def always_429(_agent, _parts, _user_id):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    class FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "courseId": "CS2001",
+                                    "week": 4,
+                                    "title": "Heaps",
+                                    "tags": ["heaps"],
+                                    "category": "notes",
+                                    "confidence": 0.85,
+                                }
+                            )
+                        }
+                    }
+                ]
+            }
+
+    seen_urls = []
+
+    class FakeAsyncClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, **_kwargs):
+            seen_urls.append(url)
+            return FakeResp()
+
+    monkeypatch.setattr(runtime.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(runtime, "_run_once", always_429)
+    monkeypatch.setattr(runtime.httpx, "AsyncClient", FakeAsyncClient)
+
+    agent = organizer.build_agent()
+    agent.model = "gemini-pro-test"
+    result = asyncio.run(
+        runtime.run_structured_agent(agent, [types.Part(text="Heap lecture notes")], OrganizerResult, "u1")
+    )
+    assert result.title == "Heaps"
+    assert result.courseId == "CS2001"
+    assert seen_urls == ["https://api.groq.com/openai/v1/chat/completions"]

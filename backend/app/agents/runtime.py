@@ -11,6 +11,7 @@ import logging
 import uuid
 from typing import TypeVar
 
+import httpx
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
@@ -116,6 +117,42 @@ async def _run_once(
     return raw
 
 
+async def _run_groq_fallback(
+    agent: LlmAgent,
+    parts: list[types.Part],
+    schema: type[T],
+) -> str | None:
+    """Call Groq OpenAI-compatible JSON endpoint when Gemini hits 429/503."""
+    settings = get_settings()
+    if not settings.groq_api_key or not settings.groq_fallback_model:
+        return None
+    text_prompt = "\n\n".join(p.text for p in parts if getattr(p, "text", None)).strip()
+    if not text_prompt:
+        return None
+
+    system_prompt = (
+        f"{agent.instruction}\n\n"
+        "Respond ONLY with a valid JSON object matching this JSON schema:\n"
+        f"{json.dumps(schema.model_json_schema())}"
+    )
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+            json={
+                "model": settings.groq_fallback_model,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": text_prompt},
+                ],
+            },
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    return data["choices"][0]["message"]["content"]
+
+
 async def run_structured_agent(
     agent: LlmAgent,
     parts: list[types.Part],
@@ -153,7 +190,16 @@ async def run_structured_agent(
             if last_exc is None:
                 break
         if last_exc is not None:
-            raise last_exc
+            if isinstance(original_model, str):
+                try:
+                    groq_raw = await _run_groq_fallback(agent, parts, schema)
+                    if groq_raw is not None:
+                        raw = groq_raw
+                        last_exc = None
+                except Exception as groq_exc:
+                    logger.warning("Groq fallback failed on agent=%s: %s", agent.name, groq_exc)
+            if last_exc is not None:
+                raise last_exc
     finally:
         agent.model = original_model
 
