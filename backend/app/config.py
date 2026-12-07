@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     otp_ttl_seconds: int = 600
     otp_resend_cooldown_seconds: int = 45
     otp_max_attempts: int = 5
+    otp_ip_max_per_hour: int = 20
+    otp_ip_window_seconds: int = 3600
 
     model_config = SettingsConfigDict(
         env_file=".env",

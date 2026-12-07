@@ -149,3 +149,31 @@ def test_verify_code_locks_after_max_attempts(client, db, monkeypatch):
     r2 = client.post("/api/auth/verify-code", json={"email": "alice@nu.edu.pk", "code": wrong})
     assert r2.status_code == 429
     assert db.all(email_auth.OTP_COLLECTION) == {}
+
+
+def test_send_code_enforces_per_ip_rate_limit(client, db, monkeypatch):
+    _configure_smtp(monkeypatch)
+    monkeypatch.setenv("OTP_IP_MAX_PER_HOUR", "2")
+    get_settings.cache_clear()
+    seed_basic(db)
+    monkeypatch.setattr(email_auth, "_send_via_smtp_sync", lambda *_: None)
+
+    headers = {"X-Forwarded-For": "203.0.113.10, 10.0.0.1"}
+    r1 = client.post("/api/auth/send-code", json={"email": "s1@nu.edu.pk"}, headers=headers)
+    r2 = client.post("/api/auth/send-code", json={"email": "s2@nu.edu.pk"}, headers=headers)
+    r3 = client.post("/api/auth/send-code", json={"email": "s3@nu.edu.pk"}, headers=headers)
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 429
+
+    # Different IP is unaffected.
+    r_other = client.post("/api/auth/send-code", json={"email": "s4@nu.edu.pk"}, headers={"X-Forwarded-For": "203.0.113.99"})
+    assert r_other.status_code == 200
+
+
+def test_universities_endpoint_sets_cdn_cache_headers(client, db):
+    seed_basic(db)
+    r = client.get("/api/tenants/universities")
+    assert r.status_code == 200
+    cc = r.headers.get("cache-control", "")
+    assert "s-maxage=3600" in cc and "public" in cc

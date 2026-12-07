@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from firebase_admin import auth as fb_auth
 
 from app.auth import get_db, init_firebase
@@ -43,15 +43,32 @@ def _upsert_verified_firebase_user(email: str, password: str | None) -> tuple[st
         return user_record.uid, bool(password)
 
 
+def _extract_client_ip(request: Request) -> str:
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    if real_ip:
+        return real_ip
+    forwarded = (request.headers.get("x-forwarded-for") or "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else ""
+
+
 @router.post("/send-code", response_model=SendCodeResponse)
 async def send_verification_code(
     payload: SendCodeRequest,
+    request: Request,
     db: Any = Depends(get_db),
 ) -> SendCodeResponse:
     """Validate university email domain and email a single-use 6-digit sign-in code."""
     uni = resolve_university_by_email(db, payload.email)
     settings = get_settings()
-    ttl = await issue_email_otp(db, settings, payload.email, uni)
+    ttl = await issue_email_otp(
+        db,
+        settings,
+        payload.email,
+        uni,
+        client_ip=_extract_client_ip(request),
+    )
     return SendCodeResponse(
         sent=True,
         email=payload.email,

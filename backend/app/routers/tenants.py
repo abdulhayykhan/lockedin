@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -57,7 +57,10 @@ def resolve_university_by_email(db: firestore.Client, email: str) -> dict[str, A
 
 
 @router.get("/tenants/universities")
-async def list_universities(db: Any = Depends(get_db)) -> dict[str, Any]:
+async def list_universities(
+    response: Response,
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
     """Return all listed v1.0 universities and their allowed domains."""
     docs = db.collection("universities").stream()
     items = []
@@ -75,6 +78,7 @@ async def list_universities(db: Any = Depends(get_db)) -> dict[str, Any]:
             }
         )
     items.sort(key=lambda u: u["name"])
+    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"
     return {"universities": items}
 
 

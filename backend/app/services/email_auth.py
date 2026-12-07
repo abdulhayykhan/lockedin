@@ -17,6 +17,7 @@ from app.config import Settings
 logger = logging.getLogger(__name__)
 
 OTP_COLLECTION = "_auth_otps"
+IP_RATE_COLLECTION = "_auth_ip_limits"
 
 
 def smtp_is_configured(settings: Settings) -> bool:
@@ -99,7 +100,36 @@ async def send_otp_email(settings: Settings, recipient: str, code: str, uni_name
         ) from exc
 
 
-async def issue_email_otp(db: Any, settings: Settings, email: str, uni: dict[str, Any]) -> int:
+def _enforce_ip_rate_limit(db: Any, settings: Settings, client_ip: str, now: float) -> None:
+    """Cap total OTP dispatches per source IP within a rolling window."""
+    if not client_ip or settings.otp_ip_max_per_hour <= 0:
+        return
+    ref = db.collection(IP_RATE_COLLECTION).document(otp_doc_id(f"ip:{client_ip}"))
+    snap = ref.get()
+    if not snap.exists:
+        ref.set({"windowStartEpoch": now, "count": 1})
+        return
+    data = snap.to_dict() or {}
+    window_start = float(data.get("windowStartEpoch") or 0)
+    count = int(data.get("count") or 0)
+    if now - window_start >= settings.otp_ip_window_seconds:
+        ref.set({"windowStartEpoch": now, "count": 1})
+        return
+    if count >= settings.otp_ip_max_per_hour:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many verification code requests from this network. Try again later.",
+        )
+    ref.update({"count": count + 1})
+
+
+async def issue_email_otp(
+    db: Any,
+    settings: Settings,
+    email: str,
+    uni: dict[str, Any],
+    client_ip: str = "",
+) -> int:
     """Generate, send, and store a hashed single-use 6-digit OTP for a validated university email."""
     if not smtp_is_configured(settings):
         raise HTTPException(
@@ -121,6 +151,7 @@ async def issue_email_otp(db: Any, settings: Settings, email: str, uni: dict[str
                 detail=f"Please wait {wait_sec}s before requesting another code.",
             )
 
+    _enforce_ip_rate_limit(db, settings, client_ip, now)
     code = f"{secrets.randbelow(900000) + 100000:06d}"
     salt = secrets.token_hex(16)
     await send_otp_email(settings, email, code, uni.get("name", "your university"))
