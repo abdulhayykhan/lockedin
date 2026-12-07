@@ -5,7 +5,9 @@ runs one turn of such an agent with text and file parts, then validates the
 structured result against the schema before anything is saved to Firestore.
 """
 
+import asyncio
 import json
+import logging
 import uuid
 from typing import TypeVar
 
@@ -15,7 +17,10 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel
 
+from app.config import get_settings
 from app.services.gemini import ensure_api_key
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -46,14 +51,45 @@ def build_structured_agent(
     )
 
 
-async def run_structured_agent(
+def _is_transient_llm_error(exc: Exception) -> bool:
+    """Return True for rate-limit (429), overload (503), or transient network errors."""
+    if isinstance(exc, (AgentOutputError, ValueError)):
+        return False
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code in (429, 500, 502, 503, 504):
+        return True
+    msg = str(exc).upper()
+    return any(
+        token in msg
+        for token in (
+            "429",
+            "503",
+            "RESOURCE_EXHAUSTED",
+            "UNAVAILABLE",
+            "HIGH DEMAND",
+            "OVERLOADED",
+            "TIMEOUT",
+        )
+    )
+
+
+def _candidate_models(primary: object) -> list[object]:
+    """Build ordered model list: primary string model followed by fast/fallback free-tier models."""
+    if not isinstance(primary, str):
+        return [primary]
+    settings = get_settings()
+    candidates = [primary]
+    for fallback in (settings.gemini_fast_model, settings.gemini_fallback_model):
+        if fallback and fallback not in candidates:
+            candidates.append(fallback)
+    return candidates
+
+
+async def _run_once(
     agent: LlmAgent,
     parts: list[types.Part],
-    schema: type[T],
     user_id: str,
-) -> T:
-    """Run one turn of ``agent`` on ``parts`` and return output validated by ``schema``."""
-    ensure_api_key()
+) -> str | dict | list | None:
     session_service = InMemorySessionService()
     session_id = str(uuid.uuid4())
     await session_service.create_session(
@@ -77,6 +113,50 @@ async def run_structured_agent(
     raw = (session.state or {}).get(OUTPUT_KEY) if session else None
     if raw is None and final_text:
         raw = final_text
+    return raw
+
+
+async def run_structured_agent(
+    agent: LlmAgent,
+    parts: list[types.Part],
+    schema: type[T],
+    user_id: str,
+) -> T:
+    """Run one turn of ``agent`` on ``parts`` with 429/503 retry + fallback and schema validation."""
+    ensure_api_key()
+    original_model = agent.model
+    models = _candidate_models(original_model)
+    raw = None
+    last_exc: Exception | None = None
+
+    try:
+        for idx, candidate in enumerate(models):
+            agent.model = candidate
+            for attempt in range(2):
+                try:
+                    raw = await _run_once(agent, parts, user_id)
+                    last_exc = None
+                    break
+                except Exception as exc:
+                    if not _is_transient_llm_error(exc):
+                        raise
+                    last_exc = exc
+                    logger.warning(
+                        "Transient LLM error on agent=%s model=%s attempt=%d: %s",
+                        agent.name,
+                        candidate,
+                        attempt + 1,
+                        exc,
+                    )
+                    if attempt == 0:
+                        await asyncio.sleep(0.75)
+            if last_exc is None:
+                break
+        if last_exc is not None:
+            raise last_exc
+    finally:
+        agent.model = original_model
+
     if raw is None:
         raise AgentOutputError(f"Agent '{agent.name}' returned no output.")
     try:

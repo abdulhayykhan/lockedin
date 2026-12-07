@@ -1,0 +1,106 @@
+name: Test and Deploy lockedin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install backend dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run pytest suite
+        run: pytest tests -q
+
+  deploy-backend:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check GCP credentials secret
+        id: check
+        env:
+          HAS_KEY: ${{ secrets.GCP_SA_KEY != '' }}
+        run: echo "enabled=$HAS_KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Google Cloud
+        if: steps.check.outputs.enabled == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Deploy backend to Cloud Run (us-central1 Always Free Tier 1)
+        if: steps.check.outputs.enabled == 'true'
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: lockedin-api
+          region: us-central1
+          source: backend
+          flags: >-
+            --allow-unauthenticated
+            --memory=1Gi
+            --cpu=1
+            --concurrency=40
+            --max-instances=3
+            --min-instances=0
+
+      - name: Skip notice when GCP_SA_KEY is not configured
+        if: steps.check.outputs.enabled != 'true'
+        run: echo "GCP_SA_KEY secret not set; skipping automated Cloud Run deploy."
+
+      - name: Trigger Render deploy hook if configured
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_HOOK" ]; then
+            curl -fsSL -X POST "$RENDER_HOOK"
+          else
+            echo "RENDER_DEPLOY_HOOK_URL secret not set; skipping Render hook."
+          fi
+
+  deploy-frontend:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Firebase deploy secret
+        id: check
+        env:
+          HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        run: echo "enabled=$HAS_SA" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Firebase Hosting, Rules & Indexes
+        if: steps.check.outputs.enabled == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: lockedin-karachi-2026
+          channelId: live
+          entryPoint: firebase
+
+      - name: Skip notice when FIREBASE_SERVICE_ACCOUNT is not configured
+        if: steps.check.outputs.enabled != 'true'
+        run: echo "FIREBASE_SERVICE_ACCOUNT secret not set; skipping automated Firebase Hosting deploy."

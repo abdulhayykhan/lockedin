@@ -39,14 +39,17 @@ async def retrieve_study_context(
     limit: int = 8,
 ) -> list[dict[str, Any]]:
     """Return top matching passages with item metadata from user's + section's vault."""
-    # Collect accessible vault items (own items + shared section/university items in same uni)
-    vault_snaps = list(
-        db.collection(VAULT)
-        .where(filter=FieldFilter("uniId", "==", uni_id))
-        .stream()
-    )
+    # Push course/week filters down to Firestore to avoid scanning all university docs at 100+ users.
+    vault_query = db.collection(VAULT).where(filter=FieldFilter("uniId", "==", uni_id))
+    if course_id:
+        vault_query = vault_query.where(filter=FieldFilter("courseId", "==", course_id))
+    if week is not None:
+        vault_query = vault_query.where(filter=FieldFilter("week", "==", week))
+
+    vault_snaps = list(vault_query.limit(200).stream())
     member_sections = set(section_ids)
     accessible_items: dict[str, dict[str, Any]] = {}
+    prioritized_ids: list[tuple[int, str]] = []
     for snap in vault_snaps:
         data = snap.to_dict() or {}
         vis = data.get("visibility", "private")
@@ -55,41 +58,46 @@ async def retrieve_study_context(
         is_uni_shared = vis in ("university", "public")
         if not (is_owner or is_section_shared or is_uni_shared):
             continue
-        if course_id and data.get("courseId") != course_id:
-            continue
-        if week is not None and data.get("week") != week:
-            continue
         accessible_items[snap.id] = {"id": snap.id, **data}
+        # Own and section items take precedence if a large campus has >60 accessible items.
+        priority = 0 if is_owner else (1 if is_section_shared else 2)
+        prioritized_ids.append((priority, snap.id))
 
     if not accessible_items:
         return []
 
-    # Load chunks belonging to those accessible items
-    chunk_snaps = list(
-        db.collection(CHUNKS)
-        .where(filter=FieldFilter("uniId", "==", uni_id))
-        .stream()
-    )
+    prioritized_ids.sort(key=lambda pair: pair[0])
+    target_item_ids = [item_id for _, item_id in prioritized_ids[:60]]
+
+    # Fetch chunks only for the accessible items (in batches of 30 for Firestore `in` limit).
     candidates: list[dict[str, Any]] = []
-    for snap in chunk_snaps:
-        c = snap.to_dict() or {}
-        item_id = c.get("itemId")
-        if item_id not in accessible_items:
-            continue
-        item = accessible_items[item_id]
-        vec = c.get("embedding")
-        if hasattr(vec, "to_map_value"):
-            vec = list(vec)
-        candidates.append(
-            {
-                "itemId": item_id,
-                "title": item.get("title") or "Untitled",
-                "courseId": item.get("courseId"),
-                "week": item.get("week"),
-                "text": c.get("text") or "",
-                "embedding": list(vec) if isinstance(vec, (list, tuple)) else [],
-            }
+    for start in range(0, len(target_item_ids), 30):
+        batch_ids = target_item_ids[start : start + 30]
+        chunk_snaps = list(
+            db.collection(CHUNKS)
+            .where(filter=FieldFilter("itemId", "in", batch_ids))
+            .limit(200)
+            .stream()
         )
+        for snap in chunk_snaps:
+            c = snap.to_dict() or {}
+            item_id = c.get("itemId")
+            if item_id not in accessible_items:
+                continue
+            item = accessible_items[item_id]
+            vec = c.get("embedding")
+            if hasattr(vec, "to_map_value"):
+                vec = list(vec)
+            candidates.append(
+                {
+                    "itemId": item_id,
+                    "title": item.get("title") or "Untitled",
+                    "courseId": item.get("courseId"),
+                    "week": item.get("week"),
+                    "text": c.get("text") or "",
+                    "embedding": list(vec) if isinstance(vec, (list, tuple)) else [],
+                }
+            )
 
     # Fallback to item summary/keyPoints/text if no chunks were indexed yet
     if not candidates:
@@ -113,7 +121,8 @@ async def retrieve_study_context(
         return []
 
     query_vec: list[float] = []
-    if query.strip():
+    has_embeddings = any(c["embedding"] for c in candidates)
+    if query.strip() and has_embeddings:
         try:
             vecs = await embeddings.embed_texts([query.strip()], task_type="RETRIEVAL_QUERY")
             if vecs:

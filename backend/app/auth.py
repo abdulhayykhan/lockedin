@@ -1,5 +1,6 @@
 """Firebase Admin initialization and Firebase ID token verification."""
 
+import json
 from dataclasses import dataclass
 from typing import Optional
 
@@ -12,13 +13,17 @@ from app.config import get_settings
 
 
 def init_firebase() -> None:
-    """Initialize Firebase Admin SDK once using Application Default Credentials."""
+    """Initialize Firebase Admin SDK once using service-account JSON or ADC."""
     if firebase_admin._apps:
         return
     settings = get_settings()
     options = {"projectId": settings.firebase_project_id}
     if settings.storage_bucket:
         options["storageBucket"] = settings.storage_bucket
+    if settings.firebase_service_account_json:
+        cred = credentials.Certificate(json.loads(settings.firebase_service_account_json))
+        firebase_admin.initialize_app(cred, options)
+        return
     try:
         cred = credentials.ApplicationDefault()
         firebase_admin.initialize_app(cred, options)
