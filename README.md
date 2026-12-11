@@ -12,7 +12,7 @@
 | :--- | :--- |
 | **Production app (Vercel Hobby)** | https://lockedin-khi.vercel.app (vanilla frontend + FastAPI backend, same origin, via Vercel Services) |
 | **Health Check** | `GET https://lockedin-khi.vercel.app/api/health` |
-| **Frontend mirror (Firebase Hosting)** | https://lockedin-karachi-2026.web.app (secondary mirror, points at the Vercel backend) |
+| **Share link (Firebase Hosting redirect)** | https://lockedin-karachi-2026.web.app (redirects to the Vercel primary, same path preserved) |
 | **Firebase Project (Spark free tier)** | `lockedin-karachi-2026` (Auth, Firestore, Storage) |
 | **Source Repository** | https://github.com/abdulhayykhan/lockedin |
 | **Current Build Status** | Hackathon MVP Complete (Phases 0-8 verified & deployed), `122` passing automated tests |

@@ -1,11 +1,10 @@
 {
   "hosting": {
-    "public": "frontend",
-    "redirects": [
+    "public": "firebase/hosting-redirect",
+    "rewrites": [
       {
         "source": "**",
-        "destination": "https://lockedin-khi.vercel.app/:splat",
-        "type": 302
+        "destination": "/index.html"
       }
     ],
     "ignore": [
