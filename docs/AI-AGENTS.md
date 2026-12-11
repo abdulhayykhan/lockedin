@@ -1,104 +1,248 @@
-# 04 - AI Agents and Orchestration (35 Agents)
+# lockedin AI Agents and Orchestration
 
-`lockedin` defines **35 AI agents** built with **Google ADK** and **Gemini**. One **Orchestrator** coordinates events and dispatches specialized agents, and every run is recorded in the student-visible activity log.
+The agent system specification for lockedin: the orchestration model, the complete 35-agent inventory, specifications for the 14 live agents, the 21-agent roadmap, agent chains, and the safety guardrails every run follows.
 
-All **14 MVP agents** are implemented, tested, and live in production. The remaining 21 are specified as roadmap.
+## Document control
 
----
+| Field | Detail |
+| :--- | :--- |
+| Document | `docs/AI-AGENTS.md`, lockedin agent specification |
+| Version | 1.1 |
+| Status | Living document |
+| Owner | Abdul Hayy Khan |
+| Applies to | lockedin agent team on Google ADK, production and roadmap |
+| Last updated | 2026-12-11 |
 
-## 1. Complete Agent Inventory (35 Agents)
+### Canonical sources
 
-> **Status column:** `Yes (Implemented)` means the agent is live today. `No (v1.0)` means it is part of the roadmap and not yet live.
+| Area | Source |
+| :--- | :--- |
+| Live behavior | Production app at https://lockedin-khi.vercel.app |
+| Product definition | [PRD.md](PRD.md) |
+| System design | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Student-facing behavior | [USER-GUIDE.md](USER-GUIDE.md) |
 
-### Core
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 1 | **Orchestrator** | Any event in the app | Decides which agents act, in what order, and records every run in the activity log | **Yes (Implemented)** |
+### Document conventions
 
-### Group 1: Academic Vault Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 2 | **Organizer** | A file, link, or note is added | Reads it, decides course and week, assigns title/tags/category, and files it | **Yes (Implemented)** |
-| 3 | **Version Keeper** | An upload looks like an existing item | Merges duplicates and keeps newer versions of the same lecture together | No (v1.0) |
-| 4 | **Lecture Digest** | A lecture file, recording, or slide deck is filed | Writes summary, key points, and flashcards | **Yes (Implemented)** |
-| 5 | **Link Curator** | A link is added | Reads page/video details, summarizes it, and tags it as video/article/tool | No (v1.0) |
-| 6 | **Outline Parser** | A course outline is uploaded | Extracts weekly topics, grading weights, assessment dates, and instructor details | **Yes (Implemented)** |
-| 7 | **Vault Search** | The student searches in plain language | Finds the right files and passages across all semesters | No (v1.0) |
+| Convention | Meaning |
+| :--- | :--- |
+| Live | Implemented, tested, and running in production today |
+| Roadmap | Specified intent, not yet live |
+| Not specified | The field is not defined in current product documentation; nothing is invented to fill it |
+| Deterministic | Rule-based behavior with no language-model judgment |
 
-### Group 2: Tracker and Planning Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 8 | **Deadline Tracker** | Announcement, screenshot, or file is shared | Extracts deadlines, type, course, dueAt, and topics | **Yes (Implemented)** |
-| 9 | **Planner** | Deadline changes or scheduled job runs | Builds a 7-day study plan from deadlines, workload, and weak topics | **Yes (Implemented)** |
-| 10 | **Reminder** | Plan rebuilt or scheduled reminder job runs | Generates prioritized in-app reminders based on urgency and workload | **Yes (Implemented)** |
-| 11 | **Clash Detector** | New deadlines arrive | Warns about crowded days and tells the student which task to start early | No (v1.0) |
-| 12 | **Attendance Watch** | The student marks attendance | Warns before attendance falls below the university's minimum | No (v1.0) |
-| 13 | **GPA Advisor** | Student sets a target GPA or adds marks | Shows marks needed in each course and where to focus | No (v1.0) |
-| 14 | **Semester Wrap-up** | Semester end date passes | Archives the semester and writes a semester report | No (v1.0) |
+## Table of contents
 
-### Group 3: Study Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 15 | **Study Tutor** | The student asks a question | Answers from student's own & shared section material with cited sources | **Yes (Implemented)** |
-| 16 | **Quiz Generator** | Student requests a quiz (or Exam Prep) | Generates MCQs from chosen notes/weeks and scores attempts | **Yes (Implemented)** |
-| 17 | **Exam Prep** | Target exam date is set (up to 14 days) | Builds day-by-day revision schedule and daily prep quiz | **Yes (Implemented)** |
-| 18 | **Weak Topic Finder** | Quiz results are saved | Finds weak topics and passes them to Planner, Study Tutor, and Buddy Match | No (v1.0) |
-| 19 | **Past Paper Analyst** | Past papers uploaded for a course | Finds repeating topics across years and marks high-priority topics | No (v1.0) |
+1. [Overview and orchestration model](#1-overview-and-orchestration-model)
+2. [Complete agent inventory](#2-complete-agent-inventory)
+3. [Live agent specifications](#3-live-agent-specifications)
+4. [Roadmap agents](#4-roadmap-agents)
+5. [Agent chains](#5-agent-chains)
+6. [Safety and guardrails](#6-safety-and-guardrails)
+7. [Reversible actions and Undo](#7-reversible-actions-and-undo)
+8. [Evaluation and quality](#8-evaluation-and-quality)
+9. [Related documents](#9-related-documents)
+10. [Change log](#10-change-log)
 
-### Group 4: Collaboration Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 20 | **Section Sync** | Deadline published or proposed in a section | Distributes to section members, tracks 3-person confirmation, flags conflicts | **Yes (Implemented)** |
-| 21 | **Group Project Manager** | Group assignment brief is added | Splits brief into skill-matched tasks, flags deadline risk, nudges inactive members | **Yes (Implemented)** |
-| 22 | **Section Digest** | Every evening | Summarizes new material, deadlines, and questions in the section | No (v1.0) |
-| 23 | **Doubt Resolver** | Question unanswered by material | Routes question to peers strong in that topic | No (v1.0) |
-| 24 | **Notes Ranker** | Shared notes receive views/votes/comments | Scores notes and builds a "best notes" pack per topic | No (v1.0) |
+## 1. Overview and orchestration model
 
-### Group 5: Social Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 25 | **Profile Builder** | Student finishes project/badge/share | Suggests profile & portfolio updates | No (v1.0) |
-| 26 | **Study Buddy Match** | Profile completed, weak topics change, or user opens People | Suggests compatible peers across Karachi universities by courses, weak topics, skills, goals | **Yes (Implemented)** |
-| 27 | **Feed Curator** | Student opens the feed | Orders posts by relevance to courses & interests | No (v1.0) |
-| 28 | **Study Room Host** | Study room session starts | Runs agenda, quiz prompts, and session summary | No (v1.0) |
-| 29 | **Community Agent** | Topic activity rises | Spots trending topics and suggests rooms/communities | No (v1.0) |
-| 30 | **Opportunity Scout** | Every day | Matches hackathons, events, and internships to profiles | No (v1.0) |
+lockedin defines 35 agents built with Google ADK and Gemini. Fourteen are live in production: 13 language-model agents plus Section Sync, which is deterministic by design. The remaining 21 are specified roadmap.
 
-### Group 6: Trust and Safety Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 31 | **Moderation** | Anything shared beyond Private | Fail-closed safety check (allow, block, or escalate for review) across posts, comments, notes, rooms, messages, profile text, and vault shares | **Yes (Implemented)** |
-| 32 | **Privacy Guard** | File or post is shared | Detects & removes/blurs phone numbers, CNICs, addresses, faces | No (v1.0) |
-| 33 | **Academic Integrity** | Material shared in section | Holds solutions to graded work until deadline passes | No (v1.0) |
+| Property | Behavior |
+| :--- | :--- |
+| Coordination | One Orchestrator receives events, decides which agents act and in what order, and records every run |
+| Output contract | Agent outputs are schema-validated before anything is written; invalid output is rejected |
+| Models | Gemini 3.5 Flash for heavier reasoning, Gemini 3.5 Flash-Lite for fast high-volume work, Groq `openai/gpt-oss-20b` as fallback |
+| Transparency | Every run is written to the student-visible Activity log |
+| Reversibility | Reversible actions carry Undo (section 7) |
+| Abuse protection | Per-student AI rate limit of 30 requests per 10 minutes |
+| Tenancy | Agents act inside the student's university tenant and permission scope |
 
-### Group 7: Integration and Insight Agents
-| # | Agent | Starts When | What It Does | Live |
-| :---: | :--- | :--- | :--- | :---: |
-| 34 | **Inbox Agent** | Google Classroom or Gmail connected | Pulls announcements and materials into Organizer & Deadline Tracker | No (v1.0) |
-| 35 | **Campus Insights** | Weekly for University Admins | Anonymous campus trends on hard topics and crowded deadline weeks | No (v1.0) |
+## 2. Complete agent inventory
 
----
+| # | Agent | Group | Status | Purpose |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | Orchestrator | Core | Live | Routes every event to the right specialist agents, in order, and records the run |
+| 2 | Organizer | Academic Vault | Live | Files uploads into course, week, category, and tags |
+| 3 | Version Keeper | Academic Vault | Roadmap | Merges duplicates and keeps newer versions of the same lecture together |
+| 4 | Lecture Digest | Academic Vault | Live | Writes summary, key points, and flashcards from study material |
+| 5 | Link Curator | Academic Vault | Roadmap | Reads link and video details, summarizes, and tags by type |
+| 6 | Outline Parser | Academic Vault | Live | Reads course outlines into structured weekly topics, weights, and dates |
+| 7 | Vault Search | Academic Vault | Roadmap | Plain-language search across all semesters as a dedicated surface |
+| 8 | Deadline Tracker | Tracker and Planning | Live | Extracts deadlines from announcements, screenshots, and outlines |
+| 9 | Planner | Tracker and Planning | Live | Builds a prioritized 7-day study plan around deadlines and weak topics |
+| 10 | Reminder | Tracker and Planning | Live | Keeps urgent work in front of the student with in-app reminders |
+| 11 | Clash Detector | Tracker and Planning | Roadmap | Warns about crowded deadline days and what to start early |
+| 12 | Attendance Watch | Tracker and Planning | Roadmap | Warns before attendance falls below the university minimum |
+| 13 | GPA Advisor | Tracker and Planning | Roadmap | Shows marks needed per course to reach a target GPA |
+| 14 | Semester Wrap-up | Tracker and Planning | Roadmap | Archives the semester and writes a semester report |
+| 15 | Study Tutor | Study | Live | Answers from the student's own and shared section material, with citations |
+| 16 | Quiz Generator | Study | Live | Generates quizzes from chosen material and records weak topics |
+| 17 | Exam Prep | Study | Live | Builds day-by-day revision schedules with daily practice |
+| 18 | Weak Topic Finder | Study | Roadmap | Dedicated weak-topic analysis feeding Planner, Tutor, and Buddy Match |
+| 19 | Past Paper Analyst | Study | Roadmap | Finds repeating topics across past papers and marks priorities |
+| 20 | Section Sync | Collaboration | Live | Deterministic deadline distribution, confirmation tracking, conflict flags |
+| 21 | Group Project Manager | Collaboration | Live | Splits briefs into skill-matched tasks, flags deadline risk, nudges members |
+| 22 | Section Digest | Collaboration | Roadmap | Daily summary of section material, deadlines, and questions |
+| 23 | Doubt Resolver | Collaboration | Roadmap | Routes unanswered questions to peers strong in the topic |
+| 24 | Notes Ranker | Collaboration | Roadmap | Scores shared notes and builds best-notes packs per topic |
+| 25 | Profile Builder | Social | Roadmap | Suggests profile and portfolio updates from student work |
+| 26 | Study Buddy Match | Social | Live | Suggests compatible peers across universities |
+| 27 | Feed Curator | Social | Roadmap | Orders feed posts by relevance to courses and interests |
+| 28 | Study Room Host | Social | Roadmap | Runs room agenda, quiz prompts, and session summary |
+| 29 | Community Agent | Social | Roadmap | Spots trending topics and suggests rooms and communities |
+| 30 | Opportunity Scout | Social | Roadmap | Matches hackathons, events, and internships to profiles |
+| 31 | Moderation | Trust and Safety | Live | Fail-closed safety check on everything shared beyond private |
+| 32 | Privacy Guard | Trust and Safety | Roadmap | Detects and removes personal data in shared files and posts |
+| 33 | Academic Integrity | Trust and Safety | Roadmap | Holds graded-work solutions until the deadline passes |
+| 34 | Inbox Agent | Integration and Insight | Roadmap | Pulls connected classroom and mail announcements into the vault and tracker |
+| 35 | Campus Insights | Integration and Insight | Roadmap | Anonymous campus trends for university admins |
 
-## 2. Reversible Actions and Undo
+Summary by group:
 
-- **Vault refiling:** When the Organizer files an item into a different course or week than the student suggested, Undo restores the previous course and week.
-- **Vault sharing:** When a vault item is shared or unshared, Undo restores the previous sharing level.
+| Group | Live | Roadmap | Total |
+| :--- | :---: | :---: | :---: |
+| Core | 1 | 0 | 1 |
+| Academic Vault | 3 | 3 | 6 |
+| Tracker and Planning | 3 | 4 | 7 |
+| Study | 3 | 2 | 5 |
+| Collaboration | 2 | 3 | 5 |
+| Social | 1 | 5 | 6 |
+| Trust and Safety | 1 | 2 | 3 |
+| Integration and Insight | 0 | 2 | 2 |
+| **Total** | **14** | **21** | **35** |
 
----
+## 3. Live agent specifications
 
-## 3. Key Agent Chains
+Specifications use one template: trigger, inputs, outputs, and guardrails. Fields not defined in current product documentation are marked Not specified.
 
-1. **Announcement to plan (Implemented):**  
-   `CR posts announcement` → `Deadline Tracker` → `Section Sync` → `Planner` → `Reminder`
-2. **Upload to study (Implemented):**  
-   `Student uploads slides/note` → `Organizer` → `Lecture Digest` → `Moderation` (when shared) → `Quiz Generator`
-3. **Outline to semester (Implemented for outline parsing; automatic deadline creation on the roadmap):**  
-   `Student uploads course outline` → `Outline Parser` → `Deadline Tracker` → `Planner`
-4. **Exam approach (Implemented in Study Studio):**  
-   `Exam Prep` → (`Past Paper Analyst` (roadmap)) → `Quiz Generator` → weak topics → `Planner`
-5. **Weak topic to people (Implemented via weak topics + `Study Buddy Match`):**  
-   `Quiz attempt weak topics` → `Study Buddy Match` → `Study Rooms`
-6. **Group brief to delivery (Implemented):**  
-   `Group uploads/pastes brief` → `Group Project Manager` → Member notifications & tasks
-7. **Unanswered question (v1.0 Roadmap):**  
-   `Student asks question` → `Study Tutor` → `Doubt Resolver` → `Peer answers` → `Notes Ranker`
+### 3.1 Core
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Orchestrator | Any event in the app | Event type and context | Ordered dispatch to specialist agents; run record in Activity | Schema-validated outputs; every run logged |
+
+### 3.2 Academic Vault
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Organizer | A file, link, or note is added | Uploaded item and the student's courses | Course, week, title, tags, and category filing | Undo restores previous filing; Move or rename always available |
+| Lecture Digest | A lecture file, recording, or slide deck is filed | Filed material text | Summary, key points, flashcards | Degrades to needs-review state when material cannot be read cleanly |
+| Outline Parser | A course outline is uploaded | Outline document | Structured weekly topics, grading weights, assessment dates, instructor details | Parsed dates surface for review before becoming deadlines |
+
+### 3.3 Tracker and Planning
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Deadline Tracker | Announcement, screenshot, or file is shared | Pasted message, screenshot, or outline text | Deadline type, course, due date and time, topics | Student reviews under Check these before sharing; nothing publishes unreviewed |
+| Planner | Deadline changes or scheduled job runs | Deadlines, workload, weak topics | Prioritized 7-day study plan | Rebuildable on demand; plan changes visible in Activity |
+| Reminder | Plan rebuilt or scheduled reminder job runs | Plan and deadline urgency | Prioritized in-app reminders | In-app only today; push delivery is roadmap |
+
+### 3.4 Study
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Study Tutor | The student asks a question | Question, course, retrieved passages the student may see | Grounded answer with source citations | Permission-filtered retrieval; private and other-section material never surfaces |
+| Quiz Generator | Student requests a quiz, or Exam Prep schedules one | Chosen notes or weeks, question count | Quiz questions, scoring, weak-topic records | Weak topics feed the plan; answers graded against source material |
+| Exam Prep | Target exam date is set | Exam title and date, course material, weak topics | Day-by-day revision schedule and daily practice | Plan adapts to quiz performance |
+
+### 3.5 Collaboration
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Section Sync | Deadline published or proposed in a section | Deadline record, section membership, confirmations | Distribution to section calendars, confirmation state, conflict flags | Deterministic rules, no model judgment; CR resolves conflicts |
+| Group Project Manager | Group assignment brief is added | Brief text, member skills | Skill-matched tasks with owners and deadlines, risk flags, nudges | Group can edit the split; risk flags are advisory |
+
+### 3.6 Social
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Study Buddy Match | Profile completed, weak topics change, or student opens People | Courses, weak topics, skills, interests, goals | Suggested peers across Karachi universities | Suggestions only; connection requires mutual acceptance; private fields never shown |
+
+### 3.7 Trust and Safety
+
+| Agent | Trigger | Inputs | Outputs | Guardrails |
+| :--- | :--- | :--- | :--- | :--- |
+| Moderation | Anything shared beyond Private: posts, comments, notes, rooms, messages, profile text, vault shares | Shared content | Allow, block, or escalate for review | Fail-closed: if the check cannot run, sharing pauses and nothing publishes unchecked |
+
+Per-agent model assignment beyond the workload rule in section 1, prompt contents, and token budgets are Not specified in product documentation and are intentionally not recorded here.
+
+## 4. Roadmap agents
+
+The 21 roadmap agents ship in phases as pilot usage justifies them. A fixed phase lettering is Not specified in current product documentation; grouping below follows the functional groups of section 2, which is how the inventory is maintained.
+
+| Group | Roadmap agents | What they add |
+| :--- | :--- | :--- |
+| Academic Vault | Version Keeper, Link Curator, Vault Search | Duplicate and version handling, richer link material, dedicated plain-language search |
+| Tracker and Planning | Clash Detector, Attendance Watch, GPA Advisor, Semester Wrap-up | Crowded-day warnings, attendance and GPA guidance, semester archive and report |
+| Study | Weak Topic Finder, Past Paper Analyst | Deeper weak-topic analysis, repeated-topic detection across past papers |
+| Collaboration | Section Digest, Doubt Resolver, Notes Ranker | Daily section summary, peer question routing, best-notes packs |
+| Social | Profile Builder, Feed Curator, Study Room Host, Community Agent, Opportunity Scout | Portfolio suggestions, ranked feed, hosted rooms, community discovery, opportunity matching |
+| Trust and Safety | Privacy Guard, Academic Integrity | Personal-data removal in shares, graded-work holds |
+| Integration and Insight | Inbox Agent, Campus Insights | Connected classroom and mail intake, anonymous campus trends |
+
+Roadmap agents inherit the same guardrails as live agents when they ship: schema-validated outputs, Activity logging, Undo where reversible, tenancy and permission scope, and fail-closed behavior for anything that publishes.
+
+## 5. Agent chains
+
+One student action can trigger several agents in sequence. Chains are the unit students actually experience.
+
+| # | Chain | Sequence | Status |
+| :---: | :--- | :--- | :--- |
+| C1 | Announcement to plan | CR posts announcement, Deadline Tracker extracts, Section Sync distributes, Planner rebuilds, Reminder schedules | Live |
+| C2 | Upload to study | Student uploads, Organizer files, Lecture Digest enriches, Moderation checks if shared, Quiz Generator can quiz from it | Live |
+| C3 | Outline to semester | Student uploads outline, Outline Parser structures it, deadlines surface for review, Planner incorporates confirmed dates | Live for parsing and review; automatic deadline creation is roadmap |
+| C4 | Exam approach | Exam Prep builds the schedule, Quiz Generator runs daily practice, weak topics feed Planner | Live; Past Paper Analyst input is roadmap |
+| C5 | Weak topic to people | Quiz attempts record weak topics, Study Buddy Match suggests peers, students meet in study rooms | Live |
+| C6 | Group brief to delivery | Group adds brief, Group Project Manager splits tasks, members get tasks and nudges, risk flags surface early | Live |
+| C7 | Unanswered question | Study Tutor answers from material; if weak, Doubt Resolver routes to peers, Notes Ranker collects best answers | Roadmap beyond the tutor step |
+
+## 6. Safety and guardrails
+
+| Guardrail | Behavior |
+| :--- | :--- |
+| Schema-validated outputs | Every agent result is validated against a typed schema before writing; invalid output is rejected |
+| Fail-closed moderation | Sharing beyond private requires a passed safety check; on check failure, sharing pauses |
+| Permission-scoped retrieval | Study agents only see material the student may see: own, section, and university-shared |
+| Tenant isolation | Agents act inside one university tenant; cross-campus features are explicit exceptions such as buddy matching |
+| Rate limiting | 30 AI requests per student per 10 minutes protects the shared quota |
+| Provider fallback | Groq `openai/gpt-oss-20b` serves when Gemini is rate limited; transient failures retry before falling back |
+| Deterministic core rules | Section Sync confirmation and distribution are rules, not model judgment |
+| Transparency | Every run appears in Activity with what changed |
+| Human confirmation points | Deadline review before sharing, CR conflict resolution, editable task splits and filings |
+
+## 7. Reversible actions and Undo
+
+| Action | Undo behavior |
+| :--- | :--- |
+| Vault refiling | Restores the previous course and week |
+| Vault sharing change | Restores the previous sharing level |
+
+Undo is offered from the Activity log. Actions that publish to other students, such as a shared deadline others have confirmed, are corrected through the CR and confirmation flow rather than silent reversal.
+
+## 8. Evaluation and quality
+
+| Practice | Detail |
+| :--- | :--- |
+| Backend tests | 126 tests passing, run in continuous integration on every change, with fake data stores and stubbed language models |
+| Output validation | Schema checks on every agent output in production, not only in tests |
+| Pilot measurement | Undo rate, filing accuracy, and deadline confirmation behavior are tracked as product metrics (see [PRD.md](PRD.md) section 9) |
+| Honest limits | Answer quality depends on uploaded material quality; citations let students verify; free-tier AI quotas pause features rather than degrade silently |
+
+Dedicated agent evaluation sets and quality thresholds are Not specified yet and are expected to be defined from pilot usage.
+
+## 9. Related documents
+
+| Document | Contents |
+| :--- | :--- |
+| [User Guide](USER-GUIDE.md) | Student-facing guide to using lockedin |
+| [Product Requirements](PRD.md) | Problem, vision, personas, modules, pilot strategy, and scope |
+| [Architecture](ARCHITECTURE.md) | System design, tenancy, and security model |
+| [Design](DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
+
+## 10. Change log
+
+| Version | Date | Change |
+| :--- | :--- | :--- |
+| 1.0 | 2026-12-11 | Agent inventory: 35 specified agents, 14 implemented, chains, and Undo behavior |
+| 1.1 | 2026-12-11 | Restructured to professional documentation standard: document control, table of contents, numbered sections, single inventory table with status, live-agent specification tables, guardrails, and evaluation sections. Roadmap status wording aligned to current product stage |

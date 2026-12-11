@@ -10,6 +10,28 @@ lockedin keeps your notes, deadlines, section, and study help in one place, so y
 | 🏫 **Phase-1 pilot** | Dawood University of Engineering and Technology (DUET), Karachi |
 | 🎓 **Who can join** | Students with a verified university email from 13 Karachi universities |
 
+| Guide version | Last updated | Applies to |
+| :--- | :--- | :--- |
+| 1.1 | 2026-12-11 | DUET phase-1 pilot, and config-ready Karachi universities as their pilots start |
+
+## 📑 Contents
+
+- [Getting started](#-getting-started)
+- [Home](#-home)
+- [Academic Vault](#-academic-vault)
+- [Calendar, deadlines, and your plan](#-calendar-deadlines-and-your-plan)
+- [Study Studio](#-study-studio)
+- [Section Space](#-section-space)
+- [Groups](#-groups)
+- [People, Feed, and Rooms](#-people-feed-and-rooms)
+- [Profile and privacy](#-profile-and-privacy)
+- [Activity and Undo](#-activity-and-undo)
+- [Safety](#-safety)
+- [Limits, honestly](#-limits-honestly)
+- [FAQ and troubleshooting](#-faq-and-troubleshooting)
+- [More help](#-more-help)
+- [Change log](#-change-log)
+
 ---
 
 ## 🚀 Getting started
@@ -202,6 +224,29 @@ Either the safety check flagged the content, or it could not run at that moment.
 
 **A feature stopped working for everyone.**
 That is usually a free daily quota pausing until it resets. Your notes and deadlines are safe. Try again later.
+
+---
+
+## 🤝 More help
+
+| Need | Where to go |
+| :--- | :--- |
+| Open the app | https://lockedin-karachi-2026.web.app |
+| What lockedin is and where it is heading | [Product Requirements](PRD.md) |
+| How your data is kept safe and separate | [Architecture](ARCHITECTURE.md) |
+| The agents working for you | [AI Agents](AI-AGENTS.md) |
+| How lockedin looks and feels | [Design](DESIGN.md) |
+
+Still stuck? Ask your CR first for section questions, like a wrong deadline or a missing course. For account problems, double-check you are using your official university email.
+
+---
+
+## 📝 Change log
+
+| Version | Date | Change |
+| :--- | :--- | :--- |
+| 1.0 | 2026-12-11 | First student user guide: sign-in, vault, calendar, study, section, groups, social, privacy, limits, and FAQ |
+| 1.1 | 2026-12-11 | Added guide version, contents, and help links. Content checked against the live DUET pilot: one-time code sign-in, Private/Section/University sharing, 10 MB uploads |
 
 ---
 

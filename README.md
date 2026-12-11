@@ -245,9 +245,9 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 | Document | What is inside |
 | :--- | :--- |
 | [User Guide](docs/USER-GUIDE.md) | How students use lockedin, step by step |
-| [Product Requirements](docs/PRD.md) | Problem, vision, personas, modules, and scope |
-| [Architecture](docs/ARCHITECTURE.md) | System design, tenancy, and security model |
-| [AI Agents](docs/AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [Product Requirements](docs/PRD.md) | Problem, vision, modules, DUET pilot strategy, metrics, and scope |
+| [Architecture](docs/ARCHITECTURE.md) | System design, tenancy, security model, decisions, and known limitations |
+| [AI Agents](docs/AI-AGENTS.md) | All 35 specified agents, the 14 live, chains, and guardrails |
 | [Design](docs/DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
 
 ---
