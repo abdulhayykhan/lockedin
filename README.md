@@ -15,7 +15,7 @@
 | **Share link (Firebase Hosting redirect)** | https://lockedin-karachi-2026.web.app (redirects to the Vercel primary, same path preserved) |
 | **Firebase Project (Spark free tier)** | `lockedin-karachi-2026` (Auth, Firestore, Storage) |
 | **Source Repository** | https://github.com/abdulhayykhan/lockedin |
-| **Current Build Status** | Hackathon MVP Complete (Phases 0-8 verified & deployed), `122` passing automated tests |
+| **Current Build Status** | Hackathon MVP Complete (Phases 0-8 verified & deployed), `126` passing automated tests |
 
 Production runs entirely on free tiers with no credit card: Vercel Hobby hosts the frontend and backend, Firebase Spark provides Auth, Firestore and Storage (files upload directly from the browser to Storage, 10 MB rules), Brevo SMTP sends the 6-digit sign-in codes, and Gemini runs on an unbilled Google AI Studio key with a Groq free-tier fallback. Cloud Run is retired (GCP billing is disabled) and Render is no longer used.
 
@@ -469,7 +469,7 @@ python -m http.server 5500
 ```
 Open `http://localhost:5500`.
 
-### 3. Run Automated Test Suite (`122` tests)
+### 3. Run Automated Test Suite (`126` tests)
 ```powershell
 cd backend
 .\.venv\Scripts\Activate.ps1
@@ -499,7 +499,7 @@ Serves the real frontend + FastAPI backend on `http://localhost:8000` with stubb
 ```
 
 ### Deploy App (Vercel)
-Production deploys automatically from the `main` branch through Vercel Git Integration (project `lockedin-app`, https://lockedin-khi.vercel.app). The frontend and FastAPI backend are hosted together via Vercel Services, and daily planner/reminder jobs run through Vercel Schedules. Required environment variables are set in the Vercel project (see `backend/.env.example`); never commit them.
+Production deploys automatically from the `main` branch through Vercel Git Integration (project `lockedin-app`, https://lockedin-khi.vercel.app). The frontend and FastAPI backend are hosted together via Vercel Services, and daily planner/reminder jobs run through Vercel Schedules. Backend functions are pinned to the `bom1` (Mumbai) region in `vercel.json`, next to Firestore in `asia-south1`. Required environment variables are set in the Vercel project (see `backend/.env.example`); never commit them.
 
 ### Deploy Frontend Mirror, Rules & Vector Indexes (Firebase)
 ```powershell
