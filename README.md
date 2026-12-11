@@ -137,7 +137,7 @@ Fourteen agents are implemented and live, coordinated by an **Orchestrator** on 
 
 <br>
 
-The remaining 21 agents are fully specified in [docs/04-AI-AGENTS.md](docs/04-AI-AGENTS.md), covering deeper planning, analytics, career preparation, and campus services. They ship in phases, and the README only claims what is live today: **14 implemented, 21 on the roadmap.**
+The remaining 21 agents are fully specified in [docs/AI-AGENTS.md](docs/AI-AGENTS.md), covering deeper planning, analytics, career preparation, and campus services. They ship in phases, and the README only claims what is live today: **14 implemented, 21 on the roadmap.**
 
 </details>
 
@@ -244,9 +244,9 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 | Document | What is inside |
 | :--- | :--- |
 | [User Guide](docs/USER-GUIDE.md) | How students use lockedin, step by step |
-| [Product Requirements](docs/01-PRD.md) | Problem, vision, personas, modules, and scope |
-| [Architecture](docs/02-ARCHITECTURE.md) | System design, tenancy, and security model |
-| [AI Agents](docs/04-AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [Product Requirements](docs/PRD.md) | Problem, vision, personas, modules, and scope |
+| [Architecture](docs/ARCHITECTURE.md) | System design, tenancy, and security model |
+| [AI Agents](docs/AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
 
 ---
 

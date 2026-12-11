@@ -51,7 +51,7 @@ The public share link, https://lockedin-karachi-2026.web.app, redirects to the p
 ## 3. Backend and Agents
 
 - **Stack:** Python and FastAPI, with Pydantic validation on every request and every agent output.
-- **Agents:** 14 implemented agents (13 language-model agents plus the deterministic Section Sync) coordinated by an Orchestrator on Google ADK. The wider 35-agent design is described in [04-AI-AGENTS.md](04-AI-AGENTS.md).
+- **Agents:** 14 implemented agents (13 language-model agents plus the deterministic Section Sync) coordinated by an Orchestrator on Google ADK. The wider 35-agent design is described in [AI-AGENTS.md](AI-AGENTS.md).
 - **Models:** Gemini 3.5 Flash for heavier reasoning such as tutoring, planning, and exam prep. Gemini 3.5 Flash-Lite for fast, high-volume work such as filing, digests, deadline extraction, quizzes, matching, and moderation. Groq `openai/gpt-oss-20b` is the fallback when Gemini is rate limited.
 - **Study retrieval:** Uploaded material is split into passages and embedded at 768 dimensions. Study answers retrieve the closest passages with Firestore vector search, then filter them against what the student is actually allowed to see: their own material, their section material, and university-shared material. If vector search is unavailable, retrieval falls back to an in-memory scan so studying keeps working.
 - **Scheduled work:** The daily planner and reminder jobs run on a schedule and refuse to run without their secret.
