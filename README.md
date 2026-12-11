@@ -249,6 +249,11 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 | [Architecture](docs/ARCHITECTURE.md) | System design, tenancy, security model, decisions, and known limitations |
 | [AI Agents](docs/AI-AGENTS.md) | All 35 specified agents, the 14 live, chains, and guardrails |
 | [Design](docs/DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
+| [Roadmap](docs/ROADMAP.md) | Pilot-first plan: DUET, hardening, next campuses, remaining agents |
+| [Privacy Policy](docs/PRIVACY.md) | What student data is collected, why, and who can see it |
+| [Terms of Service](docs/TERMS.md) | Rules for using lockedin, content ownership, and AI disclaimers |
+| [Security](docs/SECURITY.md) | How to report a vulnerability, scope, and security measures |
+| [Changelog](docs/CHANGELOG.md) | What has shipped, by date |
 
 ---
 

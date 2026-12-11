@@ -1,0 +1,84 @@
+# lockedin Changelog
+
+What has shipped in lockedin, newest first. Entries describe the live production service; nothing is listed here until it is deployed and verified.
+
+## Document control
+
+| Field | Detail |
+| :--- | :--- |
+| Document | `docs/CHANGELOG.md`, lockedin release history |
+| Version | 1.0 |
+| Status | Living document |
+| Owner | Abdul Hayy Khan |
+| Applies to | lockedin webapp, DUET phase-1 pilot |
+| Last updated | 2026-12-11 |
+
+## Conventions
+
+| Convention | Meaning |
+| :--- | :--- |
+| Date-based entries | Until lockedin adopts public version numbers, releases are grouped by ship date |
+| Categories | Added, Changed, Fixed, Removed, Security, following the Keep a Changelog convention |
+| Unreleased | Work merged and awaiting the next production verification; empty when production is current |
+| Verified | Every entry was checked on the live service, not only in code |
+
+## Unreleased
+
+Nothing pending. Production is current as of 2026-12-11.
+
+## 2026-12-11
+
+Production hardening, pilot readiness, and the professional documentation suite.
+
+### Added
+
+- Per-student AI rate limiting, 30 requests per 10 minutes, protecting shared free quotas.
+- Firestore vector search for study retrieval, 768-dimension embeddings with an in-memory fallback, so tutor answers stay grounded as material grows.
+- Backend functions pinned to Mumbai (bom1), next to the database in asia-south1, for lower latency from Karachi.
+- Student [User Guide](USER-GUIDE.md), [Design System](DESIGN.md) reference with exact values from the frontend code, and this documentation suite: [Privacy Policy](PRIVACY.md), [Terms of Service](TERMS.md), [Security Policy](SECURITY.md), and [Roadmap](ROADMAP.md).
+- Repository description, topics, and homepage, so the project explains itself at first glance.
+
+### Changed
+
+- README rebuilt as a visual product showcase with live links, feature grid, agent table, and architecture diagram, with no setup instructions.
+- All documentation upgraded to a professional standard: document control, tables of contents, numbered sections, decision and limitation registers, and change logs.
+- Share link [lockedin-karachi-2026.web.app](https://lockedin-karachi-2026.web.app) now redirects to the primary app at [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app), one origin for frontend and backend.
+- Backend dependencies pinned to tested versions; 126 backend tests passing in continuous integration.
+
+### Removed
+
+- All demo and testing data from production, including demo students, seeded notes, groups, deadlines, and agent run records. Production now carries real student data only.
+- FAST and NED demo catalogs. DUET is the phase-1 pilot with a live catalog of 6 courses and 12 sections; the other 12 universities are configuration-ready.
+- Retired deployment paths and duplicate configuration, leaving one canonical no-card stack: Vercel Hobby, Firebase Spark, Brevo sign-in codes, Gemini with Groq fallback.
+- Instruction and build-plan documentation, replaced by product, architecture, agent, design, and user documentation.
+
+### Security
+
+- Removed an unauthenticated agent test endpoint; it now returns 404.
+- CORS tightened to an explicit allowlist with no wildcard fallback.
+- Proprietary license added: copyright Abdul Hayy Khan, all rights reserved, repository public for viewing and evaluation only.
+
+## December 2026, initial release
+
+The DevFest MVP that lockedin grew from.
+
+### Added
+
+- AI academic and social platform for Karachi university students: Academic Vault, Smart Tracker, Study Studio, Section Space and group workspaces, and a social layer across campuses.
+- Fourteen live AI agents on Google ADK with Gemini, including the Orchestrator, Organizer, Lecture Digest, Deadline Tracker, Planner, Study Tutor, Quiz Generator, Exam Prep, deterministic Section Sync, and fail-closed Moderation, from a 35-agent design.
+- Verified university email sign in with one-time codes, tenant isolation across 13 configuration-ready Karachi universities, sharing levels of Private, Section, and University, an Activity log with Undo, and direct browser-to-storage uploads up to 10 MB.
+- No-card production stack from day one: free tiers everywhere, with quota exhaustion pausing features instead of producing bills.
+
+## Related documents
+
+| Document | What is inside |
+| :--- | :--- |
+| [ROADMAP.md](ROADMAP.md) | What ships next, and in what order |
+| [SECURITY.md](SECURITY.md) | Security policy, including fix credit |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Decisions and known limitations behind these changes |
+
+## Change log
+
+| Version | Date | Change |
+| :--- | :--- | :--- |
+| 1.0 | 2026-12-11 | Initial changelog, covering the December 2026 MVP and the 2026-12-11 hardening release |
