@@ -23,6 +23,7 @@ A study tutor that answers from your own material, with sources.
 ![Firebase](https://img.shields.io/badge/Firebase-Spark-FFCA28?style=flat-square&logo=firebase&logoColor=black)
 ![Vercel](https://img.shields.io/badge/Vercel-Hobby-000000?style=flat-square&logo=vercel&logoColor=white)
 ![Status](https://img.shields.io/badge/status-live_in_production-EA4AAA?style=flat-square)
+![License](https://img.shields.io/badge/license-proprietary-red?style=flat-square)
 
 <br>
 
@@ -256,5 +257,7 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 [![Live App](https://img.shields.io/badge/Try_lockedin-live_now-6C3CE9?style=for-the-badge)](https://lockedin-karachi-2026.web.app)
 
 **Your whole semester, locked in.** 🔒
+
+© 2026 Abdul Hayy Khan. All rights reserved. See [LICENSE](LICENSE).
 
 </div>
