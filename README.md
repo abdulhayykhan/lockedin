@@ -253,10 +253,6 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 
 <div align="center">
 
-### Built by **Abdul Hayy Khan**
-
-BS Artificial Intelligence, Dawood University of Engineering & Technology, Karachi
-
 [![GitHub](https://img.shields.io/badge/GitHub-abdulhayykhan-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/abdulhayykhan)
 [![Live App](https://img.shields.io/badge/Try_lockedin-live_now-6C3CE9?style=for-the-badge)](https://lockedin-karachi-2026.web.app)
 
