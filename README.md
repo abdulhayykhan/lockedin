@@ -248,6 +248,7 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 | [Product Requirements](docs/PRD.md) | Problem, vision, personas, modules, and scope |
 | [Architecture](docs/ARCHITECTURE.md) | System design, tenancy, and security model |
 | [AI Agents](docs/AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [Design](docs/DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
 
 ---
 
