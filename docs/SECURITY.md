@@ -29,7 +29,7 @@ How to report a security vulnerability in lockedin, what is in scope, and the se
 | Version | Supported |
 | :--- | :--- |
 | Live production pilot at [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app) | Yes |
-| Share link at [lockedin-karachi-2026.web.app](https://lockedin-karachi-2026.web.app) | Yes, redirects to production |
+| Share link at [lockedin-khi.web.app](https://lockedin-khi.web.app) | Yes, redirects to production |
 | Older deployments, forks, and local copies | No |
 
 lockedin ships continuously from the main branch. Security fixes go to production directly; there are no long-lived release branches to patch.

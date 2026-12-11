@@ -17,7 +17,7 @@ How lockedin is built and how its parts fit together in production. This documen
 
 | Area | Source |
 | :--- | :--- |
-| Live behavior | Production app at https://lockedin-khi.vercel.app, share link https://lockedin-karachi-2026.web.app |
+| Live behavior | Production app at https://lockedin-khi.vercel.app, share link https://lockedin-khi.web.app |
 | Product definition | [PRD.md](PRD.md) |
 | Agent inventory and status | [AI-AGENTS.md](AI-AGENTS.md) |
 | Design system | [DESIGN.md](DESIGN.md) |
@@ -70,7 +70,7 @@ lockedin is a multi-tenant platform for Karachi university students. Thirteen un
 | Brevo | Transactional email for one-time sign-in codes |
 | GitHub | Source repository and continuous integration |
 
-The public share link, https://lockedin-karachi-2026.web.app, redirects to the primary app at https://lockedin-khi.vercel.app, preserving the path.
+The public share link, https://lockedin-khi.web.app, redirects to the primary app at https://lockedin-khi.vercel.app, preserving the path.
 
 ## 3. High-level architecture
 
@@ -121,7 +121,7 @@ flowchart TB
 | Fallback AI | Groq `openai/gpt-oss-20b` | Keeps agent features working when Gemini is rate limited | Live |
 | Email delivery | Brevo SMTP | One-time sign-in codes that reach strict university inboxes | Live |
 | Hosting | Vercel Hobby, functions in `bom1`, scheduled jobs | Same-origin frontend and backend, daily planner and reminder jobs | Live |
-| Share link | Firebase Hosting redirect | `lockedin-karachi-2026.web.app` redirects to the Vercel primary | Live |
+| Share link | Firebase Hosting redirect | `lockedin-khi.web.app` redirects to the Vercel primary | Live |
 | Quality gate | 126 backend tests, continuous integration, pinned dependencies | Predictable production behavior on every change | Live |
 
 Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning such as tutoring, planning, and exam prep. Gemini 3.5 Flash-Lite handles fast, high-volume work such as filing, digests, deadline extraction, quizzes, matching, and moderation.

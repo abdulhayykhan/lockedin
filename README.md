@@ -11,7 +11,7 @@ A study tutor that answers from your own material, with sources.
 <br>
 
 [![Live App](https://img.shields.io/badge/▶_Live_App-lockedin--khi.vercel.app-6C3CE9?style=for-the-badge)](https://lockedin-khi.vercel.app)
-[![Share Link](https://img.shields.io/badge/Share_Link-lockedin--karachi--2026.web.app-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://lockedin-karachi-2026.web.app)
+[![Share Link](https://img.shields.io/badge/Share_Link-lockedin--karachi--2026.web.app-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://lockedin-khi.web.app)
 
 <br>
 
@@ -260,7 +260,7 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 <div align="center">
 
 [![GitHub](https://img.shields.io/badge/GitHub-abdulhayykhan-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/abdulhayykhan)
-[![Live App](https://img.shields.io/badge/Try_lockedin-live_now-6C3CE9?style=for-the-badge)](https://lockedin-karachi-2026.web.app)
+[![Live App](https://img.shields.io/badge/Try_lockedin-live_now-6C3CE9?style=for-the-badge)](https://lockedin-khi.web.app)
 
 **Your whole semester, locked in.** 🔒
 

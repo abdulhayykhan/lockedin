@@ -40,7 +40,7 @@ lockedin is an AI academic and social platform for Karachi university students. 
 
 The service is live in production as a phase-1 pilot at Dawood University of Engineering and Technology (DUET), Karachi, with 13 Karachi universities configuration-ready. Production carries real student data only.
 
-This policy covers the webapp at [lockedin-karachi-2026.web.app](https://lockedin-karachi-2026.web.app), which redirects to the primary app at [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app).
+This policy covers the webapp at [lockedin-khi.web.app](https://lockedin-khi.web.app), which redirects to the primary app at [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app).
 
 ## 2. Data we collect
 

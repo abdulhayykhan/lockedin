@@ -39,7 +39,7 @@ The rules for using lockedin during the DUET phase-1 pilot, written plainly and 
 
 By creating an account or using lockedin, a student agrees to these terms and to the [Privacy Policy](PRIVACY.md). If a student does not agree, they should not use the service.
 
-The service is available at [lockedin-karachi-2026.web.app](https://lockedin-karachi-2026.web.app), redirecting to the primary app at [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app).
+The service is available at [lockedin-khi.web.app](https://lockedin-khi.web.app), redirecting to the primary app at [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app).
 
 ## 2. Eligibility and accounts
 

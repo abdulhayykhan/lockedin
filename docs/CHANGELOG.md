@@ -24,7 +24,9 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
-Nothing pending. Production is current as of 2026-12-11.
+### Added
+
+- Short share link [lockedin-khi.web.app](https://lockedin-khi.web.app), an additional Firebase Hosting site redirecting to the primary app. The original share link keeps working.
 
 ## 2026-12-11
 

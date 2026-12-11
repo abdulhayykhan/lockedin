@@ -30,7 +30,7 @@ Where lockedin is, what happens next, and in what order. Pilot first, then scale
 
 | Fact | Status |
 | :--- | :--- |
-| Live in production | Yes, share link [lockedin-karachi-2026.web.app](https://lockedin-karachi-2026.web.app), primary [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app) |
+| Live in production | Yes, share link [lockedin-khi.web.app](https://lockedin-khi.web.app), primary [lockedin-khi.vercel.app](https://lockedin-khi.vercel.app) |
 | Phase-1 pilot | DUET, Karachi, live catalog of 6 courses and 12 sections (BSAI-5A, BSCS-5C) |
 | Universities configuration-ready | 13 Karachi universities |
 | Real users | 3 real DUET students; production data is real only, all demo and testing data removed |

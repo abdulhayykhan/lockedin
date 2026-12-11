@@ -17,7 +17,7 @@ The product definition for lockedin: the problem, the users, the modules, what i
 
 | Area | Source |
 | :--- | :--- |
-| Shipped behavior | Live product at https://lockedin-khi.vercel.app, share link https://lockedin-karachi-2026.web.app |
+| Shipped behavior | Live product at https://lockedin-khi.vercel.app, share link https://lockedin-khi.web.app |
 | Student-facing behavior | [USER-GUIDE.md](USER-GUIDE.md) |
 | System design | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Agent inventory and status | [AI-AGENTS.md](AI-AGENTS.md) |

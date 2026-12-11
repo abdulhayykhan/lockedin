@@ -6,7 +6,7 @@ lockedin keeps your notes, deadlines, section, and study help in one place, so y
 
 | | |
 | :--- | :--- |
-| 🌐 **Open lockedin** | https://lockedin-karachi-2026.web.app |
+| 🌐 **Open lockedin** | https://lockedin-khi.web.app |
 | 🏫 **Phase-1 pilot** | Dawood University of Engineering and Technology (DUET), Karachi |
 | 🎓 **Who can join** | Students with a verified university email from 13 Karachi universities |
 
@@ -231,7 +231,7 @@ That is usually a free daily quota pausing until it resets. Your notes and deadl
 
 | Need | Where to go |
 | :--- | :--- |
-| Open the app | https://lockedin-karachi-2026.web.app |
+| Open the app | https://lockedin-khi.web.app |
 | What lockedin is and where it is heading | [Product Requirements](PRD.md) |
 | How your data is kept safe and separate | [Architecture](ARCHITECTURE.md) |
 | The agents working for you | [AI Agents](AI-AGENTS.md) |
@@ -254,6 +254,6 @@ Still stuck? Ask your CR first for section questions, like a wrong deadline or a
 
 **Your whole semester, locked in.** 🔒
 
-[Open lockedin](https://lockedin-karachi-2026.web.app)
+[Open lockedin](https://lockedin-khi.web.app)
 
 </div>
