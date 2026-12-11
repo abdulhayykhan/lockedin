@@ -27,7 +27,7 @@ def test_retrieval_batches_chunks_by_accessible_items_and_skips_unrelated(db, mo
     chunks = db.collection("chunks")
 
     vault.document("item-own").set(
-        {"uid": "alice", "uniId": UNI, "courseId": "CS2001", "visibility": "private", "title": "AVL Notes"}
+        {"uid": "alice", "uniId": UNI, "courseId": "CS2001", "visibility": "private", "title": "AVL Notes", "chunkCount": 0}
     )
     vault.document("item-other-course").set(
         {"uid": "bob", "uniId": UNI, "courseId": "CS2005", "visibility": "university", "title": "SQL Joins"}

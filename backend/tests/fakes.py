@@ -128,6 +128,42 @@ class FakeQuery:
     def limit(self, count: int) -> "FakeQuery":
         return self._clone(limit=count)
 
+    def find_nearest(self, vector_field, query_vector, limit, distance_measure=None,
+                     distance_result_field=None, distance_threshold=None):
+        """Cosine vector search stand-in; raises if db.vector_search_error is set."""
+        if getattr(self._db, "vector_search_error", None) is not None:
+            raise self._db.vector_search_error
+        query_vec = list(query_vector)
+
+        def cosine(vec) -> float:
+            vec = list(vec) if isinstance(vec, (list, tuple)) or hasattr(vec, "__iter__") else []
+            if not vec or len(vec) != len(query_vec):
+                return -1.0
+            dot = sum(x * y for x, y in zip(query_vec, vec))
+            na = sum(x * x for x in query_vec) ** 0.5
+            nb = sum(y * y for y in vec) ** 0.5
+            return dot / (na * nb) if na and nb else -1.0
+
+        rows = []
+        for path, data in self._db.docs.items():
+            if len(path) != len(self._path) + 1 or path[:-1] != self._path:
+                continue
+            if not all(_OPS[op](data.get(f), v) for f, op, v in self._filters):
+                continue
+            cos = cosine(data.get(vector_field))
+            if cos <= -1.0 and not data.get(vector_field):
+                continue
+            row = copy.deepcopy(data)
+            if distance_result_field:
+                row[distance_result_field] = 1.0 - cos
+            if distance_threshold is not None and row.get(distance_result_field, 0) > distance_threshold:
+                continue
+            rows.append((cos, path, row))
+        rows.sort(key=lambda r: r[0], reverse=True)
+        rows = rows[:limit]
+        snapshots = [FakeSnapshot(FakeDocRef(self._db, p), d) for _, p, d in rows]
+        return _FakeVectorQuery(snapshots)
+
     def stream(self):
         rows = []
         for path, data in self._db.docs.items():
@@ -146,6 +182,17 @@ class FakeQuery:
 
     def get(self):
         return list(self.stream())
+
+
+class _FakeVectorQuery:
+    def __init__(self, snapshots):
+        self._snapshots = snapshots
+
+    def stream(self):
+        return iter(self._snapshots)
+
+    def get(self):
+        return list(self._snapshots)
 
 
 class FakeCollection(FakeQuery):
@@ -184,6 +231,8 @@ class FakeBatch:
 class FakeFirestore:
     def __init__(self):
         self.docs: dict[tuple[str, ...], dict[str, Any]] = {}
+        # Set to an exception to simulate a missing vector index.
+        self.vector_search_error: Exception | None = None
 
     def collection(self, name: str) -> FakeCollection:
         return FakeCollection(self, (name,))

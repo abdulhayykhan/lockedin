@@ -1,12 +1,30 @@
-"""Grounded retrieval across a student's own vault and shared section material."""
+"""Grounded retrieval across a student's own vault and shared section material.
 
+Primary path: Firestore vector search (``find_nearest``, cosine) over `chunks`,
+prefiltered by ``uniId`` and post-filtered against the vault items the student
+may actually see (own, section-shared, university/public), so chunks never leak
+across tenants or visibility boundaries.
+
+Fallback path: the original in-memory cosine scan over accessible items' chunks.
+It runs whenever vector search is unavailable (for example the
+``uniId + embedding`` vector index has not been deployed yet), the query cannot
+be embedded, or vector search returns fewer accessible candidates than asked
+for. Production therefore cannot break if the index is missing; it just stays
+on the old behaviour until ``firebase deploy --only firestore:indexes`` runs.
+"""
+
+import logging
 import math
 from typing import Any, Optional
 
 from google.cloud.firestore_v1.base_query import FieldFilter
+from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
+from google.cloud.firestore_v1.vector import Vector
 
 from app.services import embeddings
 from app.services.vault_store import CHUNKS, VAULT
+
+logger = logging.getLogger(__name__)
 
 
 def _cosine(a: list[float], b: list[float]) -> float:
@@ -25,6 +43,137 @@ def _keyword_score(query: str, text: str) -> float:
     lower = text.lower()
     hits = sum(1 for w in words if w in lower)
     return hits / len(words)
+
+
+def _candidate(item: dict[str, Any], chunk: dict[str, Any], cosine: Optional[float] = None) -> dict[str, Any]:
+    vec = chunk.get("embedding")
+    if hasattr(vec, "to_map_value"):
+        vec = list(vec)
+    return {
+        "itemId": item["id"],
+        "title": item.get("title") or "Untitled",
+        "courseId": item.get("courseId"),
+        "week": item.get("week"),
+        "text": chunk.get("text") or "",
+        "embedding": list(vec) if isinstance(vec, (list, tuple)) else [],
+        "cosine": cosine,
+    }
+
+
+def _vector_candidates(
+    db: Any,
+    *,
+    uni_id: str,
+    query_vec: list[float],
+    accessible_items: dict[str, dict[str, Any]],
+    limit: int,
+) -> list[dict[str, Any]]:
+    """Nearest chunks in this university, post-filtered to accessible items.
+
+    Raises whatever Firestore raises (e.g. missing vector index); the caller
+    falls back to the in-memory scan.
+    """
+    # Over-fetch: the nearest chunks may belong to other students' private
+    # items, which the post-filter drops.
+    fetch = min(max(limit * 8, 64), 200)
+    snaps = (
+        db.collection(CHUNKS)
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .find_nearest(
+            vector_field="embedding",
+            query_vector=Vector(query_vec),
+            distance_measure=DistanceMeasure.COSINE,
+            limit=fetch,
+            distance_result_field="vector_distance",
+        )
+        .stream()
+    )
+    candidates: list[dict[str, Any]] = []
+    for snap in snaps:
+        chunk = snap.to_dict() or {}
+        item = accessible_items.get(chunk.get("itemId"))
+        if item is None:
+            continue
+        distance = chunk.get("vector_distance")
+        cosine = 1.0 - float(distance) if isinstance(distance, (int, float)) else None
+        candidates.append(_candidate(item, chunk, cosine=cosine))
+    return candidates
+
+
+def _in_memory_candidates(
+    db: Any,
+    *,
+    accessible_items: dict[str, dict[str, Any]],
+    prioritized_ids: list[tuple[int, str]],
+) -> list[dict[str, Any]]:
+    """Original scan: chunks of up to 60 accessible items, 200 chunks per batch."""
+    prioritized_ids = sorted(prioritized_ids, key=lambda pair: pair[0])
+    target_item_ids = [item_id for _, item_id in prioritized_ids[:60]]
+
+    candidates: list[dict[str, Any]] = []
+    for start in range(0, len(target_item_ids), 30):
+        batch_ids = target_item_ids[start : start + 30]
+        chunk_snaps = list(
+            db.collection(CHUNKS)
+            .where(filter=FieldFilter("itemId", "in", batch_ids))
+            .limit(200)
+            .stream()
+        )
+        for snap in chunk_snaps:
+            chunk = snap.to_dict() or {}
+            item = accessible_items.get(chunk.get("itemId"))
+            if item is None:
+                continue
+            candidates.append(_candidate(item, chunk))
+
+    # Fallback to item summary/keyPoints/text if no chunks were indexed yet
+    if not candidates:
+        for item in accessible_items.values():
+            snippet = item.get("summary") or item.get("text") or ""
+            if item.get("keyPoints"):
+                snippet = f"{snippet}\n" + "\n".join(item["keyPoints"])
+            if snippet.strip():
+                candidates.append(
+                    {
+                        "itemId": item["id"],
+                        "title": item.get("title") or "Untitled",
+                        "courseId": item.get("courseId"),
+                        "week": item.get("week"),
+                        "text": snippet.strip()[:1200],
+                        "embedding": [],
+                        "cosine": None,
+                    }
+                )
+    return candidates
+
+
+def _rank(
+    candidates: list[dict[str, Any]],
+    *,
+    query: str,
+    query_vec: list[float],
+    limit: int,
+) -> list[dict[str, Any]]:
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for cand in candidates:
+        kw = _keyword_score(query, cand["text"]) if query else 0.5
+        cos = cand.get("cosine")
+        if cos is None and query_vec and cand["embedding"]:
+            cos = _cosine(query_vec, cand["embedding"])
+        score = (0.7 * cos + 0.3 * kw) if cos is not None else kw
+        scored.append((score, cand))
+
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [
+        {
+            "itemId": c["itemId"],
+            "title": c["title"],
+            "courseId": c["courseId"],
+            "week": c["week"],
+            "text": c["text"],
+        }
+        for _, c in scored[:limit]
+    ]
 
 
 async def retrieve_study_context(
@@ -66,63 +215,11 @@ async def retrieve_study_context(
     if not accessible_items:
         return []
 
-    prioritized_ids.sort(key=lambda pair: pair[0])
-    target_item_ids = [item_id for _, item_id in prioritized_ids[:60]]
-
-    # Fetch chunks only for the accessible items (in batches of 30 for Firestore `in` limit).
-    candidates: list[dict[str, Any]] = []
-    for start in range(0, len(target_item_ids), 30):
-        batch_ids = target_item_ids[start : start + 30]
-        chunk_snaps = list(
-            db.collection(CHUNKS)
-            .where(filter=FieldFilter("itemId", "in", batch_ids))
-            .limit(200)
-            .stream()
-        )
-        for snap in chunk_snaps:
-            c = snap.to_dict() or {}
-            item_id = c.get("itemId")
-            if item_id not in accessible_items:
-                continue
-            item = accessible_items[item_id]
-            vec = c.get("embedding")
-            if hasattr(vec, "to_map_value"):
-                vec = list(vec)
-            candidates.append(
-                {
-                    "itemId": item_id,
-                    "title": item.get("title") or "Untitled",
-                    "courseId": item.get("courseId"),
-                    "week": item.get("week"),
-                    "text": c.get("text") or "",
-                    "embedding": list(vec) if isinstance(vec, (list, tuple)) else [],
-                }
-            )
-
-    # Fallback to item summary/keyPoints/text if no chunks were indexed yet
-    if not candidates:
-        for item_id, item in accessible_items.items():
-            snippet = item.get("summary") or item.get("text") or ""
-            if item.get("keyPoints"):
-                snippet = f"{snippet}\n" + "\n".join(item["keyPoints"])
-            if snippet.strip():
-                candidates.append(
-                    {
-                        "itemId": item_id,
-                        "title": item.get("title") or "Untitled",
-                        "courseId": item.get("courseId"),
-                        "week": item.get("week"),
-                        "text": snippet.strip()[:1200],
-                        "embedding": [],
-                    }
-                )
-
-    if not candidates:
-        return []
-
     query_vec: list[float] = []
-    has_embeddings = any(c["embedding"] for c in candidates)
-    if query.strip() and has_embeddings:
+    # Items always carry chunkCount (0 when indexing failed); skip the
+    # embedding call entirely when nothing accessible is indexed.
+    has_indexed = any(item.get("chunkCount") != 0 for item in accessible_items.values())
+    if query.strip() and has_indexed:
         try:
             vecs = await embeddings.embed_texts([query.strip()], task_type="RETRIEVAL_QUERY")
             if vecs:
@@ -130,21 +227,26 @@ async def retrieve_study_context(
         except Exception:
             query_vec = []
 
-    scored: list[tuple[float, dict[str, Any]]] = []
-    for cand in candidates:
-        kw = _keyword_score(query, cand["text"]) if query else 0.5
-        cos = _cosine(query_vec, cand["embedding"]) if query_vec and cand["embedding"] else 0.0
-        score = (0.7 * cos + 0.3 * kw) if (query_vec and cand["embedding"]) else kw
-        scored.append((score, cand))
+    if query_vec:
+        try:
+            candidates = _vector_candidates(
+                db,
+                uni_id=uni_id,
+                query_vec=query_vec,
+                accessible_items=accessible_items,
+                limit=limit,
+            )
+        except Exception as exc:  # index missing, fake without support, etc.
+            logger.warning("Vector search unavailable, using in-memory retrieval: %s", exc)
+            candidates = []
+        if len(candidates) >= limit:
+            return _rank(candidates, query=query, query_vec=query_vec, limit=limit)
+        # Too few accessible nearest chunks: the in-memory scan may find
+        # relevant passages deeper than the vector over-fetch window.
 
-    scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [
-        {
-            "itemId": c["itemId"],
-            "title": c["title"],
-            "courseId": c["courseId"],
-            "week": c["week"],
-            "text": c["text"],
-        }
-        for _, c in scored[:limit]
-    ]
+    candidates = _in_memory_candidates(
+        db, accessible_items=accessible_items, prioritized_ids=prioritized_ids
+    )
+    if not candidates:
+        return []
+    return _rank(candidates, query=query, query_vec=query_vec, limit=limit)
