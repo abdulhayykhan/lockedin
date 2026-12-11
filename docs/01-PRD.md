@@ -1,4 +1,4 @@
-# 01 — Product Requirements Document (PRD)
+# 01 - Product Requirements Document (PRD)
 
 **Product Name:** `lockedin`  
 **Tagline:** *Your degree, locked in.*  

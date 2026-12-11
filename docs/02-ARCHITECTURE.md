@@ -1,156 +1,86 @@
-# 02 — System & Technical Architecture
+# 02 - System and Technical Architecture
+
+This document describes how lockedin is built and how its parts fit together. It is a description of the live system, not a setup guide.
 
 ---
 
 ## 1. High-Level Architecture
 
-`lockedin` uses a serverless, multi-tenant architecture on **Google Cloud** and **Firebase**:
+lockedin is a multi-tenant platform for Karachi university students. The frontend and backend are served from one origin on Vercel, with backend functions pinned to Mumbai (`bom1`), next to the data layer in `asia-south1`.
 
 ```text
 +-------------------------------------------------------------------+
 |                         Student Browser                           |
-|       Vanilla HTML, CSS, ES Modules + Firebase JS SDK v11.0.2     |
+|       Vanilla HTML, CSS, ES Modules + Firebase JS SDK             |
 +-----------------+----------------------------------+--------------+
                   |                                  |
-   Sign in,       |                                  | HTTPS API calls with
-   Storage upload |                                  | verified Firebase ID token
+   Sign in,       |                                  | Same-origin API calls
+   direct upload  |                                  | with verified identity
                   v                                  v
 +-------------------------------+  +--------------------------------+
-|           Firebase            |  |   Cloud Run (FastAPI + ADK)    |
-| - Auth (email-link verified)  |  | - auth.py (token + email_ver)  |
-| - Firestore (data + vectors)  |<-| - 8 domain routers (53 ops)    |
-| - Storage (tenant-isolated)   |->| - Orchestrator + 13 MVP agents |
-| - Hosting (37 static assets)  |  | - Fail-closed Moderation       |
+|      Firebase Spark           |  |   Vercel Hobby (Mumbai)        |
+| - Auth (university email,     |  | - FastAPI backend              |
+|   one-time code)              |  | - 14 agents on Google ADK      |
+| - Firestore (data + vectors)  |<-| - Fail-closed moderation       |
+| - Storage (tenant-isolated)   |  | - Daily planner and reminders  |
 +-------------------------------+  +---------------+----------------+
                                                    |
-                                                   | Prompts & embeddings
-                  +----------------+               v
-                  | Cloud Scheduler|-----> +------------------------+
-                  | (Daily/Weekly) |       |       Gemini API       |
-                  +----------------+       | Fast / Pro / Embed     |
-                                           +------------------------+
+                                                   v
+                                    +------------------------------+
+                                    | Gemini (primary AI)          |
+                                    | Groq (fallback AI)           |
+                                    | Brevo (sign-in code email)   |
+                                    +------------------------------+
 ```
 
-**Core Principle:** All mutations and AI operations flow through the Cloud Run FastAPI backend (`auth.py` + Pydantic validation + Google ADK agents + `Moderation`), while Firestore and Storage Security Rules enforce tenant (`uniId`), section membership, and read-only client boundaries directly at the database and storage layer.
+**Core principle:** Every change and every AI operation passes through the backend, where identity, university tenancy, section membership, and validation are checked before anything is written. The browser can read what it is allowed to see and upload files directly to storage, but it cannot write application data on its own.
+
+The public share link, https://lockedin-karachi-2026.web.app, redirects to the primary app at https://lockedin-khi.vercel.app.
 
 ---
 
-## 2. Frontend Architecture & Design System
+## 2. Frontend
 
-- **Stack:** Vanilla HTML, CSS, and JavaScript (ES Modules) — **no frameworks, no build step, no `npm` on the frontend**.
-- **Hosting:** Firebase Hosting (`https://lockedin-karachi-2026.web.app`, 37 files deployed from `frontend/`).
-- **SDK:** Firebase JavaScript SDK v11.0.2 loaded from `https://www.gstatic.com/firebasejs/11.0.2/...` for Authentication, Firestore, and Storage.
-- **Design System (`frontend/css/base.css`, `components.css`, `pages/*.css`):**
-  - **Typography:** `Atkinson Hyperlegible Next` (UI) and `Bricolage Grotesque` (display headings).
-  - **Palette:** Ink (`#17153B`), Paper (`#F4F5FA`), Highlighter (`#FFD43B`), and Indigo (`#4F46E5`), with light and dark theme switching (`data-theme="dark"` persisted in `localStorage`).
-  - **Mobile-First:** Single-column mobile base scaling into responsive desktop app shell (sidebar + mobile tab bar), 44px minimum touch targets, skip links, and accessible toast notifications.
-- **Shared Frontend Modules (`frontend/js/lib/`):**
-  - `firebase.js` — Public Firebase config and `API_BASE_URL` (`http://localhost:8000` locally, `https://lockedin-api-537643790748.asia-south1.run.app` in production).
-  - `auth.js` — University domain pre-check + passwordless email-link sign-in/sign-out helpers.
-  - `api.js` — Attaches `Authorization: Bearer <Firebase ID Token>` to every backend call.
-  - `format.js` — Date, label, and safe formatting helpers.
-  - `ui.js` — Theme toggle, toasts with optional Undo action buttons, app shell navigation, HTML escaping.
-  - `guard.js` — Route guard redirecting signed-out users to `login.html` and non-onboarded users to `onboarding.html`.
+- **Stack:** Vanilla HTML, CSS, and JavaScript ES modules, with no framework and no build step.
+- **Screens:** Home dashboard, Academic Vault, Calendar and plan, Study Studio, Section Space, Groups, Feed, People, Rooms, Profile, and Activity.
+- **Design:** Mobile-first app shell with a sidebar on desktop and a tab bar on phones, light and dark themes, 44px minimum touch targets, skip links, and accessible toast notifications.
+- **Typography:** Atkinson Hyperlegible Next for interface text and Bricolage Grotesque for display headings.
 
 ---
 
-## 3. Backend Architecture
+## 3. Backend and Agents
 
-- **Stack:** Python 3.12+ and FastAPI (`backend/app/main.py`) deployed on **Google Cloud Run** (`asia-south1`).
-- **Authentication & Verified Email Enforcement (`backend/app/auth.py`):**
-  - Verifies each request's Firebase ID token via `firebase_admin.auth.verify_id_token`.
-  - Requires `email` and `email_verified === True` (`HTTP 403` if unverified).
-  - Loads `role` and `uniId` from `users/{uid}`.
-- **Agent Framework (Google ADK — `backend/app/agents/runtime.py`):**
-  - Each AI agent is built with `build_structured_agent(...)` (`LlmAgent` with `output_schema` and `output_key="result"`) and executed via `run_structured_agent(...)` with `InMemorySessionService` + `Runner`.
-  - All agent outputs are validated against **Pydantic schemas** before anything is written to Firestore.
-- **Multimodal & Vector Search (`backend/app/services/`):**
-  - `text_extract.py` extracts text from PDF (`pypdf`), DOCX (`python-docx`), PPTX (`python-pptx`), and plain text; `gemini.py` & ADK pass supported PDFs and images inline to Gemini.
-  - `chunking.py` splits text with overlap caps; `embeddings.py` generates **768-dimension** vectors via `gemini-embedding-001` matching `firebase/firestore.indexes.json`.
-  - `retrieval.py` queries accessible personal + section/university items (strictly checking `sectionId in user.sectionIds`) using cosine similarity + keyword scoring.
-- **Model Routing (`backend/app/config.py`):**
-  - `GEMINI_FAST_MODEL` (`gemini-3.5-flash-lite`) for filing, digesting, outline parsing, deadline extraction, quiz generation, buddy matching, and moderation.
-  - `GEMINI_PRO_MODEL` (`gemini-3.5-flash`) for weekly planning, grounded tutoring, exam prep, and group task splitting.
-- **Scheduled Jobs:** `POST /api/jobs/{name}` (`planner`, `reminder`) authenticated via constant-time `X-Scheduler-Secret` check (refuses all requests while `SCHEDULER_SECRET` is unset).
+- **Stack:** Python and FastAPI, with Pydantic validation on every request and every agent output.
+- **Agents:** 14 implemented agents (13 language-model agents plus the deterministic Section Sync) coordinated by an Orchestrator on Google ADK. The wider 35-agent design is described in [04-AI-AGENTS.md](04-AI-AGENTS.md).
+- **Models:** Gemini 3.5 Flash for heavier reasoning such as tutoring, planning, and exam prep. Gemini 3.5 Flash-Lite for fast, high-volume work such as filing, digests, deadline extraction, quizzes, matching, and moderation. Groq `openai/gpt-oss-20b` is the fallback when Gemini is rate limited.
+- **Study retrieval:** Uploaded material is split into passages and embedded at 768 dimensions. Study answers retrieve the closest passages with Firestore vector search, then filter them against what the student is actually allowed to see: their own material, their section material, and university-shared material. If vector search is unavailable, retrieval falls back to an in-memory scan so studying keeps working.
+- **Scheduled work:** The daily planner and reminder jobs run on a schedule and refuse to run without their secret.
+- **Abuse limits:** AI routes are rate limited per student (30 requests per 10 minutes), and cross-origin access is an explicit allowlist.
 
 ---
 
-## 4. Security & Multi-Tenancy Model
+## 4. Security and Multi-Tenancy
 
-1. **Tenant Isolation:** Every Firestore document stores `uniId`. Security rules (`firebase/firestore.rules`) and FastAPI route guards isolate tenants and verify section membership (`isSectionMember(uniId, sectionId)`).
-2. **Email Domain Verification:** Sign-up validates domains against the `universities` collection (`seed/universities.json`) and enforces `email_verified === True` in `auth.py`.
-3. **Role-Based Access Control (RBAC):** `student`, `cr`, `university_admin`, `platform_admin`. CR powers are scoped strictly to sections where the user is `crUid`.
-4. **Fail-Closed Moderation (`backend/app/agents/moderation.py`):** Every item shared beyond `private` (vault share, feed post, comment, section note, study room, room message, public profile text) runs `Moderation` before persistence. `block` returns `400`, `escalate` logs a `reports` doc and returns `409`, and agent outages return `503` without publishing.
-5. **Privacy Stripping:** `users/{uid}` is readable only by its owner in Firestore; cross-user peer cards omit `email`, `weakTopics`, `sectionIds`, and `privacy`.
-6. **Auditability & Undo (`backend/app/agents/runs.py`):** Every agent execution records an `agentRuns` entry; `vault.refile` and `vault.visibility` support one-click Undo.
-
----
-
-## 5. Actual Repository Structure
-
-```text
-lockedin/
-├── .firebaserc
-├── firebase.json
-├── .gitignore
-├── README.md
-├── docs/
-│   ├── 01-PRD.md
-│   ├── 02-ARCHITECTURE.md
-│   ├── 03-DATA-MODEL-AND-API.md
-│   ├── 04-AI-AGENTS.md
-│   └── 05-BUILD-PLAN.md
-├── firebase/
-│   ├── .firebaserc
-│   ├── firebase.json
-│   ├── firestore.rules
-│   ├── firestore.indexes.json
-│   └── storage.rules
-├── seed/
-│   ├── universities.json
-│   └── seed_tenants.py
-├── frontend/
-│   ├── index.html, login.html, onboarding.html, dashboard.html
-│   ├── vault.html, calendar.html, section.html, groups.html
-│   ├── study.html, feed.html, people.html, rooms.html
-│   ├── profile.html, activity.html
-│   ├── css/ (base.css, components.css, pages/{auth,calendar,dashboard,home,study,vault}.css)
-│   └── js/
-│       ├── lib/ (api.js, auth.js, firebase.js, format.js, guard.js, ui.js)
-│       └── pages/ (14 page modules matching the 14 HTML screens)
-└── backend/
-    ├── Dockerfile, .gcloudignore, .env.example, pytest.ini
-    ├── requirements.txt, requirements-dev.txt
-    ├── app/
-    │   ├── main.py, config.py, auth.py
-    │   ├── agents/ (orchestrator, runtime, runs, organizer, lecture_digest, outline_parser,
-    │   │            deadline_tracker, section_sync, planner, reminder, study_tutor,
-    │   │            quiz_generator, exam_prep, group_project_manager, study_buddy_match, moderation)
-    │   ├── models/ (tenant, vault, tracker, study, collaboration, social)
-    │   ├── routers/ (tenants, vault, tracker, study, sections, groups, social, agents)
-    │   └── services/ (gemini, embeddings, chunking, text_extract, storage, vault_store, retrieval, tracker_service)
-    └── tests/ (conftest.py, fakes.py, pdf_fixture.py, e2e/, 10 pytest test suites)
-```
-
-*Planned v1.0 screens not yet needed in MVP (`course.html`, `messages.html`, `admin.html`) remain in the v1.0 roadmap (`docs/05-BUILD-PLAN.md`).*
+1. **Verified identity only.** Every account is tied to a university email address, confirmed with a one-time code. Codes are stored hashed, are single-use, and expire quickly.
+2. **Tenant isolation.** Every record carries its university identity. Sections, vault items, and communities never leak across campuses.
+3. **No direct client writes.** Application data changes only through the backend, where role, membership, and validation are enforced. Database and storage rules enforce the same boundaries at the data layer.
+4. **Role-based access.** Students, class representatives (CRs), university admins, and platform admins have separate powers. CR powers apply only to their own section.
+5. **Fail-closed moderation.** Anything shared beyond private is checked before it is published. If the safety check cannot run, sharing stops instead of publishing unchecked content.
+6. **Privacy stripping.** A student's private record is readable only by that student. Peer cards shown to others omit email, weak topics, section memberships, and privacy settings.
+7. **Auditability and Undo.** Every agent run is written to a transparent activity log, and reversible actions such as vault refiling and sharing changes can be undone in one click.
 
 ---
 
-## 6. Configuration & Environment Variables
+## 5. Data and Files
 
-### Backend (`backend/.env` — never committed; template in `backend/.env.example`)
-| Variable | Default / Example | Purpose |
-| :--- | :--- | :--- |
-| `GOOGLE_API_KEY` | — | Gemini Developer API key for ADK & embeddings |
-| `GEMINI_FAST_MODEL` | `gemini-3.5-flash-lite` | Fast Gemini model ID |
-| `GEMINI_PRO_MODEL` | `gemini-3.5-flash` | Pro/reasoning Gemini model ID |
-| `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Embedding model ID |
-| `EMBED_DIMENSIONS` | `768` | Vector size matching `firestore.indexes.json` |
-| `MAX_UPLOAD_MB` | `20` | Maximum uploaded file size processed by backend |
-| `FIREBASE_PROJECT_ID` | `lockedin-karachi-2026` | Firebase / GCP project ID |
-| `STORAGE_BUCKET` | `lockedin-karachi-2026.firebasestorage.app` | Cloud Storage bucket name |
-| `FRONTEND_ORIGIN` | `http://localhost:5500` | Allowed CORS origins (comma-separated) |
-| `SCHEDULER_SECRET` | — | 16+ char secret for `/api/jobs/{name}` (jobs refused while unset) |
+- **Firestore** in `asia-south1` holds tenant-isolated application data and the 768-dimension vectors used for study retrieval.
+- **Storage** holds uploaded files under tenant-scoped paths. Files upload directly from the browser to storage, so large PDFs never pass through the API server. Uploads are capped at 10 MB, restricted to study file types, and cannot overwrite existing files.
+- **13 universities** are configuration-ready with their verified email domains. Dawood University of Engineering and Technology (DUET) is the phase-1 pilot, with a live course and section catalog. Production carries real student data only.
 
-### Frontend (`frontend/js/lib/firebase.js`)
-- Public Firebase config (`apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, `appId`) and `API_BASE_URL` pointing to `http://localhost:8000` locally or `https://lockedin-api-537643790748.asia-south1.run.app` on Firebase Hosting.
+---
+
+## 6. Free-Tier Shape
+
+lockedin runs in production with no credit card anywhere: Vercel Hobby, Firebase Spark, Brevo free email, and an unbilled Gemini key with a Groq fallback. Free quotas are hard limits, so if one runs out, the affected feature pauses until the quota resets instead of producing a bill. The architecture is shaped around that: direct-to-storage uploads, shared section material written once for a whole class, and per-student AI rate limits protecting the shared quota.
+
+Quality is guarded by 126 backend tests and continuous integration on every change, with pinned dependencies so production behavior stays predictable.

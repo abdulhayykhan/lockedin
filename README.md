@@ -243,11 +243,10 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 
 | Document | What is inside |
 | :--- | :--- |
+| [User Guide](docs/USER-GUIDE.md) | How students use lockedin, step by step |
 | [Product Requirements](docs/01-PRD.md) | Problem, vision, personas, modules, and scope |
 | [Architecture](docs/02-ARCHITECTURE.md) | System design, tenancy, and security model |
-| [Data Model and API](docs/03-DATA-MODEL-AND-API.md) | Collections, rules, indexes, and endpoints |
 | [AI Agents](docs/04-AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
-| [Build Plan](docs/05-BUILD-PLAN.md) | Completed phases and the road ahead |
 
 ---
 
