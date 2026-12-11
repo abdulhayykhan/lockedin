@@ -1,4 +1,4 @@
-name: Test and Deploy lockedin
+name: Test and Deploy lockedin (Vercel + Firebase mirror)
 
 on:
   push:
@@ -28,55 +28,10 @@ jobs:
       - name: Run pytest suite
         run: pytest tests -q
 
-  deploy-backend:
-    needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check GCP credentials secret
-        id: check
-        env:
-          HAS_KEY: ${{ secrets.GCP_SA_KEY != '' }}
-        run: echo "enabled=$HAS_KEY" >> "$GITHUB_OUTPUT"
-
-      - name: Authenticate to Google Cloud
-        if: steps.check.outputs.enabled == 'true'
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-
-      - name: Deploy backend to Cloud Run (us-central1 Always Free Tier 1)
-        if: steps.check.outputs.enabled == 'true'
-        uses: google-github-actions/deploy-cloudrun@v2
-        with:
-          service: lockedin-api
-          region: us-central1
-          source: backend
-          flags: >-
-            --allow-unauthenticated
-            --memory=1Gi
-            --cpu=1
-            --concurrency=40
-            --max-instances=3
-            --min-instances=0
-
-      - name: Skip notice when GCP_SA_KEY is not configured
-        if: steps.check.outputs.enabled != 'true'
-        run: echo "GCP_SA_KEY secret not set; skipping automated Cloud Run deploy."
-
-      - name: Trigger Render deploy hook if configured
-        env:
-          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          if [ -n "$RENDER_HOOK" ]; then
-            curl -fsSL -X POST "$RENDER_HOOK"
-          else
-            echo "RENDER_DEPLOY_HOOK_URL secret not set; skipping Render hook."
-          fi
-
+  # Production runs on Vercel Hobby (lockedin-khi.vercel.app) via Vercel Git
+  # Integration. This job only deploys from CI when Vercel secrets are set;
+  # otherwise it skips gracefully and Git Integration handles the deploy.
+  # Cloud Run is retired (billing disabled) and Render is no longer used.
   deploy-vercel:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -98,6 +53,9 @@ jobs:
             echo "Vercel secrets not set; skipping CLI deploy (use Vercel Git Integration or set VERCEL_TOKEN)."
           fi
 
+  # Firebase Hosting is a secondary frontend mirror pointing at the Vercel
+  # backend. The canonical Firebase config is the root firebase.json, which
+  # also carries the Firestore and Storage rules paths.
   deploy-frontend:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -120,7 +78,7 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: lockedin-karachi-2026
           channelId: live
-          entryPoint: firebase
+          entryPoint: .
 
       - name: Skip notice when FIREBASE_SERVICE_ACCOUNT is not configured
         if: steps.check.outputs.enabled != 'true'
