@@ -23,13 +23,14 @@ from app.services.vault_store import (
     public_item,
     update_chunk_placement,
 )
+from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
 
 MAX_LIST_ITEMS = 500
 
 
-@router.post("/ingest")
+@router.post("/ingest", dependencies=[Depends(enforce_llm_rate_limit)])
 async def ingest(
     payload: IngestRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -91,7 +92,7 @@ class VisibilityRequest(BaseModel):
     sectionId: Optional[str] = None
 
 
-@router.patch("/items/{item_id}/visibility")
+@router.patch("/items/{item_id}/visibility", dependencies=[Depends(enforce_llm_rate_limit)])
 async def update_visibility(
     item_id: str,
     payload: VisibilityRequest,

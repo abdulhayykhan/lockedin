@@ -287,3 +287,105 @@ def test_scheduler_continues_after_one_user_fails(client, tracker_setup, monkeyp
     assert r.status_code == 200
     assert r.json()["failedUsers"] == 1
     assert r.json()["processedUsers"] >= 2
+
+
+# ------------------------------------------------- P0: agents/test removal
+
+
+def test_agents_test_endpoint_is_gone(client):
+    """The unauthenticated LLM test route must not exist (quota abuse)."""
+    assert client.get("/api/agents/test").status_code == 404
+    assert client.get("/api/agents/test", headers=auth("alice")).status_code == 404
+
+
+# ------------------------------------------------------- P0: CORS allowlist
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://lockedin-khi.vercel.app",
+        "https://lockedin-karachi-2026.web.app",
+        "https://lockedin-karachi-2026.firebaseapp.com",
+        "http://localhost:5500",
+    ],
+)
+def test_cors_allows_known_origins(client, origin):
+    r = client.options(
+        "/api/health",
+        headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+    )
+    assert r.headers.get("access-control-allow-origin") == origin
+
+
+def test_cors_rejects_unknown_origin_and_never_wildcards(client):
+    r = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    allow_origin = r.headers.get("access-control-allow-origin")
+    assert allow_origin != "*"
+    assert allow_origin != "https://evil.example.com"
+
+
+# ------------------------------------------------- P0: LLM rate limiting
+
+
+def test_rate_limiter_allows_under_limit_then_blocks():
+    from app.rate_limit import check_rate_limit, reset_rate_limits
+
+    reset_rate_limits()
+    assert check_rate_limit("alice", 3, 600, now=1000.0) is None
+    assert check_rate_limit("alice", 3, 600, now=1001.0) is None
+    assert check_rate_limit("alice", 3, 600, now=1002.0) is None
+    retry_after = check_rate_limit("alice", 3, 600, now=1003.0)
+    assert retry_after is not None and retry_after > 0
+    # A different user has an independent budget.
+    assert check_rate_limit("bob", 3, 600, now=1003.0) is None
+    reset_rate_limits()
+
+
+def test_rate_limiter_window_resets():
+    from app.rate_limit import check_rate_limit, reset_rate_limits
+
+    reset_rate_limits()
+    assert check_rate_limit("alice", 1, 60, now=1000.0) is None
+    assert check_rate_limit("alice", 1, 60, now=1030.0) is not None
+    # After the window passes, requests are allowed again.
+    assert check_rate_limit("alice", 1, 60, now=1061.0) is None
+    reset_rate_limits()
+
+
+def test_rate_limiter_disabled_when_limit_is_zero():
+    from app.rate_limit import check_rate_limit, reset_rate_limits
+
+    reset_rate_limits()
+    for i in range(50):
+        assert check_rate_limit("alice", 0, 600, now=1000.0 + i) is None
+    reset_rate_limits()
+
+
+def test_llm_route_returns_429_over_limit(client, monkeypatch):
+    from app.config import get_settings
+    from app.rate_limit import reset_rate_limits
+
+    monkeypatch.setattr(get_settings(), "llm_rate_limit_requests", 2)
+    monkeypatch.setattr(get_settings(), "llm_rate_limit_window_seconds", 600)
+    reset_rate_limits()
+    payload = {
+        "kind": "resource",
+        "title": "DP Notes",
+        "content": "Memoization guide",
+        "visibility": "public",
+    }
+    assert client.post("/api/social/posts", headers=auth("alice"), json=payload).status_code in (200, 201)
+    assert client.post("/api/social/posts", headers=auth("alice"), json=payload).status_code in (200, 201)
+    blocked = client.post("/api/social/posts", headers=auth("alice"), json=payload)
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after")
+    # Bob is unaffected by Alice hitting her budget.
+    assert client.post("/api/social/posts", headers=auth("bob"), json=payload).status_code in (200, 201)
+    reset_rate_limits()

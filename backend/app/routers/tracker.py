@@ -21,6 +21,7 @@ from app.models.tracker import (
 )
 from app.services import storage, text_extract, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
+from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api", tags=["tracker"])
 logger = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def _build_extract_parts(
     return parts
 
 
-@router.post("/tracker/extract")
+@router.post("/tracker/extract", dependencies=[Depends(enforce_llm_rate_limit)])
 async def extract_deadlines(
     req: DeadlineExtractRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -242,7 +243,7 @@ async def get_study_plan(
     return {"plan": snap.to_dict()}
 
 
-@router.post("/tracker/plan/rebuild")
+@router.post("/tracker/plan/rebuild", dependencies=[Depends(enforce_llm_rate_limit)])
 async def rebuild_study_plan(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),

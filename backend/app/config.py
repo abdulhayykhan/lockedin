@@ -24,7 +24,14 @@ class Settings(BaseSettings):
     # Optional JSON string for non-GCP hosts (Render, Koyeb, Railway); uses ADC when empty.
     firebase_service_account_json: str = ""
 
+    # Extra CORS origins (comma-separated) on top of the built-in allowlist in
+    # app/main.py (production Vercel domain, Firebase Hosting mirror, localhost).
     frontend_origin: str = "http://localhost:5500"
+
+    # Per-user budget for LLM-backed routes (see app/rate_limit.py).
+    # Set LLM_RATE_LIMIT_REQUESTS=0 to disable.
+    llm_rate_limit_requests: int = 30
+    llm_rate_limit_window_seconds: int = 600
     # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET or CRON_SECRET (16+ chars) is set.
     scheduler_secret: str = ""
     cron_secret: str = ""

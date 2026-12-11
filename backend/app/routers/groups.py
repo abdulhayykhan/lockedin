@@ -20,6 +20,7 @@ from app.models.collaboration import (
 )
 from app.services import storage, text_extract, tracker_service
 from app.services.vault_store import load_profile
+from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 
@@ -170,7 +171,7 @@ async def invite_member(
     return {"group": group}
 
 
-@router.post("/{group_id}/split")
+@router.post("/{group_id}/split", dependencies=[Depends(enforce_llm_rate_limit)])
 async def split_group_brief(
     group_id: str,
     req: GroupSplitRequest,

@@ -18,6 +18,7 @@ from app.models.social import (
     RoomMessageRequest,
 )
 from app.services.vault_store import load_profile
+from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api", tags=["social"])
 
@@ -82,7 +83,7 @@ async def get_my_profile(
     return {"profile": profile, "stats": {"vaultItems": vault_count, "posts": post_count}}
 
 
-@router.patch("/social/profile")
+@router.patch("/social/profile", dependencies=[Depends(enforce_llm_rate_limit)])
 async def update_my_profile(
     req: ProfileUpdateRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -127,7 +128,7 @@ async def update_my_profile(
     return {"profile": profile}
 
 
-@router.get("/people/suggestions")
+@router.get("/people/suggestions", dependencies=[Depends(enforce_llm_rate_limit)])
 async def get_study_buddy_suggestions(
     q: Optional[str] = Query(default=None, max_length=100),
     user: CurrentUser = Depends(get_current_user),
@@ -287,7 +288,7 @@ async def list_connections(
     return {"connections": items}
 
 
-@router.post("/social/posts")
+@router.post("/social/posts", dependencies=[Depends(enforce_llm_rate_limit)])
 async def create_post(
     req: CreatePostRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -404,7 +405,7 @@ async def toggle_post_save(
     return {"id": post_id, "saves": saves}
 
 
-@router.post("/social/posts/{post_id}/comment")
+@router.post("/social/posts/{post_id}/comment", dependencies=[Depends(enforce_llm_rate_limit)])
 async def add_post_comment(
     post_id: str,
     req: CommentRequest,
@@ -454,7 +455,7 @@ async def list_rooms(
     return {"rooms": rooms}
 
 
-@router.post("/social/rooms")
+@router.post("/social/rooms", dependencies=[Depends(enforce_llm_rate_limit)])
 async def create_room(
     req: CreateRoomRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -527,7 +528,7 @@ async def list_room_messages(
     return {"messages": msgs}
 
 
-@router.post("/social/rooms/{room_id}/messages")
+@router.post("/social/rooms/{room_id}/messages", dependencies=[Depends(enforce_llm_rate_limit)])
 async def post_room_message(
     room_id: str,
     req: RoomMessageRequest,

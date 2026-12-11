@@ -10,6 +10,7 @@ from app.agents.runs import utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.collaboration import PinToggleRequest, ShareNoteRequest
 from app.services.vault_store import VAULT, item_share_text, load_profile, public_item
+from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api/sections", tags=["sections"])
 
@@ -88,7 +89,7 @@ async def get_section_space(
     }
 
 
-@router.post("/{section_id}/notes")
+@router.post("/{section_id}/notes", dependencies=[Depends(enforce_llm_rate_limit)])
 async def create_section_note(
     section_id: str,
     req: ShareNoteRequest,

@@ -5,7 +5,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import init_firebase
 from app.config import get_settings
-from app.agents.orchestrator import run_test_agent
 from app.routers import agents, auth, groups, sections, social, study, tenants, tracker, vault
 
 settings = get_settings()
@@ -17,10 +16,25 @@ app = FastAPI(
     version="0.2.0",
 )
 
-allowed_origins = [origin.strip() for origin in settings.frontend_origin.split(",") if origin.strip()]
+# Explicit CORS allowlist only. Never fall back to "*": with credentials
+# enabled a wildcard would let any website call the API as a signed-in user.
+# FRONTEND_ORIGIN may add extra origins, but cannot widen this to a wildcard.
+DEFAULT_ALLOWED_ORIGINS = [
+    "https://lockedin-khi.vercel.app",
+    "https://lockedin-karachi-2026.web.app",
+    "https://lockedin-karachi-2026.firebaseapp.com",
+    "http://localhost:5500",
+    "http://127.0.0.1:5500",
+]
+_extra_origins = [
+    origin.strip()
+    for origin in settings.frontend_origin.split(",")
+    if origin.strip() and origin.strip() != "*"
+]
+allowed_origins = list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + _extra_origins))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins or ["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -39,21 +53,10 @@ app.include_router(agents.router)
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
-    """Health check endpoint for Cloud Run and local verification."""
+    """Health check endpoint for Vercel and local verification."""
     return {
         "status": "ok",
         "service": "lockedin-api",
         "project": settings.firebase_project_id,
     }
 
-
-@app.get("/api/agents/test")
-async def test_agent() -> dict[str, str]:
-    """Run a minimal Google ADK Orchestrator check for Phase 0 verification."""
-    reply = await run_test_agent()
-    return {
-        "status": "ok",
-        "agent": "orchestrator",
-        "model": settings.gemini_fast_model,
-        "reply": reply,
-    }

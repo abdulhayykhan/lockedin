@@ -34,13 +34,12 @@ Every document stores `uniId` so Firestore Security Rules (`firebase/firestore.r
 
 ## 2. Implemented Backend API Routes (53 Operations)
 
-All routes (except `/api/health`, `/api/agents/test`, `/api/tenants/universities`, `/api/tenants/validate-email`, and `/api/jobs/{name}`) require a valid Firebase ID token in `Authorization: Bearer <token>` with `email_verified === true`.
+All routes (except `/api/health`, `/api/tenants/universities`, `/api/tenants/validate-email`, and `/api/jobs/{name}`) require a valid Firebase ID token in `Authorization: Bearer <token>` with `email_verified === true`.
 
 ### Health & Test
 | Method & Route | Purpose | Agents / Services |
 | :--- | :--- | :--- |
 | `GET /api/health` | Cloud Run service health check | None |
-| `GET /api/agents/test` | Verify Google ADK Orchestrator response | `Orchestrator` |
 
 ### Tenants & Onboarding (`routers/tenants.py`)
 | Method & Route | Purpose | Notes |

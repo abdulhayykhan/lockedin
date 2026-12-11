@@ -11,11 +11,12 @@ from app.auth import CurrentUser, get_current_user, get_db
 from app.models.study import AskRequest, ExamPrepRequest, QuizRequest
 from app.services import retrieval, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
+from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api/study", tags=["study"])
 
 
-@router.post("/ask")
+@router.post("/ask", dependencies=[Depends(enforce_llm_rate_limit)])
 async def ask_study_tutor(
     req: AskRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -69,7 +70,7 @@ async def ask_study_tutor(
     }
 
 
-@router.post("/quiz")
+@router.post("/quiz", dependencies=[Depends(enforce_llm_rate_limit)])
 async def handle_quiz(
     req: QuizRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -219,7 +220,7 @@ async def list_quizzes(
     return {"quizzes": quizzes[:20], "attempts": attempts[:20]}
 
 
-@router.post("/exam-prep")
+@router.post("/exam-prep", dependencies=[Depends(enforce_llm_rate_limit)])
 async def start_exam_prep(
     req: ExamPrepRequest,
     user: CurrentUser = Depends(get_current_user),

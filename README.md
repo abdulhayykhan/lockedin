@@ -2,7 +2,7 @@
 
 > **Your degree, locked in.**
 
-`lockedin` is an AI-powered, multi-tenant academic and social platform built for tech and computing students across Karachi's universities. It organizes a student's entire degree in one place, extracts and syncs every deadline automatically, powers grounded AI studying and group project coordination, and connects students across campuses — coordinated by an **Orchestrator** and a **35-agent Google ADK + Gemini architecture** (with all **14 MVP agents** and **Hackathon MVP Phases 0–8** built, verified, and deployed).
+`lockedin` is an AI-powered, multi-tenant academic and social platform built for tech and computing students across Karachi's universities. It organizes a student's entire degree in one place, extracts and syncs every deadline automatically, powers grounded AI studying and group project coordination, and connects students across campuses — coordinated by an **Orchestrator** and a Google ADK + Gemini agent architecture. **14 MVP agents are implemented** (13 `LlmAgent` workflows plus the deterministic `Section Sync`); the wider 35-agent design in `docs/04-AI-AGENTS.md` is the roadmap, not shipped code.
 
 ---
 
@@ -10,12 +10,16 @@
 
 | Component | Endpoint / Location |
 | :--- | :--- |
-| **Frontend (Firebase Hosting)** | https://lockedin-karachi-2026.web.app |
-| **Backend API (Google Cloud Run — `asia-south1`)** | https://lockedin-api-537643790748.asia-south1.run.app |
-| **Health Check** | `GET https://lockedin-api-537643790748.asia-south1.run.app/api/health` |
-| **Firebase / GCP Project** | `lockedin-karachi-2026` |
-| **Source Repository** | https://github.com/amnananaa/lockedin |
-| **Current Build Status** | Hackathon MVP Complete (Phases 0–8 verified & deployed) • `82` passing automated tests • End-to-end 7-step live demo verified |
+| **Production app (Vercel Hobby)** | https://lockedin-khi.vercel.app (vanilla frontend + FastAPI backend, same origin, via Vercel Services) |
+| **Health Check** | `GET https://lockedin-khi.vercel.app/api/health` |
+| **Frontend mirror (Firebase Hosting)** | https://lockedin-karachi-2026.web.app (secondary mirror, points at the Vercel backend) |
+| **Firebase Project (Spark free tier)** | `lockedin-karachi-2026` (Auth, Firestore, Storage) |
+| **Source Repository** | https://github.com/abdulhayykhan/lockedin |
+| **Current Build Status** | Hackathon MVP Complete (Phases 0-8 verified & deployed), `122` passing automated tests |
+
+Production runs entirely on free tiers with no credit card: Vercel Hobby hosts the frontend and backend, Firebase Spark provides Auth, Firestore and Storage (files upload directly from the browser to Storage, 10 MB rules), Brevo SMTP sends the 6-digit sign-in codes, and Gemini runs on an unbilled Google AI Studio key with a Groq free-tier fallback. Cloud Run is retired (GCP billing is disabled) and Render is no longer used.
+
+Honest free-tier limits: no card means no bill, not guaranteed uptime. If a quota runs out (Vercel Hobby usage, Firestore Spark reads/writes, Gemini rate limits, Brevo 300 emails/day), the affected feature stops until the quota resets instead of charging anything. LLM-backed routes are also rate limited per user (default 30 requests per 10 minutes) so one account cannot burn the shared free quota.
 
 ---
 
@@ -76,7 +80,7 @@
 | :--- | :--- |
 | **Build** | Multi-agent system built with **Google ADK** (`LlmAgent`) and **Gemini** (`gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-embedding-001`), using Pydantic-validated structured outputs, event-driven chains, and retrieval over personal + shared section material. |
 | **Secure** | Passwordless university email-link authentication (`email_verified == true` enforced in FastAPI), allowlisted university domains, 4-tier RBAC (`student`, `cr`, `university_admin`, `platform_admin`), strict Firestore & Storage security rules, fail-closed `Moderation` before anything leaves `Private`, and full `agentRuns` auditability with Undo. |
-| **Scale** | Configuration-driven multi-tenancy (`uniId` on every document + `seed/universities.json`), serverless **Cloud Run** backend + **Firebase** (Auth, Firestore + Vector Search, Cloud Storage, Hosting), and shared section summaries written once for the entire class. |
+| **Scale** | Configuration-driven multi-tenancy (`uniId` on every document + `seed/universities.json`), serverless **Vercel** backend (same origin as the frontend) + **Firebase Spark** (Auth, Firestore, Storage, Hosting mirror), and shared section summaries written once for the entire class. |
 
 ---
 
@@ -203,7 +207,7 @@ All agents run in the FastAPI backend using **Google ADK (`LlmAgent`)** with str
     uploads       |                                  | Firebase ID Token
                   v                                  v
 +-------------------------------+  +--------------------------------+
-|           Firebase            |  |   Cloud Run (FastAPI + ADK)    |
+|        Firebase (Spark)       |  |    Vercel (FastAPI + ADK)      |
 | - Auth (Email-link verified)  |  | - auth.py (token + email_ver)  |
 | - Firestore (asia-south1)     |<-| - 10 FastAPI routers (53 ops)  |
 | - Vector Search (768-dim)     |->| - Orchestrator + 14 MVP agents |
@@ -212,7 +216,7 @@ All agents run in the FastAPI backend using **Google ADK (`LlmAgent`)** with str
 +-------------------------------+                  |
                                                    | Prompts & Embeddings
                   +----------------+               v
-                  | Cloud Scheduler|-----> +------------------------+
+                  | Vercel Schedules|-----> +------------------------+
                   | (X-Scheduler-  |       |       Gemini API       |
                   |  Secret)       |       | Fast / Pro / Embed     |
                   +----------------+       +------------------------+
@@ -280,7 +284,7 @@ lockedin/
 │       ├── lib/
 │       │   ├── api.js                  # Authenticated fetch wrapper
 │       │   ├── auth.js                 # Email-link sign-in & domain check
-│       │   ├── firebase.js             # Firebase CDN init & Cloud Run API_BASE_URL
+│       │   ├── firebase.js             # Firebase CDN init & API_BASE_URL
 │       │   ├── format.js               # Safe date, label, and text formatting helpers
 │       │   ├── guard.js                # Auth & onboarding route guard
 │       │   └── ui.js                   # Theme switcher, toasts, app shell helpers
@@ -300,14 +304,14 @@ lockedin/
 │           ├── study.js
 │           └── vault.js
 └── backend/
-    ├── Dockerfile                      # Cloud Run container (Python 3.12-slim + uvicorn)
+    ├── Dockerfile                      # Container image (legacy, not used in production)
     ├── .gcloudignore                   # Excludes .venv, .env, tests from Cloud Build
     ├── .env.example                    # Environment variable template
     ├── pytest.ini
     ├── requirements.txt
     ├── requirements-dev.txt
     ├── app/
-    │   ├── main.py                     # FastAPI app, CORS, router mounting, health/test
+    │   ├── main.py                     # FastAPI app, CORS allowlist, router mounting, health
     │   ├── config.py                   # Pydantic Settings
     │   ├── auth.py                     # Firebase ID token + email_verified + role/uniId
     │   ├── agents/                     # Orchestrator, runtime, runs + 13 MVP agent modules
@@ -335,10 +339,10 @@ lockedin/
 
 ## Complete Backend API Reference
 
-All routes except `GET /api/health`, `GET /api/agents/test`, `GET /api/tenants/universities`, `POST /api/tenants/validate-email`, and `POST /api/jobs/{name}` require `Authorization: Bearer <Firebase ID Token>` with a verified university email.
+All routes except `GET /api/health`, `GET /api/tenants/universities`, `POST /api/tenants/validate-email`, and `POST /api/jobs/{name}` require `Authorization: Bearer <Firebase ID Token>` with a verified university email.
 
 ### Health & Tenants & Onboarding
-- `GET /api/health` — Cloud Run health check
+- `GET /api/health` - Health check
 - `GET /api/tenants/universities` — List all 13 supported Karachi universities
 - `POST /api/tenants/validate-email` — Validate email domain against university allowlist
 - `GET /api/tenants/{uni_id}/catalog` — Get university metadata, courses, and sections (tenant-checked)
@@ -363,7 +367,7 @@ All routes except `GET /api/health`, `GET /api/agents/test`, `GET /api/tenants/u
 - `PATCH /api/tracker/plan/tasks/{task_id}` — Toggle task completion
 - `GET /api/tracker/notifications` — List in-app reminders/notifications
 - `POST /api/tracker/notifications/{notif_id}/read` — Mark notification as read
-- `POST /api/jobs/{name}` — Protected Cloud Scheduler job (`planner` | `reminder`, header `X-Scheduler-Secret`)
+- `POST /api/jobs/{name}` - Protected scheduled job (`planner` | `reminder`, Vercel Schedules, header `X-Scheduler-Secret` or `Authorization: Bearer <CRON_SECRET>`)
 
 ### Study Studio
 - `POST /api/study/ask` — Grounded Q&A with source citations (`Study Tutor`)
@@ -405,7 +409,6 @@ All routes except `GET /api/health`, `GET /api/agents/test`, `GET /api/tenants/u
 - `POST /api/social/rooms/{room_id}/messages` — Post moderated room message
 
 ### Agent Activity Log & Undo
-- `GET /api/agents/test` — Phase 0 ADK Orchestrator verification route
 - `GET /api/agents/runs` — List user's `agentRuns` newest-first
 - `POST /api/agents/runs/{run_id}/undo` — Undo `vault.refile` or `vault.visibility`
 
@@ -433,14 +436,16 @@ See [`docs/03-DATA-MODEL-AND-API.md`](docs/03-DATA-MODEL-AND-API.md) and [`fireb
 | `GEMINI_PRO_MODEL` | `gemini-3.5-flash` | Stronger model for planning, tutoring, exam prep, task splitting |
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Embedding model for vector search |
 | `EMBED_DIMENSIONS` | `768` | Must match `firebase/firestore.indexes.json` |
-| `MAX_UPLOAD_MB` | `20` | Max vault upload size read by backend |
+| `MAX_UPLOAD_MB` | `10` | Max vault upload size read by backend (matches Storage rules) |
 | `FIREBASE_PROJECT_ID` | `lockedin-karachi-2026` | Firebase / GCP project ID |
 | `STORAGE_BUCKET` | `lockedin-karachi-2026.firebasestorage.app` | Cloud Storage bucket |
-| `FRONTEND_ORIGIN` | `http://localhost:5500` | Comma-separated allowed CORS origins |
+| `FRONTEND_ORIGIN` | `http://localhost:5500` | Extra comma-separated CORS origins, added to the built-in allowlist (production Vercel domain, Firebase mirror, localhost). Wildcards are ignored. |
+| `LLM_RATE_LIMIT_REQUESTS` | `30` | Per-user budget for LLM-backed routes per window (`0` disables) |
+| `LLM_RATE_LIMIT_WINDOW_SECONDS` | `600` | Rate-limit window in seconds |
 | `SCHEDULER_SECRET` | — | 16+ char secret for `/api/jobs/{name}` (jobs refused if unset) |
 
 ### Frontend (`frontend/js/lib/firebase.js`)
-- Public Firebase Web App config for `lockedin-karachi-2026` and `API_BASE_URL` switching automatically between `http://localhost:8000` (local) and `https://lockedin-api-537643790748.asia-south1.run.app` (production).
+- Public Firebase Web App config for `lockedin-karachi-2026` and `API_BASE_URL` switching automatically between `http://localhost:8000` (local), same-origin on Vercel production, and `https://lockedin-khi.vercel.app` from the Firebase Hosting mirror.
 
 ---
 
@@ -464,7 +469,7 @@ python -m http.server 5500
 ```
 Open `http://localhost:5500`.
 
-### 3. Run Automated Test Suite (`82` tests)
+### 3. Run Automated Test Suite (`122` tests)
 ```powershell
 cd backend
 .\.venv\Scripts\Activate.ps1
@@ -493,17 +498,10 @@ Serves the real frontend + FastAPI backend on `http://localhost:8000` with stubb
 .\backend\.venv\Scripts\python.exe .\seed\demo_seed.py
 ```
 
-### Deploy Backend (Cloud Run)
-```powershell
-gcloud run deploy lockedin-api `
-  --source ./backend `
-  --region asia-south1 `
-  --project lockedin-karachi-2026 `
-  --allow-unauthenticated `
-  --memory 1Gi
-```
+### Deploy App (Vercel)
+Production deploys automatically from the `main` branch through Vercel Git Integration (project `lockedin-app`, https://lockedin-khi.vercel.app). The frontend and FastAPI backend are hosted together via Vercel Services, and daily planner/reminder jobs run through Vercel Schedules. Required environment variables are set in the Vercel project (see `backend/.env.example`); never commit them.
 
-### Deploy Frontend, Rules & Vector Indexes (Firebase)
+### Deploy Frontend Mirror, Rules & Vector Indexes (Firebase)
 ```powershell
 firebase deploy --only firestore:rules,firestore:indexes,storage,hosting --project lockedin-karachi-2026
 ```

@@ -13,6 +13,9 @@ if str(BACKEND_DIR) not in sys.path:
 # Never use a real key or credentials in tests.
 os.environ["GOOGLE_API_KEY"] = ""
 os.environ.setdefault("FIREBASE_PROJECT_ID", "lockedin-test")
+# Existing tests make many stubbed LLM calls as the same user; keep the
+# production rate limit out of their way. Rate-limit tests lower it explicitly.
+os.environ.setdefault("LLM_RATE_LIMIT_REQUESTS", "100000")
 
 from fastapi import Header, HTTPException  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -169,6 +172,9 @@ def client(db, fake_storage, stubs):
             uni_id=data.get("uniId"),
         )
 
+    from app.rate_limit import reset_rate_limits
+
+    reset_rate_limits()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_current_user] = fake_user
     with TestClient(app) as tc:
