@@ -2,6 +2,8 @@
 
 The project is built in two stages: the **Hackathon MVP (Phases 0–8 — Complete & Deployed)** followed by the **Full v1.0 Roadmap (Phases A–I)**. Each phase ends with a runnable, verifiable increment.
 
+> Historical note: the demo seed content described in this plan was removed on 2026-12-11. Production now starts clean with no demo students or sample content, all 13 universities are config-ready, and Dawood University of Engineering & Technology (DUET) is the phase-1 pilot university.
+
 ---
 
 ## 1. Engineering Rules

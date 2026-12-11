@@ -39,7 +39,7 @@ Honest free-tier limits: no card means no bill, not guaranteed uptime. If a quot
 12. [Environment & Configuration](#environment--configuration)
 13. [Local Development, Testing & E2E Harness](#local-development-testing--e2e-harness)
 14. [Deployment & Seeding](#deployment--seeding)
-15. [7-Step Hackathon Demo Walkthrough](#7-step-hackathon-demo-walkthrough)
+15. [7-Step Product Walkthrough](#7-step-product-walkthrough)
 
 ---
 
@@ -88,11 +88,11 @@ Honest free-tier limits: no card means no bill, not guaranteed uptime. If a quot
 
 Defined in [`seed/universities.json`](seed/universities.json):
 
-| ID | University | Allowed Email Domains | Demo Catalog Seeded |
+| ID | University | Allowed Email Domains | Status |
 | :--- | :--- | :--- | :---: |
-| `fast-nuces` | FAST NUCES (Karachi) | `nu.edu.pk`, `khi.nu.edu.pk` | Yes |
-| `ned-uet` | NED University of Engineering & Technology | `neduet.edu.pk`, `cloud.neduet.edu.pk` | Yes |
-| `dawood-uet` | Dawood University of Engineering & Technology | `duet.edu.pk` | Config ready |
+| `fast-nuces` | FAST NUCES (Karachi) | `nu.edu.pk`, `khi.nu.edu.pk` | Config ready |
+| `ned-uet` | NED University of Engineering & Technology | `neduet.edu.pk`, `cloud.neduet.edu.pk` | Config ready |
+| `dawood-uet` | Dawood University of Engineering & Technology | `duet.edu.pk` | Phase-1 pilot |
 | `sir-syed-uet` | Sir Syed University of Engineering & Technology | `ssuet.edu.pk` | Config ready |
 | `uok-ubit` | University of Karachi (UBIT) | `uok.edu.pk`, `ubit.edu.pk` | Config ready |
 | `szabist` | SZABIST Karachi | `szabist.edu.pk`, `szabist.pk` | Config ready |
@@ -252,9 +252,7 @@ lockedin/
 │   └── storage.rules                   # Tenant-scoped Cloud Storage upload rules
 ├── seed/
 │   ├── universities.json               # All 13 Karachi v1.0 universities & domains
-│   ├── seed_tenants.py                 # Seeds 13 unis + FAST/NED demo catalogs
-│   ├── demo_seed.py                    # Seeds 3 demo students, sample files, room
-│   └── verify_deployed_demo.py         # End-to-end 7-step live deployment verifier
+│   └── seed_tenants.py                 # Seeds 13 universities + communities
 ├── frontend/
 │   ├── index.html                      # SaaS homepage with 3D semester stack hero
 │   ├── login.html                      # University email-link sign-in
@@ -489,13 +487,11 @@ Serves the real frontend + FastAPI backend on `http://localhost:8000` with stubb
 
 ## Deployment & Seeding
 
-### Seed Tenants & Demo Data
+### Seed Tenants
+Production starts clean, with no demo students or sample content. All 13 universities are config-ready, students create their own courses and sections during onboarding, and Dawood University of Engineering & Technology (DUET) is the phase-1 pilot university.
 ```powershell
-# Seed all 13 Karachi universities + FAST/NED demo catalogs
+# Seed all 13 Karachi universities and their communities
 .\backend\.venv\Scripts\python.exe .\seed\seed_tenants.py
-
-# Seed 3 demo students (CR, classmate, NED peer), sample notes, past papers, and study room
-.\backend\.venv\Scripts\python.exe .\seed\demo_seed.py
 ```
 
 ### Deploy App (Vercel)
@@ -508,14 +504,14 @@ firebase deploy --only firestore:rules,firestore:indexes,storage,hosting --proje
 
 ---
 
-## 7-Step Hackathon Demo Walkthrough
+## 7-Step Product Walkthrough
 
-Automated verification script: [`seed/verify_deployed_demo.py`](seed/verify_deployed_demo.py)
+This walkthrough uses real student accounts. Production carries no demo students or seeded sample content.
 
-1. **Student A (CR — `hamza.cr@nu.edu.pk`):** Ingests lecture material → `Organizer` + `Lecture Digest` file it into `CS2001 Data Structures › Week 6`, summarize, generate flashcards, and index chunks.
+1. **Student A (CR, DUET):** Ingests lecture material, and `Organizer` + `Lecture Digest` file it into the right course and week, summarize it, generate flashcards, and index chunks.
 2. **CR Announcement → Calendar:** Pastes a WhatsApp announcement → `Deadline Tracker` extracts the deadline → CR publishes → `Section Sync`, `Planner`, and `Reminder` update the whole section.
-3. **Student B (Same Section — `ayesha.student@nu.edu.pk`):** Sees the confirmed deadline on her calendar and an updated 7-day study plan.
+3. **Student B (same section):** Sees the confirmed deadline on her calendar and an updated 7-day study plan.
 4. **Study Tutor & 10-Question Quiz:** Student B asks `Study Tutor` a question (receives grounded answer with vault/section source citations) and takes + scores a 10-question quiz.
 5. **Group Assignment Workspace:** Student A creates a group with Student B and splits an assignment brief via `Group Project Manager` into skill-matched tasks with risk assessment.
-6. **Cross-University Social & Study Room:** Student B discovers Student C (`sana.ned@neduet.edu.pk`, NED UET) via `Study Buddy Match`, connects across campuses, and chats in the `Karachi DSA Prep Room`.
+6. **Cross-University Social & Study Room:** Student B discovers Student C at another Karachi university via `Study Buddy Match`, connects across campuses, and chats in a study room.
 7. **Agent Activity Log:** Opening `activity.html` displays the full `agentRuns` audit trail across all triggered agents with one-click Undo on reversible actions.

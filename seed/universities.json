@@ -7,7 +7,7 @@
     "departments": ["Computer Science", "Software Engineering", "Artificial Intelligence", "Cyber Security", "Data Science"],
     "degrees": ["BSCS", "BSSE", "BSAI", "BSCY", "BSDS"],
     "minAttendancePct": 80,
-    "demoSeeded": true
+    "demoSeeded": false
   },
   {
     "id": "ned-uet",
@@ -17,7 +17,7 @@
     "departments": ["Computer Science & Information Technology", "Software Engineering", "Computer & Information Systems"],
     "degrees": ["BSCS", "BE-SE", "BE-CIS", "BSDS"],
     "minAttendancePct": 75,
-    "demoSeeded": true
+    "demoSeeded": false
   },
   {
     "id": "dawood-uet",

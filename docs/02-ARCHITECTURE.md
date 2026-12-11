@@ -108,9 +108,7 @@ lockedin/
 │   └── storage.rules
 ├── seed/
 │   ├── universities.json
-│   ├── seed_tenants.py
-│   ├── demo_seed.py
-│   └── verify_deployed_demo.py
+│   └── seed_tenants.py
 ├── frontend/
 │   ├── index.html, login.html, onboarding.html, dashboard.html
 │   ├── vault.html, calendar.html, section.html, groups.html
