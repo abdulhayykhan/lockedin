@@ -22,6 +22,7 @@ from app.models.tracker import (
 from app.services import storage, text_extract, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 from app.rate_limit import enforce_llm_rate_limit
+from app.services.user_flow import activation_checklist
 
 router = APIRouter(prefix="/api", tags=["tracker"])
 logger = logging.getLogger(__name__)
@@ -103,6 +104,17 @@ async def extract_deadlines(
         output_summary=f"Extracted {len(result.deadlines)} deadline(s)",
     )
     return {"deadlines": [d.model_dump() for d in result.deadlines]}
+
+
+@router.get("/dashboard/activation")
+async def get_activation_checklist(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """First-day checklist with progress from the student's real data."""
+    profile = load_profile(db, user.uid)
+    deadlines = tracker_service.list_user_deadlines(db, profile)
+    return activation_checklist(db, uid=user.uid, profile=profile, deadlines=deadlines)
 
 
 @router.get("/tracker/deadlines")
@@ -345,6 +357,8 @@ async def run_scheduled_job(
     ]
     processed = 0
     failed = 0
+    email_reminders_sent = 0
+    email_reminder_failures = 0
     for uid, profile in users:
         if not profile.get("uniId"):
             continue
@@ -356,9 +370,25 @@ async def run_scheduled_job(
                 trigger=f"scheduler.{name}",
                 notify=(name == "reminder"),
             )
+            if name == "reminder":
+                try:
+                    email_result = await tracker_service.send_email_deadline_reminders(
+                        db, uid=uid, profile=profile, settings=settings
+                    )
+                    if email_result.get("sent"):
+                        email_reminders_sent += 1
+                except Exception:  # noqa: BLE001 - in-app reminders already landed
+                    logger.exception("Email deadline reminder failed for one user")
+                    email_reminder_failures += 1
         except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
             logger.exception("Scheduled %s job failed for one user", name)
             failed += 1
             continue
         processed += 1
-    return {"job": name, "processedUsers": processed, "failedUsers": failed}
+    return {
+        "job": name,
+        "processedUsers": processed,
+        "failedUsers": failed,
+        "emailRemindersSent": email_reminders_sent,
+        "emailReminderFailures": email_reminder_failures,
+    }

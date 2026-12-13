@@ -20,6 +20,7 @@ const deadlinesList = document.getElementById("deadlines-list");
 const planSummary = document.getElementById("plan-summary");
 const planTasks = document.getElementById("plan-tasks");
 const rebuildPlanBtn = document.getElementById("rebuild-plan-btn");
+const audienceHelp = document.getElementById("audience-help");
 
 let ctx = null;
 let pendingDeadlines = [];
@@ -56,14 +57,22 @@ async function loadDeadlinesAndPlan() {
 
   const deadlines = dlRes.deadlines || [];
   if (!deadlines.length) {
-    deadlinesList.innerHTML = `<li class="status-text">No deadlines yet. Paste a class announcement above to add one.</li>`;
+    deadlinesList.innerHTML = `<li class="status-text">No deadlines yet. Paste a class announcement above to add the first one for your section.</li>`;
   } else {
     deadlinesList.innerHTML = deadlines
       .map((d) => {
         const count = (d.confirmations || []).length;
         const canConfirm = d.status !== "confirmed" && !(d.confirmations || []).includes(ctx.user.uid);
+        const statusHelp =
+          d.status === "confirmed"
+            ? d.confirmedByCr
+              ? "Confirmed by your CR."
+              : "Confirmed by classmates."
+            : d.status === "conflict"
+              ? "Two different dates were shared. Your CR picks the right one."
+              : "Needs 3 classmates, or your CR, to confirm this date.";
         const extra = `
-          <small>${count} classmate${count === 1 ? "" : "s"} confirmed</small>
+          <small>${escapeHtml(statusHelp)} ${count} classmate${count === 1 ? "" : "s"} confirmed</small>
           ${canConfirm ? `<button type="button" class="btn btn-secondary btn-small" data-confirm-id="${escapeHtml(d.id)}">This date is right</button>` : ""}`;
         return deadlineRow(d, extra);
       })
@@ -90,7 +99,7 @@ async function loadDeadlinesAndPlan() {
   planSummary.textContent = plan.summary || "";
   const tasks = plan.tasks || [];
   if (!tasks.length) {
-    planTasks.innerHTML = `<p class="status-text">No plan yet. Add a deadline, or choose Rebuild my plan.</p>`;
+    planTasks.innerHTML = `<p class="status-text">No plan yet. Add a deadline above, or choose Rebuild my plan.</p>`;
   } else {
     planTasks.innerHTML = tasks
       .map(
@@ -133,16 +142,42 @@ async function init() {
     return course ? s.slice(0, -course.length - 1) : s;
   };
   const cohorts = [...new Set(sections.map(cohortOf))];
+  const courseOfSection = (sectionId) =>
+    courses.find((c) => sectionId.endsWith("-" + c)) || "";
   sectionSelect.innerHTML =
     cohorts
-      .map((c) => `<option value="whole:${escapeHtml(c)}">Whole section (${escapeHtml(c)})</option>`)
+      .map(
+        (c) =>
+          `<option value="whole:${escapeHtml(c)}">Whole section, all courses (${escapeHtml(c)})</option>`
+      )
       .join("") +
     sections
-      .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+      .map((sectionId) => {
+        const course = courseOfSection(sectionId);
+        const label = course
+          ? `One course section, ${course} only (${sectionId})`
+          : `One course section (${sectionId})`;
+        return `<option value="${escapeHtml(sectionId)}">${escapeHtml(label)}</option>`;
+      })
       .join("");
+  // Sensible default: whole section until the announcement names one course.
+  if (cohorts.length) sectionSelect.value = `whole:${cohorts[0]}`;
 
   const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
   publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
+  const updateAudienceHelp = () => {
+    const value = sectionSelect.value || "";
+    const who = value.startsWith("whole:")
+      ? `Everyone in ${value.slice("whole:".length)}, across all courses, will see this.`
+      : `Only your ${courseOfSection(value) || "course"} section (${value}) will see this.`;
+    const trust = isCr
+      ? "As CR, your dates are shared as confirmed."
+      : "Your dates start as not confirmed yet. They become confirmed when 3 classmates or your CR confirm them.";
+    if (audienceHelp) audienceHelp.textContent = `${who} ${trust}`;
+  };
+  sectionSelect.addEventListener("change", updateAudienceHelp);
+  updateAudienceHelp();
+  ctx.updateAudienceHelp = updateAudienceHelp;
 
   await loadDeadlinesAndPlan();
 }
@@ -179,6 +214,16 @@ extractForm?.addEventListener("submit", async (e) => {
       }),
     });
     pendingDeadlines = res.deadlines || [];
+    const foundCourses = [...new Set(pendingDeadlines.map((d) => d.courseId).filter(Boolean))];
+    if (foundCourses.length === 1) {
+      const match = (ctx.profile.sectionIds || []).find((sectionId) =>
+        sectionId.endsWith("-" + foundCourses[0])
+      );
+      if (match) {
+        sectionSelect.value = match;
+        ctx.updateAudienceHelp?.();
+      }
+    }
     renderExtracted();
     showToast(`Found ${pendingDeadlines.length} deadline${pendingDeadlines.length === 1 ? "" : "s"}. Check them before sharing.`, "success");
   } catch (err) {

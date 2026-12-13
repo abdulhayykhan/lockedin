@@ -1,0 +1,250 @@
+"""First-day activation and study-coverage helpers built on real vault data.
+
+Everything here is tenant-scoped through the caller's profile: an item only
+counts when it is the student's own, shared with one of their sections, or
+shared with their whole university, exactly like study retrieval.
+"""
+
+from typing import Any, Optional
+
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+from app.services.vault_store import VAULT, load_user_courses
+
+MAX_ACCESSIBLE_ITEMS = 500
+SHARED_VISIBILITIES = ("section", "university", "public")
+
+
+def accessible_vault_items(
+    db: Any, *, uid: str, profile: dict[str, Any], limit: int = MAX_ACCESSIBLE_ITEMS
+) -> list[dict[str, Any]]:
+    """Vault items the student may actually see, newest data as stored."""
+    uni_id = profile["uniId"]
+    member_sections = set(profile.get("sectionIds") or [])
+    items: list[dict[str, Any]] = []
+    snaps = (
+        db.collection(VAULT)
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .limit(limit)
+        .stream()
+    )
+    for snap in snaps:
+        data = snap.to_dict() or {}
+        visibility = data.get("visibility", "private")
+        is_owner = data.get("uid") == uid
+        is_section_shared = visibility == "section" and data.get("sectionId") in member_sections
+        is_university_shared = visibility in ("university", "public")
+        if is_owner or is_section_shared or is_university_shared:
+            items.append({"id": snap.id, **data})
+    return items
+
+
+def _contributor_profile(db: Any, uid: str, cache: dict[str, Optional[dict[str, Any]]]) -> Optional[dict[str, Any]]:
+    if uid not in cache:
+        snap = db.collection("users").document(uid).get()
+        cache[uid] = (snap.to_dict() or {}) if snap.exists else None
+    return cache[uid]
+
+
+def contributor_name_for(
+    db: Any,
+    item: dict[str, Any],
+    *,
+    viewer_uid: str,
+    cache: Optional[dict[str, Optional[dict[str, Any]]]] = None,
+) -> Optional[str]:
+    """Uploader name, only where sharing and profile privacy allow it.
+
+    The owner always sees their own name. Classmates only see it on items
+    shared beyond Private, and never when the contributor set their profile
+    visibility to private. A private item belonging to someone else (which
+    should never reach this code) gets no name at all.
+    """
+    owner_uid = item.get("uid") or item.get("contributorUid")
+    if not owner_uid:
+        return None
+    is_owner = owner_uid == viewer_uid
+    visibility = item.get("visibility", "private")
+    if not is_owner and visibility not in SHARED_VISIBILITIES:
+        return None
+    profile = _contributor_profile(db, owner_uid, cache if cache is not None else {})
+    if not profile:
+        return None
+    if not is_owner and (profile.get("privacy") or {}).get("profileVisibility") == "private":
+        return None
+    name = str(profile.get("name") or "").strip()
+    return name or None
+
+
+def with_contributor_names(
+    db: Any, items: list[dict[str, Any]], *, viewer_uid: str
+) -> list[dict[str, Any]]:
+    """Copy items, adding ``contributorName`` only where privacy allows."""
+    cache: dict[str, Optional[dict[str, Any]]] = {}
+    out = []
+    for item in items:
+        enriched = dict(item)
+        name = contributor_name_for(db, enriched, viewer_uid=viewer_uid, cache=cache)
+        if name:
+            enriched["contributorName"] = name
+        else:
+            enriched.pop("contributorName", None)
+        out.append(enriched)
+    return out
+
+
+def study_coverage(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
+    """Per-course counts of material the tutor and quiz can actually use."""
+    courses = load_user_courses(db, profile)
+    items = accessible_vault_items(db, uid=uid, profile=profile)
+    by_course: dict[str, dict[str, Any]] = {
+        course["id"]: {
+            "courseId": course["id"],
+            "code": course["code"],
+            "title": course["title"],
+            "totalItems": 0,
+            "ownItems": 0,
+            "sharedItems": 0,
+            "weeks": set(),
+            "categories": set(),
+        }
+        for course in courses
+    }
+    unsorted = 0
+    for item in items:
+        bucket = by_course.get(item.get("courseId") or "")
+        if bucket is None:
+            if item.get("uid") == uid and not item.get("courseId"):
+                unsorted += 1
+            continue
+        bucket["totalItems"] += 1
+        if item.get("uid") == uid:
+            bucket["ownItems"] += 1
+        else:
+            bucket["sharedItems"] += 1
+        if isinstance(item.get("week"), int):
+            bucket["weeks"].add(item["week"])
+        if item.get("category"):
+            bucket["categories"].add(item["category"])
+
+    course_rows = []
+    for course in courses:
+        bucket = by_course[course["id"]]
+        course_rows.append(
+            {
+                "courseId": bucket["courseId"],
+                "code": bucket["code"],
+                "title": bucket["title"],
+                "totalItems": bucket["totalItems"],
+                "ownItems": bucket["ownItems"],
+                "sharedItems": bucket["sharedItems"],
+                "weeksCovered": sorted(bucket["weeks"]),
+                "categories": sorted(bucket["categories"]),
+                "hasMaterial": bucket["totalItems"] > 0,
+            }
+        )
+    return {
+        "courses": course_rows,
+        "totalAccessibleItems": sum(row["totalItems"] for row in course_rows),
+        "unsortedOwnItems": unsorted,
+        "coursesWithMaterial": sum(1 for row in course_rows if row["hasMaterial"]),
+        "totalCourses": len(course_rows),
+    }
+
+
+def activation_checklist(
+    db: Any,
+    *,
+    uid: str,
+    profile: dict[str, Any],
+    deadlines: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """First-day next-best-action steps, done-ness from real stored data."""
+    items = accessible_vault_items(db, uid=uid, profile=profile)
+    own_items = [item for item in items if item.get("uid") == uid]
+    shared_items = [item for item in items if item.get("uid") != uid]
+
+    study_runs = [
+        snap.to_dict() or {}
+        for snap in db.collection("agentRuns")
+        .where(filter=FieldFilter("uid", "==", uid))
+        .limit(100)
+        .stream()
+    ]
+    asked_tutor = any(
+        run.get("agent") in ("Study Tutor", "Quiz Generator")
+        and run.get("status", "completed") == "completed"
+        for run in study_runs
+    )
+
+    steps = [
+        {
+            "id": "section-material",
+            "label": "Check your section material",
+            "detail": (
+                f"{len(shared_items)} shared item(s) from classmates are ready to study from."
+                if shared_items
+                else "Nothing shared yet. Add the first file and your section can build on it."
+            ),
+            "done": bool(shared_items),
+            "href": "section.html",
+            "actionLabel": "Open section material",
+        },
+        {
+            "id": "add-material",
+            "label": "Add your first lecture file",
+            "detail": (
+                f"You have added {len(own_items)} item(s). Add more before each quiz."
+                if own_items
+                else "Upload a lecture, slides or notes. lockedin files it and makes a summary and flashcards."
+            ),
+            "done": bool(own_items),
+            "href": "vault.html",
+            "actionLabel": "Add material",
+        },
+        {
+            "id": "add-deadline",
+            "label": "Add a deadline",
+            "detail": (
+                f"{len(deadlines)} deadline(s) are on your calendar."
+                if deadlines
+                else "Paste a class announcement and lockedin finds the dates for your section."
+            ),
+            "done": bool(deadlines),
+            "href": "calendar.html",
+            "actionLabel": "Add a deadline",
+        },
+        {
+            "id": "ask-tutor",
+            "label": "Ask the tutor or make a quiz",
+            "detail": (
+                "You have studied with your material. Keep going before the next deadline."
+                if asked_tutor
+                else "Answers and quizzes use your own and your section's material, with sources."
+            ),
+            "done": asked_tutor,
+            "href": "study.html",
+            "actionLabel": "Ask the tutor",
+        },
+    ]
+    completed = sum(1 for step in steps if step["done"])
+    # Section material cannot be completed by the student alone when nobody
+    # has shared yet, so the next action is adding material in that case.
+    next_step = next(
+        (step for step in steps if not step["done"] and step["id"] != "section-material"),
+        None,
+    )
+    if next_step is None and completed < len(steps):
+        next_step = next((step for step in steps if not step["done"]), None)
+    return {
+        "steps": steps,
+        "completedCount": completed,
+        "totalCount": len(steps),
+        "nextStepId": next_step["id"] if next_step else None,
+        "counts": {
+            "ownItems": len(own_items),
+            "sharedItems": len(shared_items),
+            "deadlines": len(deadlines),
+        },
+        "emailDeadlineReminders": profile.get("emailDeadlineReminders") is True,
+    }

@@ -163,3 +163,85 @@ def create_direct_notification(
     }
     ref.set(doc)
     return doc
+
+
+EMAIL_REMINDER_MARKERS = "emailReminderMarkers"
+EMAIL_REMINDER_WINDOW_DAYS = 3
+
+
+def _email_marker_id(uid: str, deadline: dict[str, Any]) -> str:
+    import hashlib
+
+    due_day = str(deadline.get("dueAt") or "")[:10]
+    return hashlib.sha256(f"{uid}:{deadline.get('id')}:{due_day}".encode("utf-8")).hexdigest()
+
+
+async def send_email_deadline_reminders(
+    db: Any,
+    *,
+    uid: str,
+    profile: dict[str, Any],
+    settings: Any,
+    mailer: Any = None,
+    today: Optional[str] = None,
+) -> dict[str, Any]:
+    """Email one digest of confirmed deadlines due soon, opt-in students only.
+
+    Default is off: nothing is sent unless ``emailDeadlineReminders`` is
+    exactly True on the profile. Each deadline is emailed at most once per
+    due date; the dedupe marker is written only after a successful send, so
+    a failed delivery is retried by the next scheduled run instead of being
+    silently dropped. ``mailer`` is injectable for tests.
+    """
+    from datetime import date, timedelta
+
+    if profile.get("emailDeadlineReminders") is not True:
+        return {"sent": False, "reason": "not_opted_in", "deadlineIds": []}
+    recipient = str(profile.get("email") or "").strip()
+    if not recipient:
+        return {"sent": False, "reason": "no_email", "deadlineIds": []}
+
+    from app.services import email_auth
+
+    if mailer is None and not email_auth.smtp_is_configured(settings):
+        return {"sent": False, "reason": "smtp_not_configured", "deadlineIds": []}
+
+    start = date.fromisoformat(today or today_iso())
+    end = start + timedelta(days=EMAIL_REMINDER_WINDOW_DAYS)
+    due_soon = []
+    for deadline in list_user_deadlines(db, profile):
+        if deadline.get("status") != "confirmed":
+            continue
+        try:
+            due_day = date.fromisoformat(str(deadline.get("dueAt") or "")[:10])
+        except ValueError:
+            continue
+        if start <= due_day <= end:
+            due_soon.append(deadline)
+
+    fresh = [
+        deadline
+        for deadline in due_soon
+        if not db.collection(EMAIL_REMINDER_MARKERS)
+        .document(_email_marker_id(uid, deadline))
+        .get()
+        .exists
+    ]
+    if not fresh:
+        return {"sent": False, "reason": "nothing_new", "deadlineIds": []}
+
+    send = mailer or email_auth.send_deadline_reminder_email
+    await send(settings, recipient, profile.get("name") or "", fresh)
+
+    now = utc_now()
+    for deadline in fresh:
+        db.collection(EMAIL_REMINDER_MARKERS).document(_email_marker_id(uid, deadline)).set(
+            {
+                "uid": uid,
+                "uniId": profile.get("uniId"),
+                "deadlineId": deadline.get("id"),
+                "dueAt": deadline.get("dueAt"),
+                "sentAt": now,
+            }
+        )
+    return {"sent": True, "reason": "sent", "deadlineIds": [d["id"] for d in fresh]}

@@ -1,6 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { pendingInvitePath } from "../lib/invite.js";
 
 initTheme();
 bindTopbarActions();
@@ -40,7 +41,7 @@ async function init() {
 
   const { user, profile } = ctx;
   if (profile?.onboarded) {
-    window.location.replace("dashboard.html");
+    window.location.replace(pendingInvitePath() || "dashboard.html");
     return;
   }
 
@@ -132,8 +133,20 @@ form?.addEventListener("submit", async (e) => {
       }),
     });
 
+    const invitePath = pendingInvitePath();
+    if (invitePath) {
+      showToast("You're all set. Joining your group…", "success");
+      window.location.replace(invitePath);
+      return;
+    }
+    // First-day next action instead of dropping a new student on Home cold.
+    statusEl.innerHTML =
+      `You're in. Next: <a href="vault.html">add your first lecture file</a>, ` +
+      `<a href="section.html">check your section material</a>, or ` +
+      `<a href="dashboard.html">open Home</a> for your getting-started checklist.`;
+    statusEl.className = "status-text status-ok";
     showToast("You're all set", "success");
-    window.location.replace("dashboard.html");
+    saveBtn.textContent = "Saved";
   } catch (err) {
     statusEl.textContent = err.message;
     statusEl.className = "status-text status-error";

@@ -40,7 +40,7 @@ async function loadRuns() {
           `
         )
         .join("")
-    : `<p class="status-text">Nothing yet. When lockedin files, shares or plans something for you, it shows up here.</p>`;
+    : `<p class="status-text">Nothing yet. <a href="vault.html">Add your first lecture file</a> and it will show up here.</p>`;
 
   runsList.querySelectorAll("[data-undo-run]").forEach((btn) => {
     btn.addEventListener("click", async () => {

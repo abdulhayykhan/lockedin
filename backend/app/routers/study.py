@@ -12,6 +12,7 @@ from app.models.study import AskRequest, ExamPrepRequest, QuizRequest
 from app.services import retrieval, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 from app.rate_limit import enforce_llm_rate_limit
+from app.services.user_flow import contributor_name_for, study_coverage
 
 router = APIRouter(prefix="/api/study", tags=["study"])
 
@@ -42,17 +43,29 @@ async def ask_study_tutor(
         by_id.setdefault(p["itemId"], p)
 
     cited_ids = [iid for iid in tutor_res.usedItemIds if iid in by_id] or list(by_id.keys())[:3]
-    sources = [
-        {
+    cache: dict = {}
+    sources = []
+    for iid in cited_ids:
+        if iid not in by_id:
+            continue
+        passage = by_id[iid]
+        source = {
             "itemId": iid,
-            "title": by_id[iid]["title"],
-            "courseId": by_id[iid].get("courseId"),
-            "week": by_id[iid].get("week"),
-            "excerpt": by_id[iid]["text"][:220],
+            "title": passage["title"],
+            "courseId": passage.get("courseId"),
+            "week": passage.get("week"),
+            "excerpt": passage["text"][:220],
+            "visibility": passage.get("visibility", "private"),
         }
-        for iid in cited_ids
-        if iid in by_id
-    ]
+        name = contributor_name_for(
+            db,
+            {"uid": passage.get("contributorUid"), "visibility": source["visibility"]},
+            viewer_uid=user.uid,
+            cache=cache,
+        )
+        if name:
+            source["contributorName"] = name
+        sources.append(source)
 
     record_run(
         db,
@@ -320,3 +333,13 @@ async def list_exam_prep(
     ]
     plans.sort(key=lambda p: p.get("examDate") or "")
     return {"examPlans": plans}
+
+
+@router.get("/coverage")
+async def get_study_coverage(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Accessible material per enrolled course, before asking or quizzing."""
+    profile = load_profile(db, user.uid)
+    return study_coverage(db, uid=user.uid, profile=profile)

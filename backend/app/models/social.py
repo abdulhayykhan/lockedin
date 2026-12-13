@@ -29,6 +29,8 @@ class ProfileUpdateRequest(BaseModel):
     goals: Optional[str] = Field(default=None, max_length=500)
     projects: Optional[list[ProjectItem]] = None
     privacy: Optional[PrivacySettings] = None
+    # Opt-in only; absent/False means no deadline reminder emails are sent.
+    emailDeadlineReminders: Optional[bool] = None
 
 
 class ConnectionRequestPayload(BaseModel):

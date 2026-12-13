@@ -11,6 +11,7 @@ from app.auth import CurrentUser, get_current_user, get_db
 from app.models.collaboration import PinToggleRequest, ShareNoteRequest
 from app.services.vault_store import VAULT, item_share_text, load_profile, public_item
 from app.rate_limit import enforce_llm_rate_limit
+from app.services.user_flow import with_contributor_names
 
 router = APIRouter(prefix="/api/sections", tags=["sections"])
 
@@ -71,7 +72,11 @@ async def get_section_space(
         if d.get("category") == "past_paper":
             past_papers.append(item)
 
-    shared_items.sort(key=lambda x: (not x.get("pinned"), -(len(x.get("createdAt") or ""))))
+    shared_items = with_contributor_names(db, shared_items, viewer_uid=user.uid)
+    by_id = {item["id"]: item for item in shared_items}
+    past_papers = [by_id[item["id"]] for item in past_papers if item["id"] in by_id]
+    shared_items.sort(key=lambda x: x.get("createdAt") or "", reverse=True)
+    shared_items.sort(key=lambda x: not x.get("pinned"))
 
     notes = [
         {"id": s.id, **(s.to_dict() or {})}
@@ -79,6 +84,9 @@ async def get_section_space(
         .where(filter=FieldFilter("sectionId", "==", section_id))
         .stream()
     ]
+    for note in notes:
+        if note.get("authorName"):
+            note["contributorName"] = note["authorName"]
     notes.sort(key=lambda n: len(n.get("upvotes") or []), reverse=True)
 
     return {

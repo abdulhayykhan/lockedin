@@ -33,8 +33,13 @@ async function loadSection(sectionId) {
           (item) => `
             <div class="card" style="background: var(--bg);">
               <div class="nav-actions" style="justify-content: space-between;">
-                <strong>${item.pinned ? "Pinned: " : ""}${escapeHtml(item.title)}</strong>
+                <strong>${escapeHtml(item.title)}</strong>
                 <span class="badge">${escapeHtml(item.category || "material")}</span>
+              </div>
+              <div class="pill-list">
+                ${item.pinned ? `<span class="pill">Pinned by CR</span>` : ""}
+                <span class="pill">${item.visibility === "section" ? "Shared with section" : "Shared with university"}</span>
+                ${item.contributorName ? `<span class="pill">Shared by ${escapeHtml(item.contributorName)}</span>` : ""}
               </div>
               <small style="color:var(--muted)">${escapeHtml(item.summary || "")}</small>
               ${
@@ -46,7 +51,7 @@ async function loadSection(sectionId) {
           `
         )
         .join("")
-    : `<p class="status-text">No shared material yet. Set a Vault item's visibility to Section.</p>`;
+    : `<p class="status-text">No shared material yet. <a href="vault.html">Add a file to your Vault</a> and share it with your section, or check back after a classmate shares.</p>`;
 
   sharedItemsEl.querySelectorAll("[data-pin-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -72,9 +77,14 @@ async function loadSection(sectionId) {
                 <strong>${escapeHtml(n.title)}</strong>
                 <span class="badge">${escapeHtml(n.topic)}</span>
               </div>
+              <div class="pill-list">
+                ${n.pinned ? `<span class="pill">Pinned by CR</span>` : ""}
+                <span class="pill">Shared with section</span>
+                ${n.contributorName || n.authorName ? `<span class="pill">Shared by ${escapeHtml(n.contributorName || n.authorName)}</span>` : ""}
+              </div>
               <p style="margin:0.4rem 0;">${escapeHtml(n.content)}</p>
               <div class="nav-actions" style="justify-content: space-between;">
-                <small style="color:var(--muted)">By ${escapeHtml(n.authorName || "Peer")}</small>
+                <small style="color:var(--muted)">${escapeHtml(n.topic || "")}</small>
                 <button class="btn btn-secondary" data-upvote-id="${escapeHtml(n.id)}">
                   Upvote (${(n.upvotes || []).length})
                 </button>
@@ -83,7 +93,7 @@ async function loadSection(sectionId) {
           `
         )
         .join("")
-    : `<p class="status-text">No shared notes yet.</p>`;
+    : `<p class="status-text">No shared notes yet. Share the first note above so your section can study from it.</p>`;
 
   notesListEl.querySelectorAll("[data-upvote-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {

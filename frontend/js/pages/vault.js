@@ -238,11 +238,24 @@ function itemRow(item) {
         ? `<span class="pill">Processing</span>`
         : "";
   const tags = (item.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join("");
+  const visibilityLabel =
+    item.visibility === "section"
+      ? "Shared with section"
+      : item.visibility === "university" || item.visibility === "public"
+        ? "Shared with university"
+        : "Private";
+  const trust = [
+    item.pinned ? `<span class="pill">Pinned by CR</span>` : "",
+    `<span class="pill">${visibilityLabel}</span>`,
+    item.contributorName
+      ? `<span class="pill">${item.visibility === "private" ? "Added by" : "Shared by"} ${escapeHtml(item.contributorName)}</span>`
+      : "",
+  ].join("");
   const kind = item.kind === "file" ? formatBytes(item.sizeBytes) : item.kind === "link" ? "Link" : "Note";
   return `<li class="vault-item" data-id="${escapeHtml(item.id)}">
     <h3 class="vault-item-title"><button type="button" data-open="${escapeHtml(item.id)}">${escapeHtml(item.title || "Untitled")}</button></h3>
     <div class="vault-item-meta">${escapeHtml(filedInLabel(item))} · ${escapeHtml(category)} · ${escapeHtml(kind)} · ${escapeHtml(formatDate(item.createdAt))}</div>
-    <div class="pill-list">${statusPill}${tags}</div>
+    <div class="pill-list">${statusPill}${trust}${tags}</div>
   </li>`;
 }
 
@@ -303,9 +316,29 @@ async function undoFiling(runId) {
   }
 }
 
+function showUploadNextSteps(result) {
+  const panel = document.getElementById("upload-next");
+  const text = document.getElementById("upload-next-text");
+  const actions = document.getElementById("upload-next-actions");
+  if (!panel || !text || !actions) return;
+  const item = result.item;
+  const courseQuery = item.courseId ? `?course=${encodeURIComponent(item.courseId)}` : "";
+  const hasDigest = Boolean(item.summary || item.flashcards?.length);
+  text.textContent = hasDigest
+    ? `Filed in ${result.filedIn}. Your summary and flashcards are ready, or study it with the tutor and a quiz.`
+    : `Filed in ${result.filedIn}. Open it to check it, or study it with the tutor and a quiz.`;
+  actions.innerHTML = `
+    <button type="button" class="btn btn-primary" data-upload-open="${escapeHtml(item.id)}">${hasDigest ? "See summary and flashcards" : "Open item"}</button>
+    <a class="btn btn-secondary" href="study.html${courseQuery}">Ask the tutor</a>
+    <a class="btn btn-secondary" href="study.html${courseQuery}${courseQuery ? "&" : "?"}action=quiz">Make a quiz</a>`;
+  panel.hidden = false;
+  actions.querySelector("[data-upload-open]")?.addEventListener("click", () => openItem(item.id));
+}
+
 function announceFiled(result) {
   upsertItem(result.item);
   render();
+  showUploadNextSteps(result);
   const failed = result.item.status === "needs_review";
   const shared = result.sharingStatus === "shared"
     ? ` Shared as ${result.item.visibility === "section" ? "Section" : "Public (university)"}.`
@@ -534,7 +567,15 @@ function openItem(itemId) {
   if (!item) return;
   state.openItemId = itemId;
   el.dialogTitle.textContent = item.title || "Untitled";
-  const bits = [filedInLabel(item), CATEGORY_LABELS[item.category] || "Other", formatDate(item.createdAt)];
+  const bits = [
+    filedInLabel(item),
+    CATEGORY_LABELS[item.category] || "Other",
+    formatDate(item.createdAt),
+    item.pinned ? "Pinned by CR" : "",
+    item.contributorName
+      ? `${item.visibility === "private" ? "Added by" : "Shared by"} ${item.contributorName}`
+      : "",
+  ];
   if (item.status === "needs_review") bits.push("needs review");
   el.dialogMeta.textContent = bits.filter(Boolean).join(" · ");
   el.dialogDigest.innerHTML = renderDigest(item);

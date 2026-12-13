@@ -26,6 +26,7 @@ from app.services.vault_store import (
     update_chunk_placement,
 )
 from app.rate_limit import enforce_llm_rate_limit
+from app.services.user_flow import with_contributor_names
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
 
@@ -129,7 +130,9 @@ async def list_items(
         .where(filter=FieldFilter("uid", "==", user.uid))
         .limit(MAX_LIST_ITEMS)
     )
-    items = [public_item(s.id, s.to_dict() or {}) for s in query.stream()]
+    items = with_contributor_names(
+        db, [public_item(s.id, s.to_dict() or {}) for s in query.stream()], viewer_uid=user.uid
+    )
     items.sort(key=lambda i: i.get("createdAt") or "", reverse=True)
     return {
         "items": items,
@@ -160,7 +163,8 @@ async def move_item(
     ref.update(updates)
     update_chunk_placement(db, user.uid, item_id, updates)
     data.update(updates)
-    return {"item": public_item(item_id, data), "filedIn": filed_in_label(data)}
+    item = with_contributor_names(db, [public_item(item_id, data)], viewer_uid=user.uid)[0]
+    return {"item": item, "filedIn": filed_in_label(data)}
 
 
 class VisibilityRequest(BaseModel):
@@ -230,7 +234,8 @@ async def update_visibility(
         },
         item_id=item_id,
     )
-    return {"item": public_item(item_id, data), "runId": run_id}
+    item = with_contributor_names(db, [public_item(item_id, data)], viewer_uid=user.uid)[0]
+    return {"item": item, "runId": run_id}
 
 
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

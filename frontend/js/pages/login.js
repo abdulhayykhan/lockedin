@@ -8,6 +8,7 @@ import {
   waitForAuthState,
 } from "../lib/auth.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { pendingInvitePath } from "../lib/invite.js";
 
 initTheme();
 bindTopbarActions();
@@ -38,7 +39,7 @@ let authMode = "code"; // "code" | "password"
 async function redirectIfSignedIn(user) {
   const profile = await getUserProfile(user.uid);
   if (profile && profile.onboarded) {
-    window.location.replace("dashboard.html");
+    window.location.replace(pendingInvitePath() || "dashboard.html");
   } else {
     window.location.replace("onboarding.html");
   }

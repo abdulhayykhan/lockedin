@@ -72,3 +72,15 @@ class GroupTaskUpdateRequest(BaseModel):
 
     status: Optional[Literal["todo", "in_progress", "done"]] = None
     ownerUid: Optional[str] = Field(default=None, max_length=128)
+
+
+class AcceptInviteLinkRequest(BaseModel):
+    """Accept a group invite link token after verified sign-in."""
+
+    token: str = Field(..., min_length=16, max_length=200)
+
+
+class RevokeInviteLinkRequest(BaseModel):
+    """Revoke one invite link by token, or the caller's links when omitted."""
+
+    token: Optional[str] = Field(default=None, min_length=16, max_length=200)

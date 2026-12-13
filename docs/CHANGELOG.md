@@ -26,6 +26,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- User Flows documentation and P0 flow fixes: Get started activation checklist, contributor credit, upload benefit panel, clearer deadline audience and CR states, opt-in email deadline reminders, study material coverage, academic-first navigation, group invite links, and trust labels.
+
 - Whole-section deadline sharing: Calendar now offers Whole section (for example BSAI-5A) alongside course sections, for notices that apply across all courses.
 - Upload sharing choice in the Vault: Private (default), Section, or Public (university), applied to files, links, and notes at add time. Shared items pass moderation first and stay private if the check cannot approve them.
 

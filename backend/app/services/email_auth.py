@@ -67,10 +67,36 @@ def build_otp_message(sender: str, recipient: str, code: str, uni_name: str, ttl
     return msg
 
 
-def _send_via_smtp_sync(settings: Settings, recipient: str, code: str, uni_name: str) -> None:
-    sender = (settings.smtp_from or settings.smtp_user).strip()
-    ttl_minutes = max(1, settings.otp_ttl_seconds // 60)
-    message = build_otp_message(sender, recipient, code, uni_name, ttl_minutes)
+def build_deadline_reminder_message(
+    sender: str, recipient: str, name: str, deadlines: list[dict[str, Any]]
+) -> EmailMessage:
+    """One plain digest of confirmed deadlines due soon; no tracking links."""
+    msg = EmailMessage()
+    count = len(deadlines)
+    msg["Subject"] = f"lockedin: {count} deadline{'s' if count != 1 else ''} due in the next 3 days"
+    msg["From"] = sender
+    msg["To"] = recipient
+    lines = []
+    for deadline in deadlines:
+        course = deadline.get("courseId") or ""
+        lines.append(
+            f"- {deadline.get('title') or 'Deadline'}"
+            f"{f' ({course})' if course else ''}, due {deadline.get('dueAt') or ''}"
+        )
+    first_name = (name or "").strip().split(" ")[0]
+    greeting = f"Hi {first_name}," if first_name else "Hi,"
+    msg.set_content(
+        f"{greeting}\n\n"
+        "These confirmed deadlines are due in the next 3 days:\n\n"
+        + "\n".join(lines)
+        + "\n\nOpen lockedin Calendar for your study plan.\n"
+        "You are getting this because you turned on email deadline reminders "
+        "in your lockedin profile. Turn it off there any time.\n"
+    )
+    return msg
+
+
+def _send_message_via_smtp_sync(settings: Settings, message: EmailMessage) -> None:
     password = settings.smtp_password.strip()
     mode = (settings.smtp_security or "ssl").strip().lower()
 
@@ -88,6 +114,14 @@ def _send_via_smtp_sync(settings: Settings, recipient: str, code: str, uni_name:
         server.send_message(message)
 
 
+def _send_via_smtp_sync(settings: Settings, recipient: str, code: str, uni_name: str) -> None:
+    """OTP delivery over the shared SMTP relay (kept as the OTP entry point)."""
+    sender = (settings.smtp_from or settings.smtp_user).strip()
+    ttl_minutes = max(1, settings.otp_ttl_seconds // 60)
+    message = build_otp_message(sender, recipient, code, uni_name, ttl_minutes)
+    _send_message_via_smtp_sync(settings, message)
+
+
 async def send_otp_email(settings: Settings, recipient: str, code: str, uni_name: str) -> None:
     """Deliver a 6-digit verification code synchronously so delivery failures surface clearly."""
     try:
@@ -98,6 +132,15 @@ async def send_otp_email(settings: Settings, recipient: str, code: str, uni_name
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not deliver verification email right now. Please try again shortly.",
         ) from exc
+
+
+async def send_deadline_reminder_email(
+    settings: Settings, recipient: str, name: str, deadlines: list[dict[str, Any]]
+) -> None:
+    """Deliver an opt-in deadline digest through the same SMTP relay as OTP."""
+    sender = (settings.smtp_from or settings.smtp_user).strip()
+    message = build_deadline_reminder_message(sender, recipient, name, deadlines)
+    await asyncio.to_thread(_send_message_via_smtp_sync, settings, message)
 
 
 def _enforce_ip_rate_limit(db: Any, settings: Settings, client_ip: str, now: float) -> None:

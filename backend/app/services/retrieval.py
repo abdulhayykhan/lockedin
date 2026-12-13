@@ -55,6 +55,8 @@ def _candidate(item: dict[str, Any], chunk: dict[str, Any], cosine: Optional[flo
         "courseId": item.get("courseId"),
         "week": item.get("week"),
         "text": chunk.get("text") or "",
+        "contributorUid": item.get("uid"),
+        "visibility": item.get("visibility", "private"),
         "embedding": list(vec) if isinstance(vec, (list, tuple)) else [],
         "cosine": cosine,
     }
@@ -140,6 +142,8 @@ def _in_memory_candidates(
                         "courseId": item.get("courseId"),
                         "week": item.get("week"),
                         "text": snippet.strip()[:1200],
+                        "contributorUid": item.get("uid"),
+                        "visibility": item.get("visibility", "private"),
                         "embedding": [],
                         "cosine": None,
                     }
@@ -171,6 +175,8 @@ def _rank(
             "courseId": c["courseId"],
             "week": c["week"],
             "text": c["text"],
+            "contributorUid": c.get("contributorUid"),
+            "visibility": c.get("visibility", "private"),
         }
         for _, c in scored[:limit]
     ]

@@ -25,6 +25,48 @@ const examPlansEl = document.getElementById("exam-plans");
 
 let ctx = null;
 let activeQuiz = null;
+let coverageByCourse = new Map();
+
+function renderCoverage(coverage) {
+  const summary = document.getElementById("coverage-summary");
+  const list = document.getElementById("coverage-list");
+  if (!summary || !list) return;
+  coverageByCourse = new Map((coverage.courses || []).map((c) => [c.courseId, c]));
+  summary.textContent = coverage.totalCourses
+    ? `${coverage.coursesWithMaterial} of ${coverage.totalCourses} courses have material. The tutor and quizzes answer from this material and show their sources.`
+    : "Add your courses in Profile, then add material for them.";
+  list.innerHTML = (coverage.courses || [])
+    .map((c) => {
+      const weeks = c.weeksCovered?.length ? `, weeks ${c.weeksCovered.join(", ")}` : "";
+      const detail = c.hasMaterial
+        ? `${c.totalItems} item(s) you can study from (${c.ownItems} yours, ${c.sharedItems} shared)${weeks}.`
+        : "No material yet, so answers and quizzes for this course have nothing to use.";
+      return `
+        <div class="source-chip">
+          <strong>${escapeHtml(c.code)} ${escapeHtml(c.title)}</strong>
+          <span class="badge">${c.hasMaterial ? `${c.totalItems} item(s)` : "No material yet"}</span><br />
+          <small style="color:var(--muted)">${escapeHtml(detail)}</small>
+          ${c.hasMaterial ? "" : `<br /><a href="vault.html">Upload material for ${escapeHtml(c.code)}</a>`}
+        </div>`;
+    })
+    .join("");
+}
+
+function selectedCourseCoverage() {
+  return courseSelect.value ? coverageByCourse.get(courseSelect.value) : null;
+}
+
+function warnIfNoMaterial(action) {
+  const coverage = selectedCourseCoverage();
+  if (coverage && !coverage.hasMaterial) {
+    showToast(
+      `No material for ${coverage.code} yet. Add a lecture file first so ${action} can use it.`,
+      "error"
+    );
+    return true;
+  }
+  return false;
+}
 
 function renderQuiz(quiz) {
   activeQuiz = quiz;
@@ -89,7 +131,7 @@ async function loadExamPlans() {
   const res = await apiFetch("/api/study/exam-prep");
   const plans = res.examPlans || [];
   if (!plans.length) {
-    examPlansEl.innerHTML = `<p class="status-text">No exam prep plans yet.</p>`;
+    examPlansEl.innerHTML = `<p class="status-text">No exam prep plans yet. Pick a course above and make your revision plan.</p>`;
     return;
   }
   examPlansEl.innerHTML = plans
@@ -128,11 +170,22 @@ async function init() {
   courseSelect.innerHTML =
     `<option value="">All enrolled courses</option>` +
     courses.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  const params = new URLSearchParams(window.location.search);
+  const preselect = params.get("course");
+  if (preselect && courses.includes(preselect)) courseSelect.value = preselect;
+  if (params.get("action") === "quiz") {
+    document.getElementById("gen-quiz-btn")?.focus();
+  }
 
   const twoWeeksOut = new Date(Date.now() + 14 * 86400 * 1000).toISOString().slice(0, 10);
   examDate.value = twoWeeksOut;
 
-  const [quizRes] = await Promise.all([apiFetch("/api/study/quizzes"), loadExamPlans()]);
+  const [quizRes, coverageRes] = await Promise.all([
+    apiFetch("/api/study/quizzes"),
+    apiFetch("/api/study/coverage").catch(() => ({ courses: [], totalCourses: 0, coursesWithMaterial: 0 })),
+    loadExamPlans(),
+  ]);
+  renderCoverage(coverageRes);
   renderQuiz((quizRes.quizzes || [])[0] || null);
 }
 
@@ -140,6 +193,7 @@ tutorForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const q = tutorQuestion.value.trim();
   if (!q) return;
+  if (warnIfNoMaterial("the tutor")) return;
   askBtn.disabled = true;
   try {
     const res = await apiFetch("/api/study/ask", {
@@ -157,10 +211,10 @@ tutorForm?.addEventListener("submit", async (e) => {
         res.sources
           .map(
             (s) =>
-              `<div class="source-chip"><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.courseId || "")}${s.week ? ` • Week ${escapeHtml(s.week)}` : ""})<br /><small style="color:var(--muted)">${escapeHtml(s.excerpt)}</small></div>`
+              `<div class="source-chip"><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.courseId || "")}${s.week ? ` • Week ${escapeHtml(s.week)}` : ""})<br /><span class="pill-list"><span class="pill">Source</span>${s.contributorName && s.visibility !== "private" ? `<span class="pill">Shared by ${escapeHtml(s.contributorName)}</span>` : ""}<span class="pill">${s.visibility === "section" ? "Shared with section" : s.visibility === "university" || s.visibility === "public" ? "Shared with university" : "Your material"}</span></span><br /><small style="color:var(--muted)">${escapeHtml(s.excerpt)}</small></div>`
           )
           .join("")
-      : `<small class="status-text">No specific vault sources matched.</small>`;
+      : `<small class="status-text">No specific vault sources matched. <a href="vault.html">Add material</a> for this course and ask again.</small>`;
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -169,6 +223,7 @@ tutorForm?.addEventListener("submit", async (e) => {
 });
 
 genQuizBtn?.addEventListener("click", async () => {
+  if (warnIfNoMaterial("the quiz")) return;
   genQuizBtn.disabled = true;
   try {
     const res = await apiFetch("/api/study/quiz", {

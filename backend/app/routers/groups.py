@@ -1,6 +1,9 @@
 """Phase 5 Group Assignment Workspace routes + Group Project Manager."""
 
-from typing import Any
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from firebase_admin import firestore
@@ -13,16 +16,32 @@ from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.config import get_settings
 from app.models.collaboration import (
+    AcceptInviteLinkRequest,
     CreateGroupRequest,
     GroupSplitRequest,
     GroupTaskUpdateRequest,
     InviteMemberRequest,
+    RevokeInviteLinkRequest,
 )
 from app.services import storage, text_extract, tracker_service
 from app.services.vault_store import load_profile
 from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
+
+INVITE_LINKS = "groupInviteLinks"
+INVITE_LINK_TTL_DAYS = 7
+
+
+def _invite_token_hash(token: str) -> str:
+    """Only the hash is stored, so a database read never yields a usable link."""
+    return hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+
+
+def _load_invite(db: Any, token: str) -> tuple[Any, Optional[dict[str, Any]]]:
+    ref = db.collection(INVITE_LINKS).document(_invite_token_hash(token))
+    snap = ref.get()
+    return ref, (snap.to_dict() if snap.exists else None)
 
 
 def _get_group_or_403(db: Any, group_id: str, uid: str, uni_id: str) -> tuple[Any, dict[str, Any]]:
@@ -170,6 +189,128 @@ async def invite_member(
         group["members"].append(target_uid)
     return {"group": group}
 
+
+
+@router.post("/{group_id}/invite-link")
+async def create_invite_link(
+    group_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Create a shareable invite link; only verified same-university students can use it."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    _get_group_or_403(db, group_id, user.uid, uni_id)
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=INVITE_LINK_TTL_DAYS)
+    db.collection(INVITE_LINKS).document(_invite_token_hash(token)).set(
+        {
+            "groupId": group_id,
+            "uniId": uni_id,
+            "createdBy": user.uid,
+            "createdAt": now.isoformat(),
+            "expiresAt": expires_at.isoformat(),
+            "revoked": False,
+        }
+    )
+    return {
+        "invitePath": f"groups.html?invite={token}",
+        "expiresAt": expires_at.isoformat(),
+        "expiresInDays": INVITE_LINK_TTL_DAYS,
+    }
+
+
+@router.post("/{group_id}/invite-link/revoke")
+async def revoke_invite_link(
+    group_id: str,
+    req: RevokeInviteLinkRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Revoke one link, or every link the caller created for this group.
+
+    The group creator may revoke links created by any member.
+    """
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    _, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    is_creator = group.get("createdBy") == user.uid
+    now = utc_now()
+    revoked = 0
+    if req.token:
+        ref, invite = _load_invite(db, req.token)
+        if (
+            not invite
+            or invite.get("groupId") != group_id
+            or invite.get("uniId") != uni_id
+            or (invite.get("createdBy") != user.uid and not is_creator)
+        ):
+            raise HTTPException(status_code=404, detail="Invite link not found.")
+        if not invite.get("revoked"):
+            ref.update({"revoked": True, "revokedAt": now, "revokedBy": user.uid})
+            revoked = 1
+        return {"revoked": revoked}
+    snaps = (
+        db.collection(INVITE_LINKS)
+        .where(filter=FieldFilter("groupId", "==", group_id))
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .stream()
+    )
+    for snap in snaps:
+        invite = snap.to_dict() or {}
+        if invite.get("revoked"):
+            continue
+        if invite.get("createdBy") != user.uid and not is_creator:
+            continue
+        snap.reference.update({"revoked": True, "revokedAt": now, "revokedBy": user.uid})
+        revoked += 1
+    return {"revoked": revoked}
+
+
+@router.post("/invite/accept")
+async def accept_invite_link(
+    req: AcceptInviteLinkRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Join a group from an invite link after verified sign-in and onboarding.
+
+    ``get_current_user`` already requires a verified university email and
+    ``load_profile`` requires completed onboarding, so a signed-out visitor
+    lands on login/onboarding first and only joins once both are done. The
+    invite's university must match the student's own tenant.
+    """
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    _, invite = _load_invite(db, req.token)
+    if not invite or invite.get("revoked"):
+        raise HTTPException(status_code=404, detail="This invite link is no longer valid.")
+    try:
+        expires_at = datetime.fromisoformat(str(invite.get("expiresAt") or ""))
+    except ValueError:
+        expires_at = None
+    if expires_at is None or expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=410, detail="This invite link has expired. Ask for a new one.")
+    if invite.get("uniId") != uni_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This invite is for a different university.",
+        )
+    ref = db.collection("groups").document(invite["groupId"])
+    snap = ref.get()
+    group = snap.to_dict() if snap.exists else None
+    if not group or group.get("uniId") != uni_id:
+        raise HTTPException(status_code=404, detail="Group not found.")
+    members = list(group.get("members") or [])
+    already_member = user.uid in members
+    if not already_member:
+        ref.update({"members": firestore.ArrayUnion([user.uid]), "updatedAt": utc_now()})
+        members.append(user.uid)
+    return {
+        "group": {"id": snap.id, **group, "members": members},
+        "alreadyMember": already_member,
+    }
 
 @router.post("/{group_id}/split", dependencies=[Depends(enforce_llm_rate_limit)])
 async def split_group_brief(

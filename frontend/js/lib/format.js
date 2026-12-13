@@ -40,6 +40,23 @@ export function statusPill(status) {
   return `<span class="status-pill status-${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s] || s)}</span>`;
 }
 
+const SOURCE_LABELS = {
+  cr: "From CR",
+  student: "From a classmate",
+  outline: "From course outline",
+  agent: "Found by lockedin",
+};
+
+/** Trust labels for a deadline: who it is for, where it came from, CR state. */
+export function deadlineTrustLabels(d) {
+  const labels = [];
+  if (d.audienceType === "whole_section") labels.push("Whole section");
+  else if (d.audienceType === "course_section" || d.sectionId) labels.push("One course section");
+  if (SOURCE_LABELS[d.source]) labels.push(SOURCE_LABELS[d.source]);
+  if (d.confirmedByCr) labels.push("CR confirmed");
+  return labels;
+}
+
 /** Calendar date block plus title, course and status; `extra` is appended inside the text column. */
 export function deadlineRow(d, extra = "") {
   const due = formatDue(d.dueAt);
@@ -50,6 +67,7 @@ export function deadlineRow(d, extra = "") {
         <strong>${escapeHtml(d.title)}</strong>
         <small>${escapeHtml([d.courseId, typeLabel(d.type), due.when].filter(Boolean).join(", "))}</small>
         ${d.status ? statusPill(d.status) : ""}
+        ${deadlineTrustLabels(d).length ? `<span class="pill-list">${deadlineTrustLabels(d).map((label) => `<span class="pill">${escapeHtml(label)}</span>`).join("")}</span>` : ""}
         ${extra}
       </span>
     </li>`;

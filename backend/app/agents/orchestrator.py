@@ -500,8 +500,11 @@ async def ingest_vault_item(
         run_id=orchestrator_run_id,
     )
 
+    public = public_item(item_id, item)
+    if profile.get("name"):
+        public["contributorName"] = profile["name"]
     return {
-        "item": public_item(item_id, item),
+        "item": public,
         "filedIn": label,
         "undoRunId": undo_run_id,
         "orchestratorRunId": orchestrator_run_id,

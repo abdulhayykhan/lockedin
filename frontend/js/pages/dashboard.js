@@ -23,7 +23,8 @@ async function init() {
   sectionsList.innerHTML =
     (profile.sectionIds || [])
       .map((secId) => `<a class="pill pill-link" href="section.html">${escapeHtml(secId)}</a>`)
-      .join("") || `<p class="status-text">You haven't joined a section yet. Add your courses in Profile.</p>`;
+      .join("") ||
+    `<p class="status-text">You haven't joined a section yet. <a href="profile.html">Add your courses in Profile</a>.</p>`;
 
   document.getElementById("community-info").textContent = profile.skills?.length ? "Your skills" : "";
 
@@ -33,11 +34,34 @@ async function init() {
     .join("");
 
   try {
-    const [dlRes, planRes, notifRes] = await Promise.all([
+    const [dlRes, planRes, notifRes, activationRes] = await Promise.all([
       apiFetch("/api/tracker/deadlines"),
       apiFetch("/api/tracker/plan"),
       apiFetch("/api/tracker/notifications"),
+      apiFetch("/api/dashboard/activation").catch(() => null),
     ]);
+
+    const steps = activationRes?.steps || [];
+    const nextStep = steps.find((step) => step.id === activationRes?.nextStepId);
+    document.getElementById("activation-progress").textContent = activationRes
+      ? `${activationRes.completedCount} of ${activationRes.totalCount} done`
+      : "Start here";
+    document.getElementById("activation-next").innerHTML = nextStep
+      ? `Next: <strong>${escapeHtml(nextStep.label)}</strong>. ${escapeHtml(nextStep.detail)}`
+      : `You're set up. <a href="study.html">Ask the tutor or make a quiz</a> from your material.`;
+    document.getElementById("activation-steps").innerHTML = steps
+      .map(
+        (step) => `
+          <li class="activation-step${step.id === activationRes?.nextStepId ? " is-next" : ""}">
+            <span class="activation-check" aria-hidden="true">${step.done ? "✓" : "○"}</span>
+            <span class="activation-step-text">
+              <strong>${escapeHtml(step.label)}${step.done ? " (done)" : step.id === activationRes?.nextStepId ? " (next)" : ""}</strong>
+              <small>${escapeHtml(step.detail)}</small>
+            </span>
+            <a class="btn ${step.id === activationRes?.nextStepId ? "btn-primary" : "btn-secondary"} btn-small" href="${escapeHtml(step.href)}">${escapeHtml(step.actionLabel)}</a>
+          </li>`
+      )
+      .join("");
 
     const todayTasksEl = document.getElementById("today-tasks");
     const tasks = (planRes.plan?.tasks || []).slice(0, 5);
@@ -52,7 +76,7 @@ async function init() {
             `
           )
           .join("")
-      : `<p class="status-text">Nothing planned for today. Add a deadline and your plan builds itself.</p>`;
+      : `<p class="status-text">Nothing planned for today. <a href="calendar.html">Add a deadline</a> and your plan builds itself.</p>`;
 
     todayTasksEl.querySelectorAll("[data-dash-task]").forEach((cb) => {
       cb.addEventListener("change", async () => {
@@ -72,7 +96,7 @@ async function init() {
     const deadlines = (dlRes.deadlines || []).slice(0, 5);
     dlEl.innerHTML = deadlines.length
       ? deadlines.map((d) => deadlineRow(d)).join("")
-      : `<li class="status-text">No deadlines yet. Add one from Calendar or paste a class announcement.</li>`;
+      : `<li class="status-text">No deadlines yet. <a href="calendar.html">Add one from a class announcement</a>.</li>`;
 
     const notifEl = document.getElementById("notifications-list");
     const notifs = (notifRes.notifications || []).slice(0, 5);
@@ -82,7 +106,7 @@ async function init() {
             (n) => `<div class="reminder"><strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.body)}</p></div>`
           )
           .join("")
-      : `<p class="status-text">You're all caught up.</p>`;
+      : `<p class="status-text">You're all caught up. <a href="vault.html">Add material</a> or <a href="study.html">ask the tutor</a> to keep going.</p>`;
   } catch (err) {
     showToast(`Could not load tracker widgets: ${err.message}`, "error");
   }

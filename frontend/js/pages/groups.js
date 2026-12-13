@@ -1,6 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js";
 
 initTheme();
 bindTopbarActions();
@@ -27,7 +28,7 @@ async function loadGroups() {
           `
         )
         .join("")
-    : `<p class="status-text">No groups yet.</p>`;
+    : `<p class="status-text">No groups yet. Create one above, or open an invite link from a classmate.</p>`;
 
   groupsListEl.querySelectorAll("[data-group-id]").forEach((btn) => {
     btn.addEventListener("click", () => openGroup(btn.dataset.groupId));
@@ -53,6 +54,14 @@ async function openGroup(groupId) {
       <input id="invite-email" class="input" type="email" placeholder="Invite classmate email" style="flex:1" required />
       <button class="btn btn-secondary" type="submit">Invite</button>
     </form>
+    <div class="stack">
+      <div class="nav-actions">
+        <button id="copy-invite-link-btn" class="btn btn-secondary" type="button">Copy invite link</button>
+        <button id="revoke-invite-links-btn" class="btn btn-ghost" type="button">Revoke invite links</button>
+      </div>
+      <p class="status-text">Anyone at your university with the invite link can join for 7 days, after signing in with their university email. Revoke links you no longer want used.</p>
+      <input id="invite-link-output" class="input" type="text" readonly hidden aria-label="Group invite link" />
+    </div>
 
     <form id="split-form" class="stack">
       <textarea id="brief-text" class="textarea" rows="3" placeholder="Paste assignment brief to split tasks by member skills..." required></textarea>
@@ -102,6 +111,42 @@ async function openGroup(groupId) {
     }
   });
 
+  document.getElementById("copy-invite-link-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch(`/api/groups/${encodeURIComponent(groupId)}/invite-link`, {
+        method: "POST",
+      });
+      const url = new URL(res.invitePath, window.location.href).href;
+      const output = document.getElementById("invite-link-output");
+      output.value = url;
+      output.hidden = false;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("Invite link copied. It works for 7 days.", "success");
+      } catch {
+        output.select();
+        showToast("Copy the invite link below. It works for 7 days.", "info");
+      }
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+
+  document.getElementById("revoke-invite-links-btn")?.addEventListener("click", async () => {
+    try {
+      const res = await apiFetch(
+        `/api/groups/${encodeURIComponent(groupId)}/invite-link/revoke`,
+        { method: "POST", body: JSON.stringify({}) }
+      );
+      showToast(
+        res.revoked ? `Revoked ${res.revoked} invite link(s).` : "No active invite links to revoke.",
+        "success"
+      );
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+
   document.getElementById("split-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("split-btn");
@@ -146,6 +191,9 @@ async function openGroup(groupId) {
 }
 
 async function init() {
+  // Park the token first: signed-out visitors go to login, then onboarding,
+  // and only join once their university email is verified.
+  const inviteToken = capturePendingInviteFromUrl();
   ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
 
@@ -153,6 +201,29 @@ async function init() {
     .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
     .join("");
   await loadGroups();
+
+  if (inviteToken) {
+    try {
+      const res = await apiFetch("/api/groups/invite/accept", {
+        method: "POST",
+        body: JSON.stringify({ token: inviteToken }),
+      });
+      clearPendingInvite();
+      window.history.replaceState({}, document.title, window.location.pathname);
+      showToast(
+        res.alreadyMember
+          ? `You are already in ${res.group.name}.`
+          : `You joined ${res.group.name}.`,
+        "success"
+      );
+      await loadGroups();
+      await openGroup(res.group.id);
+    } catch (err) {
+      clearPendingInvite();
+      window.history.replaceState({}, document.title, window.location.pathname);
+      showToast(err.message, "error");
+    }
+  }
 }
 
 createForm?.addEventListener("submit", async (e) => {
