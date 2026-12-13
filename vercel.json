@@ -144,6 +144,11 @@
       "schedule": "30 4 * * *",
       "path": "/api/jobs/semester-reports",
       "requestMethod": "POST"
+    },
+    "upload-orphans": {
+      "schedule": "0 5 * * *",
+      "path": "/api/jobs/upload-orphans",
+      "requestMethod": "POST"
     }
   }
 }

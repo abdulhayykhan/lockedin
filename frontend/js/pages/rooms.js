@@ -22,13 +22,13 @@ async function loadRooms() {
                 <strong>${escapeHtml(r.name)}</strong>
                 <span class="badge">${escapeHtml(r.topic)}</span>
               </div>
-              <small style="color:var(--muted)">${escapeHtml((r.members || []).length)} member(s)</small>
+              <small style="color:var(--muted)">${escapeHtml(r.memberCount ?? 0)} member(s)${r.isMember ? " • you are in this room" : ""}</small>
               ${r.agenda ? `<p class="status-text">Agenda: ${escapeHtml(r.agenda)}</p>` : ""}
               ${r.summary ? `<p class="status-text">Summary: ${escapeHtml(r.summary)}</p>` : ""}
               <div class="nav-actions" style="margin-top:0.5rem;">
                 <button class="btn btn-secondary" data-join-room="${escapeHtml(r.id)}">Join &amp; Open Chat</button>
-                ${(r.members || []).includes(ctx.user.uid) ? `<button class="btn btn-ghost" data-leave-room="${escapeHtml(r.id)}">Leave</button>` : ""}
-                ${safetyButtons({ targetType: "room", targetId: r.id, authorUid: r.createdBy, currentUid: ctx.user.uid })}
+                ${r.isMember ? `<button class="btn btn-ghost" data-leave-room="${escapeHtml(r.id)}">Leave</button>` : ""}
+                ${r.isCreator ? "" : safetyButtons({ targetType: "room", targetId: r.id, currentUid: ctx.user.uid })}
               </div>
             </div>`).join("")
     : `<p class="status-text">No study rooms yet.</p>`;
@@ -58,7 +58,7 @@ async function openRoom(roomId) {
   const res = await apiFetch(`/api/social/rooms/${encodeURIComponent(roomId)}/messages`);
   const msgs = res.messages || [];
   activeRoom = res.room || {};
-  const isCreator = activeRoom.createdBy === ctx.user.uid;
+  const isCreator = Boolean(activeRoom.isCreator);
   roomChat.innerHTML = `
     <div class="nav-actions" style="justify-content:space-between;">
       <strong>${escapeHtml(activeRoom.name || "Room Messages")}</strong>

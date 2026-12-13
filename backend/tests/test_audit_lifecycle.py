@@ -613,3 +613,22 @@ def test_recent_sign_in_fails_closed_without_auth_time():
     stale = int((datetime.now(timezone.utc) - timedelta(hours=2)).timestamp())
     with pytest.raises(HTTPException):
         _require_recent_sign_in(CurrentUser(uid="a", email="a@nu.edu.pk", auth_time=stale))
+
+
+def test_pending_group_invite_is_listed_for_invitee_only(client, db):
+    gid = _make_group(client, db)
+    res = client.get("/api/groups", headers=auth("bob"))
+    assert res.status_code == 200
+    body = res.json()
+    assert body["groups"] == []
+    assert len(body["pendingInvites"]) == 1
+    invite = body["pendingInvites"][0]
+    assert invite["id"] == gid and invite["name"] == "Team"
+    assert invite["memberCount"] == 1
+    # No uid lists leak to a non-member.
+    assert "members" not in invite and "pendingInvites" not in invite
+    assert "createdBy" not in invite
+    # The creator sees the group, not a pending invite for herself.
+    mine = client.get("/api/groups", headers=auth("alice")).json()
+    assert [g["id"] for g in mine["groups"]] == [gid]
+    assert mine["pendingInvites"] == []

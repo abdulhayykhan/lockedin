@@ -19,7 +19,24 @@ let selectedGroupId = null;
 async function loadGroups() {
   const res = await apiFetch("/api/groups");
   const groups = res.groups || [];
-  groupsListEl.innerHTML = groups.length
+  const pendingInvites = res.pendingInvites || [];
+  const inviteCards = pendingInvites
+    .map(
+      (g) => `
+            <div class="card stack" style="background:var(--bg);">
+              <div>
+                <strong>Group invite: ${escapeHtml(g.name)}</strong><br />
+                <small style="color:var(--muted)">${escapeHtml(g.createdByName || "A classmate")} invited you • ${escapeHtml(g.sectionId || "")} • ${escapeHtml(g.memberCount ?? 0)} member(s)${g.dueAt ? ` • due ${escapeHtml(String(g.dueAt).slice(0, 10))}` : ""}</small>
+              </div>
+              <div class="nav-actions">
+                <button type="button" class="btn btn-primary" data-accept-invite="${escapeHtml(g.id)}">Accept and join</button>
+                <button type="button" class="btn btn-ghost" data-decline-invite="${escapeHtml(g.id)}">Decline</button>
+              </div>
+            </div>
+          `
+    )
+    .join("");
+  groupsListEl.innerHTML = inviteCards + (groups.length
     ? groups
         .map(
           (g) => `
@@ -30,10 +47,45 @@ async function loadGroups() {
           `
         )
         .join("")
-    : `<p class="status-text">No groups yet. Create one above, or open an invite link from a classmate.</p>`;
+    : pendingInvites.length
+      ? ""
+      : `<p class="status-text">No groups yet. Create one above, or open an invite link from a classmate.</p>`);
 
   groupsListEl.querySelectorAll("[data-group-id]").forEach((btn) => {
     btn.addEventListener("click", () => openGroup(btn.dataset.groupId));
+  });
+  groupsListEl.querySelectorAll("[data-accept-invite]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(
+          `/api/groups/${encodeURIComponent(btn.dataset.acceptInvite)}/invite/accept`,
+          { method: "POST" }
+        );
+        showToast(`You joined ${res.group.name}.`, "success");
+        await loadGroups();
+        await openGroup(res.group.id);
+      } catch (err) {
+        showToast(err.message, "error");
+        btn.disabled = false;
+      }
+    });
+  });
+  groupsListEl.querySelectorAll("[data-decline-invite]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await apiFetch(
+          `/api/groups/${encodeURIComponent(btn.dataset.declineInvite)}/invite/decline`,
+          { method: "POST" }
+        );
+        showToast("Invite declined.", "info");
+        await loadGroups();
+      } catch (err) {
+        showToast(err.message, "error");
+        btn.disabled = false;
+      }
+    });
   });
 }
 

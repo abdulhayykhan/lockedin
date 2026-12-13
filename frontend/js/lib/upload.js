@@ -9,8 +9,9 @@ async function sha256Hex(file) {
 
 /**
  * Upload a file straight to private storage through a signed URL.
- * Returns { storagePath } for a fresh upload, or { contentHash } when the
- * identical file is already stored and no bytes needed to move.
+ * Returns { storagePath, contentHash }. There is no dedupe shortcut:
+ * the server never confirms whether a hash already exists, so the bytes
+ * always move and identical content is stored once at ingest.
  */
 export async function uploadStudyFile(file, mimeType) {
   if (file.size > MAX_UPLOAD_BYTES) {
@@ -26,9 +27,6 @@ export async function uploadStudyFile(file, mimeType) {
       contentHash,
     }),
   });
-  if (grant.deduped) {
-    return { contentHash: grant.contentHash, storagePath: null };
-  }
   const response = await fetch(grant.uploadUrl, {
     method: "PUT",
     headers: { "Content-Type": mimeType, "x-upsert": "false" },

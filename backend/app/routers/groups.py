@@ -159,7 +159,7 @@ async def list_groups(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """List groups the student belongs to."""
+    """List groups the student belongs to, plus pending invites to answer."""
     profile = load_profile(db, user.uid)
     snaps = (
         db.collection("groups")
@@ -170,7 +170,36 @@ async def list_groups(
     )
     groups = [{"id": s.id, **(s.to_dict() or {})} for s in snaps]
     groups.sort(key=lambda g: g.get("createdAt") or "", reverse=True)
-    return {"groups": groups}
+    # Pending invites: an invited student is not a member yet, so these
+    # never appear above. Return just enough to accept or decline, never
+    # the member or invitee uid lists.
+    invite_snaps = (
+        db.collection("groups")
+        .where(filter=FieldFilter("uniId", "==", profile["uniId"]))
+        .where(filter=FieldFilter("pendingInvites", "array_contains", user.uid))
+        .limit(50)
+        .stream()
+    )
+    pending_invites = []
+    for s in invite_snaps:
+        g = s.to_dict() or {}
+        if user.uid in (g.get("members") or []) or g.get("archived"):
+            continue
+        creator = _load_member_profiles(db, [g["createdBy"]]) if g.get("createdBy") else []
+        pending_invites.append(
+            {
+                "id": s.id,
+                "name": g.get("name") or "Group",
+                "sectionId": g.get("sectionId"),
+                "courseId": g.get("courseId"),
+                "dueAt": g.get("dueAt"),
+                "memberCount": len(g.get("members") or []),
+                "createdByName": creator[0]["name"] if creator else "A classmate",
+                "createdAt": g.get("createdAt"),
+            }
+        )
+    pending_invites.sort(key=lambda g: g.get("createdAt") or "", reverse=True)
+    return {"groups": groups, "pendingInvites": pending_invites}
 
 
 @router.get("/{group_id}")
