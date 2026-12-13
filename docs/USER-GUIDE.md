@@ -200,7 +200,7 @@ Under **Profile** and **Edit profile** you can update your name, skills, interes
 In Profile you can also:
 
 - **Set or change your password** (at least 8 characters). For safety this works within 10 minutes of signing in; sign in again with a code if it asks.
-- **Choose notifications per category** (deadlines, messages, connections, section, groups, moderation, semester) across in-app, email, and push, and set **quiet hours**. In-app is on by default; email and push are opt-in. Push only works after it is switched on for the deployment and you enable it on your device; Profile says honestly when it is not available yet.
+- **Choose notifications per category** (deadlines, messages, connections, section, groups, moderation, semester) across in-app, email, and push, and set **quiet hours**. In-app is on by default; email and push are opt-in. Push is switched on for the deployment; enable it on your device in Profile and allow notifications in your browser. If your browser blocks it, Profile says so honestly and in-app and email still work.
 - **Start a new semester** with a preview of what will be archived, an undo window, and a semester report you can publish highlights from only if you opt in.
 - **Download your data** as JSON, or **delete your account**. Private data is deleted, shared contributions are removed from shared surfaces, and deadlines or group tasks your section still needs stay anonymized so they no longer name you.
 

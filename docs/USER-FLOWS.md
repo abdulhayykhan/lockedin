@@ -1,13 +1,13 @@
 # lockedin User Flows
 
-The complete flow reference for lockedin: every user journey from discovery to semester rollover, what the shipped product does today, where each flow breaks or confuses, and the prioritized plan to fix it. Current behavior and Target behavior are kept strictly separate throughout. Eight P0 fixes shipped on 2026-12-13 and are marked Shipped where they apply. Nothing else in a Target, planned fix, or priority section is live unless the Current text in the same flow says so.
+The complete flow reference for lockedin: every user journey from discovery to semester rollover, what the shipped product does today, where each flow breaks or confuses, and the prioritized plan to fix it. Current behavior and Target behavior are kept strictly separate throughout. All P0, P1, and P2 fixes shipped on 2026-12-13 and are marked Shipped in section 23, with two stated exceptions: Privacy and Terms still need legal counsel review (UF-P1-13), and live browser push delivery is not yet verified on a real device even though VAPID keys are provisioned (UF-P2-07). Flow sections written before that ship keep their Current and Target wording as the design record; section 23 is the authoritative shipped status.
 
 ## Document control
 
 | Field | Detail |
 | :--- | :--- |
 | Document | `docs/USER-FLOWS.md`, lockedin user flow reference and flow fix plan |
-| Version | 1.0 |
+| Version | 1.1 |
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
@@ -32,7 +32,7 @@ Where a document and the shipped code disagree, this document follows the code a
 | Convention | Meaning |
 | :--- | :--- |
 | Current | Implemented and reachable in the shipped frontend and backend today |
-| Target | Planned behavior. Not live. Not live. The eight P0 fixes shipped on 2026-12-13 are marked Shipped, not Target |
+| Target | Planned behavior. Not live. Not live. Fixes shipped on 2026-12-13 are marked Shipped in section 23, not Target |
 | Actor | The person or role performing the flow |
 | Entry | The screen, control, or event that starts the flow |
 | Decision | A branch the user, the system, or an agent must resolve inside the flow |
@@ -1402,7 +1402,7 @@ Planned fix (Target): admin surface covering catalog and sections, CR assignment
 
 ## 23. Prioritized fix plan
 
-Priority means sequence, not importance in the abstract. P0 items protect activation and trust during the DUET pilot. UF-P0-01 to UF-P0-08 shipped on 2026-12-13. UF-P0-09 remains Target. Every fix lists why it earns its priority and the acceptance criteria that close it.
+Priority means sequence, not importance in the abstract. P0 items protect activation and trust during the DUET pilot. Every item below shipped on 2026-12-13 except the two blockers named in the introduction: legal counsel review for Privacy and Terms (part of UF-P1-13) and real-device push delivery verification (UF-P2-07, keys provisioned, code live).
 
 ### 23.1 P0: Before wider pilot spread
 
@@ -1416,37 +1416,37 @@ Priority means sequence, not importance in the abstract. P0 items protect activa
 | UF-P0-06 | Social de-emphasis (Shipped 2026-12-13) | 1.2, 6, 13, 14, 15 | Empty Feed, People, and Rooms at equal navigation weight teach new students the product is empty | Academic loop leads navigation and Home; social surfaces remain reachable, are promoted contextually such as after weak topics appear, and no social empty state is a first-session landing |
 | UF-P0-07 | Group invite link (Shipped 2026-12-13) | 12.1 | Exact-email invites are the friction that keeps group work in chat threads | Creator can copy an invite link, a verified student opening it joins the intended group, links expire and can be revoked, join events are visible to members, tenant rules are enforced |
 | UF-P0-08 | Trust labels (Shipped 2026-12-13) | 3, 8.4, 9.4, 16, 18 | Copy currently overpromises visibility options and understates moderation and confirmation behavior | Landing, Vault, Calendar, Profile, and sharing states use one label set that matches shipped behavior exactly, including Public (university) scope, fail-closed holds, and confirmed versus proposed deadlines |
-| UF-P0-09 | Section correctness at onboarding | 5.1, 9.3 | A free-text section typo silently isolates a student from every shared deadline and note | Section is picked from the catalog where one exists, creating a new section requires explicit confirmation with near-match warnings, and a student can see member count before joining |
+| UF-P0-09 | Section correctness at onboarding (Shipped 2026-12-13) | 5.1, 9.3 | A free-text section typo silently isolates a student from every shared deadline and note | Section is picked from the catalog where one exists, creating a new section requires explicit confirmation with near-match warnings, and a student can see member count before joining |
 
 ### 23.2 P1: Next hardening pass
 
 | ID | Fix | Flows | Rationale | Acceptance criteria |
 | :--- | :--- | :--- | :--- | :--- |
-| UF-P1-01 | CR conflict resolve control and queue | 9.6, 21.1 | Conflict detection without reachable resolution parks real deadlines outside every plan | CR sees competing dates with proposers, resolves in one action through the existing endpoint, members resync, CR is notified on conflict creation |
-| UF-P1-02 | Vault visibility control, badge, open, and download | 8.4, 8.6, 11.1 | Promised share-any-time behavior is unreachable, and shared material cannot be opened from Section Space | Owner can widen, narrow, and retract visibility with moderation on widening; every row and card shows visibility and contributor; open and download work through signed URLs with permission checks |
-| UF-P1-03 | Inline deadline review editing and manual entry | 9.1, 9.2 | Remove-only review pushes known extraction errors into the shared calendar | Title, type, course, and due date and time are editable in review with source text visible; a single deadline can be added manually into the same confirmation flow |
-| UF-P1-04 | Academic correction in Profile | 5.1, 16.1 | One onboarding typo currently mis-scopes a student permanently | Degree, semester, section, and courses are editable with consequences stated before saving and memberships updated atomically |
-| UF-P1-05 | Report, block, and moderation queue | 13.2, 14, 15, 18, 21.2 | Content that passes the gate has no student remedy and escalations have no owner | Report and block exist on every shared surface, escalations and reports enter an admin queue with audit log and a stated response expectation |
-| UF-P1-06 | Semester rollover core | 20.2 to 20.4 | Every retained student hits the semester boundary on a fixed date | Criteria R1 to R7 in section 20.6 pass before the first pilot semester boundary |
-| UF-P1-07 | Weak-topics home and exam linking | 10.2, 10.3 | Weak topics are the highest-value study output and currently have no surface | Weak topics list per course with re-quiz and plan links; exam prep prefills from confirmed Calendar exams and tracks revision completion |
-| UF-P1-08 | Group task editing and plan integration | 12.2, 12.3 | An uneditable automated split and invisible group deadlines leak work back to chat | Tasks are editable with done-state preserved across re-splits; group deadlines appear in personal plans and reminders |
-| UF-P1-09 | Sign-in and password completion | 4.1, 4.2, 16.1 | Expiry silence and code-only password management create avoidable lockout support | Code expiry, resend timing, and spam guidance are on screen; password can be set and changed in Profile |
-| UF-P1-10 | Admin surface for catalog, CR assignment, and campus launch | 21.2 | Manual invisible administration caps safe growth beyond one campus | Catalog, sections, CR assignment with stale review, and a per-campus launch checklist are operable in product with an audit log |
-| UF-P1-11 | Activity filters and Undo boundary | 17.1 | Transparency that cannot be searched stops being trusted at volume | Runs filter by agent and type, non-reversible runs state why, and runs deep-link to affected objects |
-| UF-P1-12 | Limit and quota communication | 8.1, 19.1 | Limits stated only at failure read as breakage | Heavy AI actions hint remaining budget, quota pauses state reset timing, failed ingest queues for retry instead of ending as needs-review |
-| UF-P1-13 | Self-service export and deletion with legal review | 16.1 | Privacy rights should not depend on manual requests as the pilot grows | Export and deletion complete self-service, deletion removes or anonymizes shared contributions under a stated rule, Privacy and Terms are counsel-reviewed |
+| UF-P1-01 | CR conflict resolve control and queue (Shipped 2026-12-13) | 9.6, 21.1 | Conflict detection without reachable resolution parks real deadlines outside every plan | CR sees competing dates with proposers, resolves in one action through the existing endpoint, members resync, CR is notified on conflict creation |
+| UF-P1-02 | Vault visibility control, badge, open, and download (Shipped 2026-12-13) | 8.4, 8.6, 11.1 | Promised share-any-time behavior is unreachable, and shared material cannot be opened from Section Space | Owner can widen, narrow, and retract visibility with moderation on widening; every row and card shows visibility and contributor; open and download work through signed URLs with permission checks |
+| UF-P1-03 | Inline deadline review editing and manual entry (Shipped 2026-12-13) | 9.1, 9.2 | Remove-only review pushes known extraction errors into the shared calendar | Title, type, course, and due date and time are editable in review with source text visible; a single deadline can be added manually into the same confirmation flow |
+| UF-P1-04 | Academic correction in Profile (Shipped 2026-12-13) | 5.1, 16.1 | One onboarding typo currently mis-scopes a student permanently | Degree, semester, section, and courses are editable with consequences stated before saving and memberships updated atomically |
+| UF-P1-05 | Report, block, and moderation queue (Shipped 2026-12-13) | 13.2, 14, 15, 18, 21.2 | Content that passes the gate has no student remedy and escalations have no owner | Report and block exist on every shared surface, escalations and reports enter an admin queue with audit log and a stated response expectation |
+| UF-P1-06 | Semester rollover core (Shipped 2026-12-13) | 20.2 to 20.4 | Every retained student hits the semester boundary on a fixed date | Criteria R1 to R7 in section 20.6 pass before the first pilot semester boundary |
+| UF-P1-07 | Weak-topics home and exam linking (Shipped 2026-12-13) | 10.2, 10.3 | Weak topics are the highest-value study output and currently have no surface | Weak topics list per course with re-quiz and plan links; exam prep prefills from confirmed Calendar exams and tracks revision completion |
+| UF-P1-08 | Group task editing and plan integration (Shipped 2026-12-13) | 12.2, 12.3 | An uneditable automated split and invisible group deadlines leak work back to chat | Tasks are editable with done-state preserved across re-splits; group deadlines appear in personal plans and reminders |
+| UF-P1-09 | Sign-in and password completion (Shipped 2026-12-13) | 4.1, 4.2, 16.1 | Expiry silence and code-only password management create avoidable lockout support | Code expiry, resend timing, and spam guidance are on screen; password can be set and changed in Profile |
+| UF-P1-10 | Admin surface for catalog, CR assignment, and campus launch (Shipped 2026-12-13) | 21.2 | Manual invisible administration caps safe growth beyond one campus | Catalog, sections, CR assignment with stale review, and a per-campus launch checklist are operable in product with an audit log |
+| UF-P1-11 | Activity filters and Undo boundary (Shipped 2026-12-13) | 17.1 | Transparency that cannot be searched stops being trusted at volume | Runs filter by agent and type, non-reversible runs state why, and runs deep-link to affected objects |
+| UF-P1-12 | Limit and quota communication (Shipped 2026-12-13) | 8.1, 19.1 | Limits stated only at failure read as breakage | Heavy AI actions hint remaining budget, quota pauses state reset timing, failed ingest queues for retry instead of ending as needs-review |
+| UF-P1-13 | Self-service export and deletion shipped 2026-12-13; legal review still pending | 16.1 | Privacy rights should not depend on manual requests as the pilot grows | Export and deletion complete self-service, deletion removes or anonymizes shared contributions under a stated rule, Privacy and Terms are counsel-reviewed |
 
 ### 23.3 P2: Later depth
 
 | ID | Fix | Flows | Rationale | Acceptance criteria |
 | :--- | :--- | :--- | :--- | :--- |
-| UF-P2-01 | Semester report and carry-forward | 20.5 | Archive value compounds once rollover is safe | Report generates queued and rate aware, publication is opt-in per visibility, carry-forward suggestions are dismissible |
-| UF-P2-02 | Cross-semester Vault search and version handling | 8.1, 8.5, 20.3 | Plain-language search and duplicate versions matter as archives grow | Search spans semesters within visibility rules; duplicate and newer-version handling merges without losing contributor credit |
-| UF-P2-03 | Link curation | 8.2 | Links currently contribute nothing to study retrieval | Link content is fetched, summarized, moderated, and retrievable, or links stay explicitly reference-only |
-| UF-P2-04 | Clash warnings, attendance, and GPA guidance | 9.7 | Planning depth after deadline trust is established | Crowded-day warnings name what to start early; attendance and GPA surfaces state their data sources and limits |
-| UF-P2-05 | Direct messaging decision | 13.2, 13.3 | Connections need a payoff, but messaging is a safety surface that must not be rushed | Either connection-scoped messaging ships under moderation and `allowMessages`, or the setting is removed and expectations are stated |
-| UF-P2-06 | Feed and room depth | 14, 15 | Ranking, saved views, and hosted rooms matter only with density | Saved view exists, feed ordering is stated, rooms gain agenda or summary only when session density justifies it |
-| UF-P2-07 | Push notifications | 9.8 | Email or prominence first; push adds permission and platform cost | Push ships with per-category consent, quiet rules, and the same quota and safety accounting as email |
+| UF-P2-01 | Semester report and carry-forward (Shipped 2026-12-13) | 20.5 | Archive value compounds once rollover is safe | Report generates queued and rate aware, publication is opt-in per visibility, carry-forward suggestions are dismissible |
+| UF-P2-02 | Cross-semester Vault search and version handling (Shipped 2026-12-13) | 8.1, 8.5, 20.3 | Plain-language search and duplicate versions matter as archives grow | Search spans semesters within visibility rules; duplicate and newer-version handling merges without losing contributor credit |
+| UF-P2-03 | Link curation (Shipped 2026-12-13) | 8.2 | Links currently contribute nothing to study retrieval | Link content is fetched, summarized, moderated, and retrievable, or links stay explicitly reference-only |
+| UF-P2-04 | Clash warnings, attendance, and GPA guidance (Shipped 2026-12-13) | 9.7 | Planning depth after deadline trust is established | Crowded-day warnings name what to start early; attendance and GPA surfaces state their data sources and limits |
+| UF-P2-05 | Direct messaging decision (Shipped 2026-12-13) | 13.2, 13.3 | Connections need a payoff, but messaging is a safety surface that must not be rushed | Either connection-scoped messaging ships under moderation and `allowMessages`, or the setting is removed and expectations are stated |
+| UF-P2-06 | Feed and room depth (Shipped 2026-12-13) | 14, 15 | Ranking, saved views, and hosted rooms matter only with density | Saved view exists, feed ordering is stated, rooms gain agenda or summary only when session density justifies it |
+| UF-P2-07 | Push notifications shipped 2026-12-13, VAPID keys provisioned; real-device delivery not yet verified | 9.8 | Email or prominence first; push adds permission and platform cost | Push ships with per-category consent, quiet rules, and the same quota and safety accounting as email |
 
 ### 23.4 Sequencing rules
 
@@ -1456,6 +1456,32 @@ Priority means sequence, not importance in the abstract. P0 items protect activa
 | Safety gates spread | Report, block, and the moderation queue (UF-P1-05) and the admin surface (UF-P1-10) gate opening further campuses, regardless of activation metrics |
 | Calendar gates retention | Rollover core (UF-P1-06) is scheduled against the academic calendar, not against feature convenience |
 | Quota is a design input | Email reminders, semester reports, and push are budgeted against shared free-tier quotas before build, not measured after launch |
+
+### 23.5 CR claim flow and vault visibility (shipped detail)
+
+CR authority comes only from an approved claim recorded as `crUid` on the cohort sections, or from an admin. A self-declared `cr` role grants nothing. A student can claim CR only when the cohort has no CR; the claim needs 3 classmate approvals (no self-approval) or an admin decision. Transfer, resign, and admin revoke are supported, and every step writes an audit record. The claim panel lives in Section Space and Profile, and Calendar publishing checks the approved CR status per audience.
+
+Vault item detail shows **Who can see this item** with Private, Section, and Public (university) choices. Widening visibility runs moderation first and stays private if the check cannot approve it. Narrowing and retracting take effect immediately, including for signed download URLs, which re-check permission on every request.
+
+### 23.6 Performance pass (2026-12-13)
+
+Bottlenecks found in the merged code: per-course and per-section single-document Firestore reads on the Vault list path, profile stats streaming every vault item and post to count them, a sequential rollover request before the Dashboard parallel block, a sequential admin check after the Profile parallel block, uncompressed JSON list payloads, and no pagination contract on the Vault list. No page load calls an LLM; heavy AI actions stay behind explicit buttons with rate limits.
+
+Shipped optimizations: batched `get_all` reads for courses and sections with a per-document fallback, Firestore count aggregation for profile stats with a capped-stream fallback, rollover and admin requests folded into the existing parallel blocks, gzip compression for JSON responses over 1 KB, Vault list pagination (`limit` default and maximum 500, `offset`, `hasMore`) ordered by creation date with a new `uid` plus `createdAt` composite index and an in-memory-sort fallback while the index builds, and a no-cache header for the service worker so push updates are never stale. Static CSS and JS already carried one-hour cache with stale-while-revalidate, and HTML already revalidated through the CDN, so those were left unchanged. Tenant, privacy, and moderation checks were not relaxed.
+
+Measured with curl total time from the build machine. The baseline is a single run per page before integration; the after numbers are the median of 5 runs after deployment, so small differences are network variance, not proof of change. Health is a backend cold-start-sensitive route on the free tier and varies most.
+
+| Page | Before (s) | After median (s) |
+| :--- | ---: | ---: |
+| Home `/` | 0.37 | 0.56 |
+| Dashboard | 0.47 | 0.39 |
+| Vault | 0.65 | 0.49 |
+| Calendar | 0.40 | 0.50 |
+| Study | 0.65 | 0.39 |
+| Section | 0.64 | 0.47 |
+| API health | 0.71 | 0.68 |
+
+The wins that matter for signed-in use are not visible in these anonymous page timings: fewer Firestore round trips per Vault and Profile load, smaller compressed payloads, and one less sequential request on Dashboard and Profile. Free-tier cold starts remain the floor; the first request after idle can take noticeably longer than these warm medians, and quota exhaustion pauses service rather than billing.
 
 ## 24. Related documents
 
@@ -1470,10 +1496,12 @@ Priority means sequence, not importance in the abstract. P0 items protect activa
 | [Privacy](PRIVACY.md) | Privacy policy, including hardening commitments |
 | [Terms](TERMS.md) | Terms of use for the pilot |
 | [Security](SECURITY.md) | Security model and reporting |
+| [Admin and Safety](ADMIN-AND-SAFETY.md) | Admin queue, moderation, CR claims, push operation |
 | [Change Log](CHANGELOG.md) | What has shipped, by date |
 
 ## 25. Change log
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
+| 1.1 | 2026-12-13 | All P0, P1, and P2 fixes marked shipped with legal-review and push-delivery blockers named; CR claim and vault visibility detail; performance pass results |
 | 1.0 | 2026-12-13 | Initial user flow reference: every shipped flow from discovery to admin operations with actor, goal, entry, steps, decisions, success, failure and empty states, current flaws, and planned fixes; mermaid flow map; Current versus Target separation with eight shipped P0 fixes recorded as Target; detailed P1 and P2 semester rollover and archive plan; prioritized P0, P1, and P2 fix plan with rationale and acceptance criteria |

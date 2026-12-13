@@ -26,6 +26,14 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- All remaining USER-FLOWS fixes: catalog section picker with near-match warnings, vault visibility control in item detail (Who can see this item: Private, Section, Public (university)), academic correction in Profile, CR conflict queue, inline deadline editing and manual entry, weak topics on Home with exam linking, editable group tasks, activity filters, AI budget hints with queued ingest retry, report and block with an admin moderation queue, CR claim flow (3 classmate approvals or admin, no self-approval, transfer, resign, revoke, audit), semester rollover with preview, confirm, and undo, password set and change, admin surface, self-service data export and account deletion, semester report, cross-semester vault search with version handling, SSRF-guarded link curation, clash warnings with attendance and GPA guidance, connection-scoped direct messages, feed saved view and room depth, and Web Push with per-category consent and quiet hours. VAPID keys and the platform admin allowlist are provisioned in production; real-device push delivery and legal counsel review of Privacy and Terms remain open.
+- Daily schedules for the push outbox and semester reports, alongside the existing planner, reminder, and ingest-retry schedules.
+
+### Changed
+
+- Performance pass: batched Firestore reads for courses and sections, count aggregation for profile stats, parallel Dashboard and Profile requests, gzip JSON responses, and Vault list pagination with a new composite index. Warm page medians and method are recorded in docs/USER-FLOWS.md section 23.6.
+
+
 - User Flows documentation and P0 flow fixes: Get started activation checklist, contributor credit, upload benefit panel, clearer deadline audience and CR states, opt-in email deadline reminders, study material coverage, academic-first navigation, group invite links, and trust labels.
 
 - Whole-section deadline sharing: Calendar now offers Whole section (for example BSAI-5A) alongside course sections, for notices that apply across all courses.

@@ -254,6 +254,7 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 | [Privacy Policy](docs/PRIVACY.md) | What student data is collected, why, and who can see it |
 | [Terms of Service](docs/TERMS.md) | Rules for using lockedin, content ownership, and AI disclaimers |
 | [Security](docs/SECURITY.md) | How to report a vulnerability, scope, and security measures |
+| [Admin and Safety](docs/ADMIN-AND-SAFETY.md) | Admin queue, moderation, CR claims, and push operation |
 | [Changelog](docs/CHANGELOG.md) | What has shipped, by date |
 
 ---
