@@ -38,12 +38,28 @@ def load_profile(db: Any, uid: str) -> dict[str, Any]:
     return profile
 
 
+def batch_get(db: Any, refs: list[Any]) -> list[Any]:
+    """Fetch many documents in one round trip when the client supports it.
+
+    Firestore ``get_all`` replaces an N+1 loop of single-document gets on
+    hot list paths (courses, sections). Falls back to per-document gets
+    for clients without it (including the test fakes).
+    """
+    if not refs:
+        return []
+    get_all = getattr(db, "get_all", None)
+    if callable(get_all):
+        return list(get_all(refs))
+    return [ref.get() for ref in refs]
+
+
 def load_user_courses(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
     """Return id/code/title for each course the student is enrolled in."""
     uni_ref = db.collection("universities").document(profile["uniId"])
+    course_ids = list(profile.get("courses", []))
+    snaps = batch_get(db, [uni_ref.collection("courses").document(c) for c in course_ids])
     courses = []
-    for course_id in profile.get("courses", []):
-        snap = uni_ref.collection("courses").document(course_id).get()
+    for course_id, snap in zip(course_ids, snaps):
         data = snap.to_dict() if snap.exists else {}
         courses.append(
             {

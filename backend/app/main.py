@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.auth import init_firebase
 from app.config import get_settings
@@ -32,6 +33,8 @@ _extra_origins = [
     if origin.strip() and origin.strip() != "*"
 ]
 allowed_origins = list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + _extra_origins))
+# Compress JSON payloads (vault, deadline and feed lists) on the wire.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,

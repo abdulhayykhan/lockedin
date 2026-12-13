@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.services import file_blobs, storage
 from app.services.vault_store import (
     VAULT,
+    batch_get,
     course_fields,
     delete_item_chunks,
     filed_in_label,
@@ -148,32 +149,44 @@ async def retry_ingest(
 
 @router.get("/items")
 async def list_items(
+    limit: int = MAX_LIST_ITEMS,
+    offset: int = 0,
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Return the student's vault items and their enrolled courses (for the tree)."""
+    """Return the student's vault items and their enrolled courses (for the tree).
+
+    Paginated with ``limit`` (default and maximum 500) and ``offset`` so a
+    large vault never returns an unbounded payload; ``hasMore`` says whether
+    another page exists. The default page is unchanged for existing clients.
+    """
+    limit = max(1, min(int(limit), MAX_LIST_ITEMS))
+    offset = max(0, int(offset))
     profile = load_profile(db, user.uid)
-    query = (
-        db.collection(VAULT)
-        .where(filter=FieldFilter("uid", "==", user.uid))
-        .limit(MAX_LIST_ITEMS)
+    base_query = db.collection(VAULT).where(filter=FieldFilter("uid", "==", user.uid))
+    query = base_query.order_by("createdAt", direction="DESCENDING").limit(
+        min(offset + limit + 1, MAX_LIST_ITEMS + offset + 1)
     )
-    items = with_contributor_names(
-        db,
-        [
-            public_item(s.id, s.to_dict() or {})
-            for s in query.stream()
-            if not (s.to_dict() or {}).get("mergedInto")
-        ],
-        viewer_uid=user.uid,
-    )
-    items.sort(key=lambda i: i.get("createdAt") or "", reverse=True)
+    try:
+        snaps = list(query.stream())
+    except Exception:  # noqa: BLE001 - composite index may still be building
+        # Fall back to the capped unordered query and sort in memory, so the
+        # vault keeps working while the uid+createdAt index builds.
+        snaps = list(base_query.limit(MAX_LIST_ITEMS).stream())
+    raw = []
+    for snap in snaps:
+        data = snap.to_dict() or {}
+        if not data.get("mergedInto"):
+            raw.append(public_item(snap.id, data))
+    raw.sort(key=lambda i: i.get("createdAt") or "", reverse=True)
+    has_more = len(raw) > offset + limit
+    items = with_contributor_names(db, raw[offset : offset + limit], viewer_uid=user.uid)
     sections_ref = (
         db.collection("universities").document(profile["uniId"]).collection("sections")
     )
+    section_ids = list(profile.get("sectionIds") or [])
     sections = []
-    for section_id in profile.get("sectionIds") or []:
-        snap = sections_ref.document(section_id).get()
+    for snap in batch_get(db, [sections_ref.document(s) for s in section_ids]):
         if not snap.exists:
             continue
         data = snap.to_dict() or {}
@@ -191,6 +204,9 @@ async def list_items(
         "courses": load_user_courses(db, profile),
         "semester": profile.get("semester"),
         "sections": sections,
+        "limit": limit,
+        "offset": offset,
+        "hasMore": has_more,
     }
 
 

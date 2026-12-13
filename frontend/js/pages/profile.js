@@ -438,8 +438,10 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  await Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]);
-  const admin = await apiFetch("/api/admin/overview").catch(() => null);
+  const [, admin] = await Promise.all([
+    Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]),
+    apiFetch("/api/admin/overview").catch(() => null),
+  ]);
   if (admin) document.getElementById("admin-card").hidden = false;
   try {
     await initAcademic(p);

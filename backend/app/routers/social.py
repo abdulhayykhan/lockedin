@@ -70,6 +70,22 @@ def _load_visible_post(db: Any, post_id: str, uni_id: str) -> tuple[Any, Any, di
     return ref, snap, data
 
 
+def _count_query(query: Any) -> int:
+    """Count matches with a Firestore aggregation instead of streaming docs.
+
+    Falls back to a capped stream for clients without aggregation support
+    (including the test fakes), so profile stats never scan unboundedly.
+    """
+    count = getattr(query, "count", None)
+    if callable(count):
+        try:
+            result = count().get()
+            return int(result[0][0].value)
+        except Exception:  # noqa: BLE001 - fall through to the capped stream
+            pass
+    return len(list(query.limit(1000).stream()))
+
+
 @router.get("/social/profile")
 async def get_my_profile(
     user: CurrentUser = Depends(get_current_user),
@@ -77,11 +93,11 @@ async def get_my_profile(
 ) -> dict[str, Any]:
     """Return the signed-in student's profile and contribution stats."""
     profile = load_profile(db, user.uid)
-    vault_count = len(
-        list(db.collection("vaultItems").where(filter=FieldFilter("uid", "==", user.uid)).stream())
+    vault_count = _count_query(
+        db.collection("vaultItems").where(filter=FieldFilter("uid", "==", user.uid))
     )
-    post_count = len(
-        list(db.collection("posts").where(filter=FieldFilter("uid", "==", user.uid)).stream())
+    post_count = _count_query(
+        db.collection("posts").where(filter=FieldFilter("uid", "==", user.uid))
     )
     return {"profile": profile, "stats": {"vaultItems": vault_count, "posts": post_count}}
 

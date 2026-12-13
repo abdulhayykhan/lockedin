@@ -34,7 +34,14 @@ async function init() {
     .join("");
 
   try {
-    const rollover = await apiFetch("/api/rollover/status").catch(() => null);
+    const [dlRes, planRes, notifRes, activationRes, weakRes, rollover] = await Promise.all([
+      apiFetch("/api/tracker/deadlines"),
+      apiFetch("/api/tracker/plan"),
+      apiFetch("/api/tracker/notifications"),
+      apiFetch("/api/dashboard/activation").catch(() => null),
+      apiFetch("/api/study/weak-topics").catch(() => ({ courses: [] })),
+      apiFetch("/api/rollover/status").catch(() => null),
+    ]);
     if (rollover?.promptSuggested) {
       const banner = document.createElement("section");
       banner.className = "card stack";
@@ -51,13 +58,6 @@ async function init() {
         showToast("We will remind you in 14 days", "success");
       });
     }
-    const [dlRes, planRes, notifRes, activationRes, weakRes] = await Promise.all([
-      apiFetch("/api/tracker/deadlines"),
-      apiFetch("/api/tracker/plan"),
-      apiFetch("/api/tracker/notifications"),
-      apiFetch("/api/dashboard/activation").catch(() => null),
-      apiFetch("/api/study/weak-topics").catch(() => ({ courses: [] })),
-    ]);
 
     const conflicts = dlRes.conflicts || [];
     const conflictCard = document.getElementById("conflict-card");
