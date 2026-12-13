@@ -68,6 +68,7 @@ class ExamPrepDay(BaseModel):
     date: str = Field(..., min_length=8, max_length=32)
     focusTopic: str = Field(..., min_length=2, max_length=140)
     activities: list[str] = Field(default_factory=list)
+    done: bool = False
 
 
 class ExamPrepResult(BaseModel):
@@ -84,3 +85,9 @@ class ExamPrepRequest(BaseModel):
     courseId: str = Field(..., min_length=1, max_length=40)
     examTitle: str = Field(default="Midterm / Final Exam", min_length=2, max_length=120)
     examDate: str = Field(..., min_length=8, max_length=32)
+    # Confirmed Calendar exam this plan was prefilled from, when linked.
+    deadlineId: Optional[str] = Field(default=None, max_length=80)
+
+
+class RevisionDayToggleRequest(BaseModel):
+    done: bool

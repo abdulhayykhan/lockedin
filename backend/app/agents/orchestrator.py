@@ -15,6 +15,7 @@ from fastapi import HTTPException, status
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.vector import Vector
 from google.genai import types
 
@@ -202,11 +203,20 @@ async def _index_chunks(
     return len(pieces)
 
 
+INGEST_RETRY_QUEUE = "ingestRetryQueue"
+MAX_INGEST_ATTEMPTS = 5
+
+
+def _retry_backoff_seconds(attempts: int) -> int:
+    return min(15 * 60 * (2 ** max(0, attempts - 1)), 6 * 3600)
+
+
 async def ingest_vault_item(
     db: Any,
     user: CurrentUser,
     profile: dict[str, Any],
     req: IngestRequest,
+    _previous_attempts: int = 0,
 ) -> dict[str, Any]:
     """Create a vault item and run the ingest agent chain on it."""
     settings = get_settings()
@@ -426,7 +436,13 @@ async def ingest_vault_item(
     # unavailable safety check the item simply stays Private.
     sharing_status = "private"
     sharing_message = None
-    if req.visibility != "private":
+    if result is None and req.visibility != "private":
+        sharing_status = "queued_retry"
+        sharing_message = (
+            "Kept private for now: filing is queued for retry, and sharing "
+            "only happens after it finishes and passes the safety check."
+        )
+    elif req.visibility != "private":
         section_id = None
         if req.visibility == "section":
             own_sections = profile.get("sectionIds") or []
@@ -479,9 +495,70 @@ async def ingest_vault_item(
             index_error = str(exc)
             logger.warning("Embedding failed: %s", exc)
 
-    final_status = "ready" if result is not None else "needs_review"
-    item.update({"status": final_status, "chunkCount": chunk_count, "updatedAt": utc_now()})
-    item_ref.update({"status": final_status, "chunkCount": chunk_count, "updatedAt": item["updatedAt"]})
+    attempts = _previous_attempts + 1
+    if result is not None:
+        final_status = "ready"
+    elif attempts >= MAX_INGEST_ATTEMPTS:
+        final_status = "needs_review"
+    else:
+        # A quota/provider failure is not terminal: queue a retry with
+        # backoff instead of parking the item as needs-review forever.
+        final_status = "queued_retry"
+    item_updates: dict[str, Any] = {
+        "status": final_status, "chunkCount": chunk_count, "updatedAt": utc_now()
+    }
+    if final_status == "queued_retry":
+        from datetime import datetime, timedelta, timezone
+
+        next_retry = (
+            datetime.now(timezone.utc)
+            + timedelta(seconds=_retry_backoff_seconds(attempts))
+        ).isoformat()
+        item_updates["ingestRetry"] = {
+            "attempts": attempts,
+            "maxAttempts": MAX_INGEST_ATTEMPTS,
+            "nextRetryAt": next_retry,
+            "reason": "AI filing paused, likely quota. Your file is saved and queued for retry.",
+        }
+        db.collection(INGEST_RETRY_QUEUE).document(item_id).set(
+            {
+                "itemId": item_id,
+                "uid": user.uid,
+                "uniId": uni_id,
+                "status": "queued",
+                "attempts": attempts,
+                "nextRetryAt": next_retry,
+                "payload": {
+                    "kind": req.kind,
+                    "contentHash": item.get("contentHash"),
+                    "fileName": req.fileName,
+                    "mimeType": req.mimeType,
+                    "sizeBytes": item.get("sizeBytes"),
+                    "url": item.get("url"),
+                    "title": req.title,
+                    "text": req.text,
+                    "courseId": req.courseId,
+                    "week": req.week,
+                    "visibility": req.visibility,
+                    "sectionId": req.sectionId,
+                },
+                "createdAt": now,
+                "updatedAt": utc_now(),
+            }
+        )
+    elif final_status == "needs_review":
+        item_updates["ingestRetry"] = {
+            "attempts": attempts,
+            "maxAttempts": MAX_INGEST_ATTEMPTS,
+            "nextRetryAt": None,
+            "reason": "Automatic filing failed several times. Check where this is filed, or add it again.",
+        }
+        db.collection(INGEST_RETRY_QUEUE).document(item_id).set(
+            {"itemId": item_id, "uid": user.uid, "uniId": uni_id,
+             "status": "failed", "attempts": attempts, "updatedAt": utc_now()}
+        )
+    item.update(item_updates)
+    item_ref.update(item_updates)
 
     label = filed_in_label(item)
     summary_bits = [" → ".join(chain) if chain else "no agents completed"]
@@ -512,4 +589,84 @@ async def ingest_vault_item(
         "runIds": run_ids,
         "sharingStatus": sharing_status,
         "sharingMessage": sharing_message,
+        "ingestRetry": item.get("ingestRetry"),
     }
+
+
+async def retry_ingest_item(
+    db: Any, user: CurrentUser, profile: dict[str, Any], item_id: str
+) -> dict[str, Any]:
+    """Retry a queued ingest, replacing the queued item with the fresh result."""
+    queue_ref = db.collection(INGEST_RETRY_QUEUE).document(item_id)
+    queue_snap = queue_ref.get()
+    queue = queue_snap.to_dict() if queue_snap.exists else None
+    item_ref = db.collection(VAULT).document(item_id)
+    item_snap = item_ref.get()
+    item = item_snap.to_dict() if item_snap.exists else None
+    if (
+        not queue or not item
+        or queue.get("uid") != user.uid or item.get("uid") != user.uid
+        or queue.get("uniId") != profile["uniId"] or item.get("uniId") != profile["uniId"]
+    ):
+        raise HTTPException(status_code=404, detail="Queued item not found.")
+    if queue.get("status") != "queued":
+        raise HTTPException(
+            status_code=409,
+            detail="This item is no longer queued. Add it again to retry filing.",
+        )
+    payload = dict(queue.get("payload") or {})
+    # Files retry by content hash, so a deduped canonical path owned by the
+    # blob store is never treated as another student's upload.
+    payload["storagePath"] = None
+    req = IngestRequest(**payload)
+    result = await ingest_vault_item(
+        db, user, profile, req, _previous_attempts=int(queue.get("attempts") or 0)
+    )
+    # The fresh item replaces the queued one; release the old blob reference.
+    from app.services.vault_store import delete_item_chunks
+
+    delete_item_chunks(db, user.uid, item_id)
+    file_blobs.release_blob(db, item.get("contentHash"), item.get("storagePath"))
+    item_ref.delete()
+    queue_ref.delete()
+    return result
+
+
+async def process_ingest_retry_queue(db: Any, *, limit: int = 20) -> dict[str, Any]:
+    """Scheduled worker: retry due queued ingests, oldest first."""
+    from datetime import datetime, timezone
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    snaps = list(
+        db.collection(INGEST_RETRY_QUEUE)
+        .where(filter=FieldFilter("status", "==", "queued"))
+        .limit(100)
+        .stream()
+    )
+    due = [
+        s for s in snaps
+        if str((s.to_dict() or {}).get("nextRetryAt") or "") <= now_iso
+    ][:limit]
+    processed = succeeded = failed = 0
+    for snap in due:
+        queue = snap.to_dict() or {}
+        user_snap = db.collection("users").document(queue.get("uid") or "").get()
+        profile = user_snap.to_dict() if user_snap.exists else None
+        if not profile or profile.get("uniId") != queue.get("uniId"):
+            continue
+        user = CurrentUser(
+            uid=queue["uid"], email=profile.get("email") or "",
+            role=profile.get("role", "student"), uni_id=profile.get("uniId"),
+        )
+        try:
+            result = await retry_ingest_item(db, user, profile, queue["itemId"])
+            processed += 1
+            if result["item"].get("status") == "ready":
+                succeeded += 1
+            else:
+                failed += 1
+        except Exception:  # noqa: BLE001 - one item must not stop the queue
+            logger.exception("Ingest retry failed for one item")
+            failed += 1
+    return {"job": "ingest-retry", "processed": processed,
+            "succeeded": succeeded, "failed": failed, "due": len(due)}

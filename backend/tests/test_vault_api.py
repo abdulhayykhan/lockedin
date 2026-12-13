@@ -105,14 +105,15 @@ def test_note_and_link_ingest(client, db, stubs):
     assert item["url"] == "https://visualgo.net/en/bst" and item["kind"] == "link"
 
 
-def test_organizer_failure_keeps_item_for_review(client, db, fake_storage, stubs):
+def test_organizer_failure_queues_item_for_retry(client, db, fake_storage, stubs):
     from app.services.gemini import GeminiUnavailableError
 
     stubs.organizer_error = GeminiUnavailableError("no key")
     body = client.post("/api/vault/ingest", json=upload(fake_storage), headers=auth("alice")).json()
     assert body["filedIn"] == "Unsorted" and body["agents"] == []
     item = db.all("vaultItems")[body["item"]["id"]]
-    assert item["status"] == "needs_review" and item["title"] == "lecture9"
+    assert item["status"] == "queued_retry" and item["title"] == "lecture9"
+    assert item["ingestRetry"]["attempts"] == 1 and item["ingestRetry"]["nextRetryAt"]
     runs = runs_by_agent(db)
     assert runs["Organizer"]["status"] == "failed" and runs["Organizer"]["undoable"] is False
     assert runs["Orchestrator"]["status"] == "failed"

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.agents.runs import utc_now
+from app.services import flow_b
 from app.auth import CurrentUser, get_current_user, get_db
 from app.services.vault_store import (
     VAULT,
@@ -25,24 +26,35 @@ RUN_FIELDS = (
 def _public_run(run_id: str, data: dict[str, Any]) -> dict[str, Any]:
     out = {k: data.get(k) for k in RUN_FIELDS if k in data}
     out["id"] = run_id
+    out["actionType"] = flow_b.run_action_type(data.get("trigger") or "")
+    out["nonReversibleReason"] = flow_b.non_reversible_reason({**data, **out})
+    out["deepLink"] = flow_b.run_deep_link(data)
     return out
 
 
 @router.get("/runs")
 async def list_runs(
     limit: int = Query(default=50, ge=1, le=200),
+    agent: str | None = Query(default=None, max_length=80),
+    action_type: str | None = Query(default=None, alias="type", max_length=80),
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Return the user's most recent agent runs, newest first."""
+    """Return the user's agent runs, newest first, filterable by agent/type."""
     query = (
         db.collection("agentRuns")
         .where(filter=FieldFilter("uid", "==", user.uid))
-        .limit(max(limit * 2, 100))
+        .limit(500)
     )
     runs = [_public_run(s.id, s.to_dict() or {}) for s in query.stream()]
     runs.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
-    return {"runs": runs[:limit]}
+    agents = sorted({r.get("agent") for r in runs if r.get("agent")})
+    types = sorted({r.get("actionType") for r in runs if r.get("actionType")})
+    if agent:
+        runs = [r for r in runs if r.get("agent") == agent]
+    if action_type:
+        runs = [r for r in runs if r.get("actionType") == action_type]
+    return {"runs": runs[:limit], "agents": agents, "types": types}
 
 
 def _undo_refile(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
@@ -110,7 +122,8 @@ async def undo_run(
     undo = run.get("undo") or {}
     handler = UNDO_HANDLERS.get(undo.get("type"))
     if not run.get("undoable") or handler is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This action cannot be undone.")
+        reason = flow_b.non_reversible_reason(run) or "This action cannot be undone."
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=reason)
     result = handler(db, user.uid, undo)
     run_ref.update({"undone": True, "undoable": False, "undoneAt": utc_now()})
     return {"runId": run_id, "undone": True, **result}

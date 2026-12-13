@@ -1,6 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
 bindTopbarActions();
@@ -26,6 +27,7 @@ const examPlansEl = document.getElementById("exam-plans");
 let ctx = null;
 let activeQuiz = null;
 let coverageByCourse = new Map();
+let confirmedExams = [];
 
 function renderCoverage(coverage) {
   const summary = document.getElementById("coverage-summary");
@@ -121,14 +123,62 @@ function renderQuiz(quiz) {
         </div>
       `;
       showToast(`You scored ${attempt.scorePct}%`, "success");
+      loadWeakTopics().catch(() => {});
     } catch (err) {
       showToast(err.message, "error");
     }
   });
 }
 
+function renderWeakTopics(courses) {
+  const el = document.getElementById("weak-topics");
+  if (!el) return;
+  el.innerHTML = courses.length
+    ? courses.map((course) => `
+        <div>
+          <strong>${escapeHtml(course.courseId)}</strong>
+          ${(course.topics || []).map((t) => `
+            <div class="nav-actions" style="justify-content: space-between;">
+              <span>${escapeHtml(t.topic)} <small>(${escapeHtml(t.misses)} miss${t.misses === 1 ? "" : "es"})</small></span>
+              <span>
+                <button type="button" class="btn btn-secondary btn-small"
+                  data-requiz-course="${escapeHtml(course.courseId)}"
+                  data-requiz-topic="${escapeHtml(t.topic)}">Re-quiz</button>
+                <a class="btn btn-ghost btn-small" href="${escapeHtml(t.planHref)}">Plan</a>
+              </span>
+            </div>`).join("")}
+        </div>`).join("")
+    : `<p class="status-text">No weak topics yet. Make a quiz below and anything you miss will show up here.</p>`;
+  el.querySelectorAll("[data-requiz-topic]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      courseSelect.value = btn.dataset.requizCourse;
+      quizTopic.value = btn.dataset.requizTopic;
+      genQuizBtn.focus();
+      genQuizBtn.click();
+    });
+  });
+}
+
+async function loadWeakTopics() {
+  const res = await apiFetch("/api/study/weak-topics");
+  renderWeakTopics(res.courses || []);
+}
+
 async function loadExamPlans() {
   const res = await apiFetch("/api/study/exam-prep");
+  confirmedExams = res.confirmedExams || [];
+  const prefill = document.getElementById("exam-prefill");
+  if (prefill) {
+    const selected = prefill.value;
+    prefill.innerHTML = `<option value="">No confirmed exam selected</option>` +
+      confirmedExams.map((e) =>
+        `<option value="${escapeHtml(e.deadlineId)}">${escapeHtml(e.courseId)} ${escapeHtml(e.title)} (${escapeHtml(e.examDate)})</option>`
+      ).join("");
+    prefill.value = selected;
+    document.getElementById("exam-prefill-help").textContent = confirmedExams.length
+      ? "Picking one fills the course, title and date from the confirmed Calendar deadline."
+      : "No confirmed midterm or final deadlines in your Calendar yet. Add one in Calendar, or type the exam below.";
+  }
   const plans = res.examPlans || [];
   if (!plans.length) {
     examPlansEl.innerHTML = `<p class="status-text">No exam prep plans yet. Pick a course above and make your revision plan.</p>`;
@@ -143,15 +193,18 @@ async function loadExamPlans() {
             <span class="badge">Exam: ${escapeHtml(p.examDate)}</span>
           </div>
           <p style="margin:0;color:var(--muted);">${escapeHtml(p.summary)}</p>
-          <div class="grid-3">
+          <p class="status-text">Revision progress: ${escapeHtml(p.completedDays ?? (p.revisionDays || []).filter((d) => d.done).length)} of ${escapeHtml(p.totalDays ?? (p.revisionDays || []).length)} day(s) done${p.deadlineId ? ", linked to a confirmed Calendar exam" : ""}.</p>
+          <div class="stack">
             ${(p.revisionDays || [])
-              .slice(0, 6)
               .map(
                 (d) => `
-                <div class="source-chip">
-                  <strong>Day ${escapeHtml(d.day)} (${escapeHtml(d.date)})</strong><br />
-                  <span>${escapeHtml(d.focusTopic)}</span>
-                </div>
+                <label class="task">
+                  <input type="checkbox" data-revision-plan="${escapeHtml(p.id)}" data-revision-day="${escapeHtml(d.day)}" ${d.done ? "checked" : ""} />
+                  <span class="task-text">
+                    <strong>Day ${escapeHtml(d.day)} (${escapeHtml(d.date)}): ${escapeHtml(d.focusTopic)}</strong>
+                    <small>${escapeHtml((d.activities || []).join(", "))}</small>
+                  </span>
+                </label>
               `
               )
               .join("")}
@@ -173,9 +226,12 @@ async function init() {
   const params = new URLSearchParams(window.location.search);
   const preselect = params.get("course");
   if (preselect && courses.includes(preselect)) courseSelect.value = preselect;
+  if (params.get("topic")) quizTopic.value = params.get("topic");
   if (params.get("action") === "quiz") {
     document.getElementById("gen-quiz-btn")?.focus();
   }
+  renderAiBudget();
+  loadWeakTopics().catch(() => {});
 
   const twoWeeksOut = new Date(Date.now() + 14 * 86400 * 1000).toISOString().slice(0, 10);
   examDate.value = twoWeeksOut;
@@ -245,6 +301,15 @@ genQuizBtn?.addEventListener("click", async () => {
   }
 });
 
+document.getElementById("exam-prefill")?.addEventListener("change", (e) => {
+  const exam = confirmedExams.find((x) => x.deadlineId === e.target.value);
+  if (!exam) return;
+  courseSelect.value = exam.courseId;
+  examTitle.value = exam.title;
+  examDate.value = exam.examDate;
+  showToast("Filled from your confirmed Calendar exam", "success");
+});
+
 examForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const courseId = courseSelect.value || ctx.profile.courses?.[0];
@@ -260,6 +325,7 @@ examForm?.addEventListener("submit", async (e) => {
         courseId,
         examTitle: examTitle.value.trim(),
         examDate: examDate.value,
+        deadlineId: document.getElementById("exam-prefill")?.value || null,
       }),
     });
     showToast("Your revision plan is ready", "success");

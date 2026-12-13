@@ -17,12 +17,12 @@ async function loadSection(sectionId) {
   if (!sectionId) return;
   const res = await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}`);
   const sec = res.section;
-  // Mirrors section_sync.is_section_cr on the server.
+  // Mirrors section_sync.is_section_cr: only the approved crUid, or an
+  // admin. A self-declared cr role grants nothing.
   const role = ctx.profile.role;
   const isCr =
     ["university_admin", "platform_admin"].includes(role) ||
-    sec.crUid === ctx.user.uid ||
-    (role === "cr" && !sec.crUid);
+    (Boolean(sec.crUid) && sec.crUid === ctx.user.uid);
 
   sectionMeta.textContent = `${sec.courseCode || sec.courseId} — ${sec.courseTitle || ""} • ${(sec.members || []).length} member(s)`;
 

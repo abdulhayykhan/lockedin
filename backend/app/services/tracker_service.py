@@ -8,6 +8,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.agents import planner, reminder
 from app.agents.runs import record_run, utc_now
+from app.services import flow_b
 from app.services.vault_store import load_user_courses
 
 logger = logging.getLogger(__name__)
@@ -54,18 +55,65 @@ async def rebuild_plan_for_user(
     uni_id = profile["uniId"]
     courses = load_user_courses(db, profile)
     deadlines = [
-        d for d in list_user_deadlines(db, profile) if d.get("status") != "conflict"
+        d for d in list_user_deadlines(db, profile) if d.get("status") not in ("conflict", "superseded")
+    ]
+    # Group work the student owns belongs in the personal plan too, not only
+    # inside the group workspace.
+    group_tasks = flow_b.list_user_group_tasks(db, uid=uid, uni_id=uni_id)
+    group_deadlines = [
+        {
+            "id": f"group:{t['groupId']}:{t['id']}",
+            "courseId": t.get("courseId"),
+            "type": "assignment",
+            "title": f"Group ({t.get('groupName') or 'project'}): {t.get('title')}",
+            "dueAt": t.get("dueAt"),
+            "status": "confirmed",
+            "source": "group",
+        }
+        for t in group_tasks if t.get("dueAt")
     ]
     weak_topics = list(profile.get("weakTopics") or [])
     today = today_iso()
 
-    plan_result = await planner.run(deadlines, courses, weak_topics, today, uid)
+    plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
     now = utc_now()
+    tasks = [t.model_dump() for t in plan_result.tasks]
+    planned_ids = {t.get("deadlineId") for t in tasks}
+    for t in group_tasks:
+        marker = f"group:{t['groupId']}:{t['id']}"
+        if marker in planned_ids:
+            continue
+        due_day = str(t.get("dueAt") or today)[:10]
+        # The weekly plan only carries group work due this week or overdue;
+        # later group deadlines still reach the Planner as context above.
+        from datetime import date as _date, timedelta as _td
+        try:
+            if _date.fromisoformat(due_day) > _date.fromisoformat(today) + _td(days=7):
+                continue
+        except ValueError:
+            pass
+        tasks.append(
+            {
+                "id": marker,
+                "date": max(due_day, today) if due_day >= today else today,
+                "title": f"Group ({t.get('groupName') or 'project'}): {t.get('title')}",
+                "courseId": t.get("courseId"),
+                "deadlineId": marker,
+                "durationMins": min(240, max(15, int((t.get("estimatedHours") or 1) * 60))),
+                "priority": "high" if due_day <= today else "medium",
+                "done": False,
+                "source": "group",
+                "groupId": t["groupId"],
+                "groupTaskId": t["id"],
+                "dueAt": t.get("dueAt"),
+            }
+        )
     plan_doc = {
         "uid": uid,
         "uniId": uni_id,
         "summary": plan_result.summary,
-        "tasks": [t.model_dump() for t in plan_result.tasks],
+        "tasks": tasks,
+        "clashWarnings": flow_b.clash_warnings(deadlines + group_deadlines),
         "updatedAt": now,
     }
     db.collection("plans").document(uid).set(plan_doc)
@@ -81,9 +129,9 @@ async def rebuild_plan_for_user(
     )
 
     created_notifs: list[dict[str, Any]] = []
-    if notify and (deadlines or plan_doc["tasks"]):
+    if notify and (deadlines or group_tasks or plan_doc["tasks"]):
         try:
-            rem_result = await reminder.run(deadlines, plan_doc["tasks"], today, uid)
+            rem_result = await reminder.run(deadlines + group_deadlines, plan_doc["tasks"], today, uid)
             for item in rem_result.reminders:
                 n_ref = db.collection("notifications").document()
                 n_doc = {
@@ -107,6 +155,9 @@ async def rebuild_plan_for_user(
                 trigger=trigger,
                 input_summary=f"{len(deadlines)} deadline(s)",
                 output_summary=f"Created {len(created_notifs)} reminder(s)",
+            )
+            created_notifs.extend(
+                _group_task_reminders(db, uid=uid, uni_id=uni_id, group_tasks=group_tasks, today=today)
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Reminder failed for %s: %s", uid, exc)
@@ -147,6 +198,7 @@ def create_direct_notification(
     body: str,
     deadline_id: Optional[str] = None,
     urgency: str = "medium",
+    kind: Optional[str] = None,
 ) -> dict[str, Any]:
     """Write a single notification document."""
     ref = db.collection("notifications").document()
@@ -161,6 +213,8 @@ def create_direct_notification(
         "read": False,
         "createdAt": utc_now(),
     }
+    if kind:
+        doc["kind"] = kind
     ref.set(doc)
     return doc
 
@@ -245,3 +299,53 @@ async def send_email_deadline_reminders(
             }
         )
     return {"sent": True, "reason": "sent", "deadlineIds": [d["id"] for d in fresh]}
+
+
+def _group_task_reminders(db: Any, *, uid: str, uni_id: str,
+                          group_tasks: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
+    """One in-app reminder per group task due within 3 days, deduped by due date."""
+    from datetime import date, timedelta
+
+    try:
+        start = date.fromisoformat(today)
+    except ValueError:
+        return []
+    existing = {
+        (n.get("groupTaskId"), str(n.get("dueAt") or "")[:10])
+        for n in (
+            s.to_dict() or {}
+            for s in db.collection("notifications")
+            .where(filter=FieldFilter("uid", "==", uid))
+            .stream()
+        )
+        if n.get("groupTaskId")
+    }
+    created = []
+    for task in group_tasks:
+        due_day = str(task.get("dueAt") or "")[:10]
+        try:
+            due = date.fromisoformat(due_day)
+        except ValueError:
+            continue
+        if not (start - timedelta(days=1) <= due <= start + timedelta(days=3)):
+            continue
+        if (task["id"], due_day) in existing:
+            continue
+        ref = db.collection("notifications").document()
+        doc = {
+            "id": ref.id,
+            "uid": uid,
+            "uniId": uni_id,
+            "title": f"Group task due {due_day}: {task.get('title')}",
+            "body": f"Your part of {task.get('groupName') or 'the group project'} is due {due_day}.",
+            "deadlineId": None,
+            "groupId": task["groupId"],
+            "groupTaskId": task["id"],
+            "dueAt": task.get("dueAt"),
+            "urgency": "high" if due <= start + timedelta(days=1) else "medium",
+            "read": False,
+            "createdAt": utc_now(),
+        }
+        ref.set(doc)
+        created.append(doc)
+    return created

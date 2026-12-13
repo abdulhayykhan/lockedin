@@ -2,6 +2,7 @@ import { apiFetch } from "../lib/api.js";
 import { uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
 import { deadlineRow, formatDue } from "../lib/format.js";
+import { renderAiBudget } from "../lib/quota.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 
 initTheme();
@@ -24,6 +25,26 @@ const audienceHelp = document.getElementById("audience-help");
 
 let ctx = null;
 let pendingDeadlines = [];
+let pendingSource = "";
+let audiences = [];
+
+const DEADLINE_TYPES = ["quiz", "assignment", "presentation", "lab", "midterm", "final", "other"];
+
+function audienceFor(value) {
+  return audiences.find((a) => a.audienceKey === value) || null;
+}
+
+function canPublishSelected() {
+  // Only the approved crUid (or an admin) publishes as confirmed. The server
+  // reports this per audience; a self-declared cr role is not enough.
+  return Boolean(audienceFor(sectionSelect.value)?.canPublish);
+}
+
+function dueInputValue(dueAt) {
+  const value = String(dueAt || "");
+  if (value.length === 10) return `${value}T09:00`;
+  return value.slice(0, 16);
+}
 
 function renderExtracted() {
   if (!pendingDeadlines.length) {
@@ -32,15 +53,58 @@ function renderExtracted() {
     return;
   }
   extractedPreview.classList.remove("hidden");
+  const sourceEl = document.getElementById("extracted-source");
+  if (sourceEl) {
+    sourceEl.innerHTML = pendingSource
+      ? `<strong>Source:</strong> ${escapeHtml(pendingSource)}`
+      : "";
+  }
+  const courses = [...new Set([...(ctx?.profile.courses || []),
+    ...pendingDeadlines.map((d) => d.courseId || d.courseCode).filter(Boolean), "GENERAL"])];
   extractedList.innerHTML = pendingDeadlines
-    .map((d, idx) =>
-      deadlineRow(
-        { ...d, courseId: d.courseId || d.courseCode, status: null },
-        `<button type="button" class="btn btn-ghost btn-small" data-remove-idx="${idx}">Remove</button>`
-      )
-    )
+    .map((d, idx) => `
+      <li class="card stack" style="background: var(--bg);">
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="review-title-${idx}">Title</label>
+            <input id="review-title-${idx}" class="input" type="text" maxlength="140"
+              data-review-field="title" data-review-idx="${idx}" value="${escapeHtml(d.title || "")}" />
+          </div>
+          <div class="form-field">
+            <label for="review-type-${idx}">Type</label>
+            <select id="review-type-${idx}" class="select" data-review-field="type" data-review-idx="${idx}">
+              ${DEADLINE_TYPES.map((t) => `<option value="${t}" ${d.type === t ? "selected" : ""}>${t}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="review-course-${idx}">Course</label>
+            <select id="review-course-${idx}" class="select" data-review-field="courseId" data-review-idx="${idx}">
+              ${courses.map((c) => `<option value="${escapeHtml(c)}" ${(d.courseId || d.courseCode) === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="review-due-${idx}">Due date and time</label>
+            <input id="review-due-${idx}" class="input" type="datetime-local"
+              data-review-field="dueAt" data-review-idx="${idx}" value="${escapeHtml(dueInputValue(d.dueAt))}" />
+          </div>
+        </div>
+        ${d.sourceText ? `<small>Source: ${escapeHtml(d.sourceText)}</small>` : ""}
+        <button type="button" class="btn btn-ghost btn-small" data-remove-idx="${idx}">Remove</button>
+      </li>`)
     .join("");
 
+  extractedList.querySelectorAll("[data-review-field]").forEach((input) => {
+    input.addEventListener("input", () => {
+      const item = pendingDeadlines[Number(input.dataset.reviewIdx)];
+      if (!item) return;
+      item[input.dataset.reviewField] = input.value;
+      if (input.dataset.reviewField === "courseId") item.courseCode = input.value;
+    });
+    input.addEventListener("change", () => {
+      const item = pendingDeadlines[Number(input.dataset.reviewIdx)];
+      if (item) item[input.dataset.reviewField] = input.value;
+    });
+  });
   extractedList.querySelectorAll("[data-remove-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       pendingDeadlines.splice(Number(btn.dataset.removeIdx), 1);
@@ -49,12 +113,77 @@ function renderExtracted() {
   });
 }
 
+function renderConflicts(conflicts) {
+  const card = document.getElementById("conflict-queue-card");
+  const list = document.getElementById("conflict-queue");
+  if (!card || !list) return;
+  card.hidden = !conflicts.length;
+  list.innerHTML = conflicts
+    .map((c) => `
+      <article class="card stack" style="background: var(--bg);">
+        <strong>${escapeHtml(c.courseId || "")} ${escapeHtml(c.title || "Deadline")}</strong>
+        ${c.hasCr
+          ? `<small>Approved CR: ${escapeHtml(c.crName || "your CR")}. ${c.canResolve ? "Pick the official date:" : "Only the CR can pick the official date."}</small>`
+          : `<small>${escapeHtml(c.noCrGuidance || "")}</small>`}
+        <div class="stack">
+          ${(c.options || []).map((o) => `
+            <div class="nav-actions" style="justify-content: space-between;">
+              <span>${escapeHtml(formatDue(o.dueAt).when)}<br />
+                <small>From ${escapeHtml(o.proposerName || "a classmate")}, ${escapeHtml(o.confirmations)} confirmation(s)${o.confirmedByCr ? ", CR confirmed" : ""}</small>
+              </span>
+              ${c.canResolve
+                ? `<button type="button" class="btn btn-primary btn-small"
+                    data-resolve-id="${escapeHtml(c.id)}"
+                    data-chosen-id="${escapeHtml(o.deadlineId)}"
+                    data-chosen-due="${escapeHtml(o.dueAt)}"
+                    data-chosen-title="${escapeHtml(o.title || c.title || "")}">Make official</button>`
+                : ""}
+            </div>`).join("")}
+        </div>
+      </article>`)
+    .join("");
+  list.querySelectorAll("[data-resolve-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        const res = await apiFetch(`/api/deadlines/${encodeURIComponent(btn.dataset.resolveId)}/resolve`, {
+          method: "POST",
+          body: JSON.stringify({
+            chosenDueAt: btn.dataset.chosenDue,
+            chosenTitle: btn.dataset.chosenTitle,
+            chosenDeadlineId: btn.dataset.chosenId,
+          }),
+        });
+        showToast(`Official date set. ${res.membersSynced ?? 0} classmate plan(s) updated.`, "success");
+        await loadDeadlinesAndPlan();
+      } catch (err) {
+        showToast(err.message, "error");
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+function renderClash(warnings) {
+  const card = document.getElementById("clash-card");
+  const list = document.getElementById("clash-warnings");
+  if (!card || !list) return;
+  card.hidden = !warnings.length;
+  list.innerHTML = warnings
+    .map((w) => `<p class="status-text">${escapeHtml(w.message)}</p>`)
+    .join("");
+}
+
 async function loadDeadlinesAndPlan() {
   const [dlRes, planRes] = await Promise.all([
     apiFetch("/api/tracker/deadlines"),
     apiFetch("/api/tracker/plan"),
   ]);
 
+  audiences = dlRes.audiences || audiences;
+  renderConflicts(dlRes.conflicts || []);
+  renderClash(dlRes.clashWarnings || planRes.plan?.clashWarnings || []);
+  updatePublishLabel();
   const deadlines = dlRes.deadlines || [];
   if (!deadlines.length) {
     deadlinesList.innerHTML = `<li class="status-text">No deadlines yet. Paste a class announcement above to add the first one for your section.</li>`;
@@ -73,6 +202,7 @@ async function loadDeadlinesAndPlan() {
               : "Needs 3 classmates, or your CR, to confirm this date.";
         const extra = `
           <small>${escapeHtml(statusHelp)} ${count} classmate${count === 1 ? "" : "s"} confirmed</small>
+          ${d.sourceText ? `<small>Source: ${escapeHtml(d.sourceText)}</small>` : ""}
           ${canConfirm ? `<button type="button" class="btn btn-secondary btn-small" data-confirm-id="${escapeHtml(d.id)}">This date is right</button>` : ""}`;
         return deadlineRow(d, extra);
       })
@@ -108,7 +238,7 @@ async function loadDeadlinesAndPlan() {
             <input type="checkbox" data-task-id="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
             <span class="task-text">
               <strong>${escapeHtml(t.title)}</strong>
-              <small>${escapeHtml(formatDue(t.date).when)}, ${escapeHtml(t.durationMins)} min${t.priority === "high" ? ", high priority" : ""}</small>
+              <small>${escapeHtml(formatDue(t.date).when)}, ${escapeHtml(t.durationMins)} min${t.priority === "high" ? ", high priority" : ""}${t.source === "group" ? ", group task" : ""}</small>
             </span>
           </label>
         `
@@ -129,6 +259,64 @@ async function loadDeadlinesAndPlan() {
       });
     });
   }
+}
+
+function updatePublishLabel() {
+  publishBtn.textContent = canPublishSelected()
+    ? "Share as confirmed"
+    : "Share for classmates to confirm";
+}
+
+function renderGuidanceForm(manual = {}) {
+  const wrap = document.getElementById("guidance-attendance");
+  if (!wrap || !ctx) return;
+  const saved = new Map((manual.attendance || []).map((r) => [r.courseId, r]));
+  wrap.innerHTML = (ctx.profile.courses || [])
+    .map((course) => {
+      const row = saved.get(course) || {};
+      return `
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="att-attended-${escapeHtml(course)}">${escapeHtml(course)} classes attended</label>
+            <input id="att-attended-${escapeHtml(course)}" class="input" type="number" min="0"
+              data-att-course="${escapeHtml(course)}" data-att-field="attended" value="${escapeHtml(row.attended ?? "")}" />
+          </div>
+          <div class="form-field">
+            <label for="att-total-${escapeHtml(course)}">${escapeHtml(course)} classes held so far</label>
+            <input id="att-total-${escapeHtml(course)}" class="input" type="number" min="0"
+              data-att-course="${escapeHtml(course)}" data-att-field="total" value="${escapeHtml(row.total ?? "")}" />
+          </div>
+        </div>`;
+    })
+    .join("");
+  const gpa = manual.gpa || {};
+  const set = (id, value) => {
+    const el = document.getElementById(id);
+    if (el && value !== undefined && value !== null) el.value = value;
+  };
+  set("gpa-current", gpa.current);
+  set("gpa-target", gpa.target);
+  set("gpa-credits-done", gpa.creditsDone);
+  set("gpa-credits-next", gpa.creditsNext);
+}
+
+function renderGuidance(result) {
+  const el = document.getElementById("guidance-result");
+  if (!el) return;
+  if (!result?.hasData) {
+    el.innerHTML = `<p class="status-text">No numbers entered yet, so no guidance is shown. Enter your own attendance or GPA numbers above.</p>`;
+    return;
+  }
+  el.innerHTML =
+    (result.attendance || []).map((a) => `<p class="status-text">${escapeHtml(a.message)}</p>`).join("") +
+    (result.gpa ? `<p class="status-text">${escapeHtml(result.gpa.message)}</p>` : "") +
+    `<p class="status-text">${escapeHtml(result.sourceNote || "")}</p>`;
+}
+
+async function loadGuidance() {
+  const result = await apiFetch("/api/tracker/academic-guidance");
+  renderGuidanceForm(result.manual || {});
+  renderGuidance(result);
 }
 
 async function init() {
@@ -163,23 +351,35 @@ async function init() {
   // Sensible default: whole section until the announcement names one course.
   if (cohorts.length) sectionSelect.value = `whole:${cohorts[0]}`;
 
-  const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
-  publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
   const updateAudienceHelp = () => {
     const value = sectionSelect.value || "";
     const who = value.startsWith("whole:")
       ? `Everyone in ${value.slice("whole:".length)}, across all courses, will see this.`
       : `Only your ${courseOfSection(value) || "course"} section (${value}) will see this.`;
-    const trust = isCr
-      ? "As CR, your dates are shared as confirmed."
-      : "Your dates start as not confirmed yet. They become confirmed when 3 classmates or your CR confirm them.";
+    const audience = audienceFor(value);
+    const trust = canPublishSelected()
+      ? "As the approved CR, your dates are shared as confirmed."
+      : audience && !audience.hasCr
+        ? `Your dates start as not confirmed yet. ${audience.noCrGuidance || ""}`
+        : "Your dates start as not confirmed yet. They become confirmed when 3 classmates or your CR confirm them.";
     if (audienceHelp) audienceHelp.textContent = `${who} ${trust}`;
+    updatePublishLabel();
   };
+  ctx.updateAudienceHelp = updateAudienceHelp;
   sectionSelect.addEventListener("change", updateAudienceHelp);
   updateAudienceHelp();
-  ctx.updateAudienceHelp = updateAudienceHelp;
 
+  const manualCourse = document.getElementById("manual-course");
+  if (manualCourse) {
+    manualCourse.innerHTML = [...courses, "GENERAL"]
+      .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
+      .join("");
+  }
+  renderGuidanceForm();
+  loadGuidance().catch(() => {});
+  renderAiBudget();
   await loadDeadlinesAndPlan();
+  updateAudienceHelp();
 }
 
 extractForm?.addEventListener("submit", async (e) => {
@@ -213,7 +413,9 @@ extractForm?.addEventListener("submit", async (e) => {
         sectionId: sectionSelect.value?.startsWith("whole:") ? null : sectionSelect.value || null,
       }),
     });
-    pendingDeadlines = res.deadlines || [];
+    pendingSource = res.sourceText || text || "";
+    pendingDeadlines = (res.deadlines || []).map((d) => ({ ...d, sourceText: pendingSource }));
+    renderAiBudget();
     const foundCourses = [...new Set(pendingDeadlines.map((d) => d.courseId).filter(Boolean))];
     if (foundCourses.length === 1) {
       const match = (ctx.profile.sectionIds || []).find((sectionId) =>
@@ -237,7 +439,14 @@ publishBtn?.addEventListener("click", async () => {
   const sectionId = sectionSelect.value;
   if (!sectionId || !pendingDeadlines.length) return;
   const fallbackCourse = ctx.profile.courses?.[0] || "GENERAL";
-  const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
+  const isCr = canPublishSelected();
+  const invalid = pendingDeadlines.find(
+    (d) => !String(d.title || "").trim() || !d.dueAt || !(d.courseId || d.courseCode)
+  );
+  if (invalid) {
+    showToast("Every deadline needs a title, course and due date and time before sharing.", "error");
+    return;
+  }
   const endpoint = isCr
     ? `/api/sections/${encodeURIComponent(sectionId)}/deadlines/publish`
     : `/api/sections/${encodeURIComponent(sectionId)}/deadlines/propose`;
@@ -254,10 +463,12 @@ publishBtn?.addEventListener("click", async () => {
           dueAt: d.dueAt,
           topics: d.topics || [],
           notes: d.notes || "",
+          sourceText: d.sourceText || pendingSource || "",
         })),
       }),
     });
     pendingDeadlines = [];
+    pendingSource = "";
     renderExtracted();
     announcementInput.value = "";
     screenshotInput.value = "";
@@ -272,7 +483,70 @@ publishBtn?.addEventListener("click", async () => {
 
 clearExtractBtn?.addEventListener("click", () => {
   pendingDeadlines = [];
+  pendingSource = "";
   renderExtracted();
+});
+
+document.getElementById("manual-form")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const title = document.getElementById("manual-title").value.trim();
+  const dueAt = document.getElementById("manual-due").value;
+  if (!title || !dueAt) {
+    showToast("Add a title and a due date and time first.", "error");
+    return;
+  }
+  pendingDeadlines.push({
+    title,
+    type: document.getElementById("manual-type").value,
+    courseId: document.getElementById("manual-course").value,
+    dueAt,
+    topics: [],
+    notes: "",
+    sourceText: "Added by hand.",
+  });
+  if (!pendingSource) pendingSource = "Added by hand. Check it before sharing.";
+  renderExtracted();
+  document.getElementById("extracted-preview")?.scrollIntoView({ behavior: "smooth" });
+  showToast("Added to review. Check it, then share.", "success");
+});
+
+document.getElementById("guidance-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const attendance = [];
+  document.querySelectorAll("[data-att-course]").forEach((input) => {
+    let row = attendance.find((r) => r.courseId === input.dataset.attCourse);
+    if (!row) {
+      row = { courseId: input.dataset.attCourse, attended: 0, total: 0, targetPct: 75 };
+      attendance.push(row);
+    }
+    row[input.dataset.attField] = Number(input.value) || 0;
+  });
+  const num = (id) => {
+    const value = document.getElementById(id)?.value;
+    return value === "" || value === undefined ? null : Number(value);
+  };
+  const current = num("gpa-current");
+  const target = num("gpa-target");
+  try {
+    const result = await apiFetch("/api/tracker/academic-guidance", {
+      method: "PUT",
+      body: JSON.stringify({
+        attendance: attendance.filter((r) => r.total > 0),
+        gpa: current !== null && target !== null
+          ? {
+              current,
+              target,
+              creditsDone: num("gpa-credits-done") || 0,
+              creditsNext: num("gpa-credits-next") || 0,
+            }
+          : null,
+      }),
+    });
+    renderGuidance(result);
+    showToast("Your numbers are saved", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 });
 
 rebuildPlanBtn?.addEventListener("click", async () => {

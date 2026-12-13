@@ -134,6 +134,48 @@ async def send_otp_email(settings: Settings, recipient: str, code: str, uni_name
         ) from exc
 
 
+def build_conflict_alert_message(
+    sender: str, recipient: str, name: str, conflicts: list[dict[str, Any]]
+) -> EmailMessage:
+    """CR alert that competing dates wait for a decision. Opt-in only."""
+    msg = EmailMessage()
+    count = len(conflicts)
+    msg["Subject"] = f"lockedin: {count} deadline date{'s' if count != 1 else ''} {'need' if count != 1 else 'needs'} your decision"
+    msg["From"] = sender
+    msg["To"] = recipient
+    lines = []
+    for conflict in conflicts:
+        options = ", ".join(
+            f"{o.get('dueAt') or ''} (from {o.get('proposerName') or 'a classmate'})"
+            for o in conflict.get("options") or []
+        )
+        lines.append(
+            f"- {conflict.get('title') or 'Deadline'}"
+            f"{f' ({conflict.get('courseId')})' if conflict.get('courseId') else ''}: {options}"
+        )
+    first_name = (name or "").strip().split(" ")[0]
+    greeting = f"Hi {first_name}," if first_name else "Hi,"
+    msg.set_content(
+        f"{greeting}\n\n"
+        "Classmates shared different dates and, as the approved CR, you pick "
+        "the official one:\n\n"
+        + "\n".join(lines)
+        + "\n\nOpen lockedin Calendar and use the conflict queue to choose. "
+        "Until you do, the disputed date stays out of everyone's plan.\n"
+        "You are getting this because you turned on CR conflict email alerts "
+        "in your lockedin profile. Turn it off there any time.\n"
+    )
+    return msg
+
+
+async def send_conflict_alert_email(
+    settings: Settings, recipient: str, name: str, conflicts: list[dict[str, Any]]
+) -> None:
+    sender = (settings.smtp_from or settings.smtp_user).strip()
+    message = build_conflict_alert_message(sender, recipient, name, conflicts)
+    await asyncio.to_thread(_send_message_via_smtp_sync, settings, message)
+
+
 async def send_deadline_reminder_email(
     settings: Settings, recipient: str, name: str, deadlines: list[dict[str, Any]]
 ) -> None:

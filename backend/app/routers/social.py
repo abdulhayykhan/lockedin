@@ -124,6 +124,8 @@ async def update_my_profile(
         updates["privacy"] = req.privacy.model_dump()
     if req.emailDeadlineReminders is not None:
         updates["emailDeadlineReminders"] = req.emailDeadlineReminders
+    if req.emailConflictAlerts is not None:
+        updates["emailConflictAlerts"] = req.emailConflictAlerts
 
     db.collection("users").document(user.uid).update(updates)
     profile.update(updates)

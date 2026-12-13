@@ -68,10 +68,24 @@ class GroupSplitResult(BaseModel):
 
 
 class GroupTaskUpdateRequest(BaseModel):
-    """Update a group task's status or owner."""
+    """Edit a group task: status, owner, title, description, date, estimate."""
 
     status: Optional[Literal["todo", "in_progress", "done"]] = None
     ownerUid: Optional[str] = Field(default=None, max_length=128)
+    title: Optional[str] = Field(default=None, min_length=2, max_length=160)
+    description: Optional[str] = Field(default=None, max_length=400)
+    dueAt: Optional[str] = Field(default=None, max_length=64)
+    estimatedHours: Optional[float] = Field(default=None, ge=0.5, le=40.0)
+
+
+class GroupTaskCreateRequest(BaseModel):
+    """Add a task to a group by hand."""
+
+    title: str = Field(..., min_length=2, max_length=160)
+    description: str = Field(default="", max_length=400)
+    ownerUid: Optional[str] = Field(default=None, max_length=128)
+    dueAt: Optional[str] = Field(default=None, max_length=64)
+    estimatedHours: float = Field(default=2.0, ge=0.5, le=40.0)
 
 
 class AcceptInviteLinkRequest(BaseModel):

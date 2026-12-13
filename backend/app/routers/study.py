@@ -8,8 +8,8 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from app.agents import exam_prep, quiz_generator, study_tutor
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
-from app.models.study import AskRequest, ExamPrepRequest, QuizRequest
-from app.services import retrieval, tracker_service
+from app.models.study import AskRequest, ExamPrepRequest, QuizRequest, RevisionDayToggleRequest
+from app.services import flow_b, retrieval, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 from app.rate_limit import enforce_llm_rate_limit
 from app.services.user_flow import contributor_name_for, study_coverage
@@ -233,6 +233,47 @@ async def list_quizzes(
     return {"quizzes": quizzes[:20], "attempts": attempts[:20]}
 
 
+@router.get("/weak-topics")
+async def get_weak_topics(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Weak topics per course from the student's own quiz attempts."""
+    profile = load_profile(db, user.uid)
+    attempts = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("quizAttempts")
+        .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(200)
+        .stream()
+        if (s.to_dict() or {}).get("uniId") in (None, profile["uniId"])
+    ]
+    return {"courses": flow_b.weak_topics_by_course(attempts)}
+
+
+def _confirmed_exams(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
+    """Confirmed Calendar exams the student can prefill exam prep from."""
+    enrolled = set(profile.get("courses") or [])
+    exams = []
+    for d in tracker_service.list_user_deadlines(db, profile):
+        if d.get("status") != "confirmed" or d.get("type") not in ("midterm", "final"):
+            continue
+        if enrolled and d.get("courseId") not in enrolled:
+            continue
+        exams.append(
+            {
+                "deadlineId": d.get("id"),
+                "courseId": d.get("courseId"),
+                "title": d.get("title"),
+                "type": d.get("type"),
+                "examDate": str(d.get("dueAt") or "")[:10],
+                "dueAt": d.get("dueAt"),
+            }
+        )
+    exams.sort(key=lambda e: e["examDate"])
+    return exams
+
+
 @router.post("/exam-prep", dependencies=[Depends(enforce_llm_rate_limit)])
 async def start_exam_prep(
     req: ExamPrepRequest,
@@ -249,6 +290,34 @@ async def start_exam_prep(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You are not enrolled in that course.",
         )
+
+    from datetime import date, timedelta
+
+    try:
+        exam_day = date.fromisoformat(req.examDate[:10])
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Use an exam date like 2026-12-19.")
+    # One day of slack for timezone differences between phone and server.
+    if exam_day < date.fromisoformat(tracker_service.today_iso()) - timedelta(days=1):
+        raise HTTPException(
+            status_code=400,
+            detail="That exam date is in the past. Pick the confirmed Calendar exam or a future date.",
+        )
+    if req.deadlineId:
+        match = next(
+            (e for e in _confirmed_exams(db, profile) if e["deadlineId"] == req.deadlineId),
+            None,
+        )
+        if match is None:
+            raise HTTPException(
+                status_code=400,
+                detail="That Calendar exam is not a confirmed exam for your sections.",
+            )
+        if match["courseId"] != req.courseId or match["examDate"] != req.examDate[:10]:
+            raise HTTPException(
+                status_code=400,
+                detail="The course and date must match the confirmed Calendar exam you picked.",
+            )
 
     course_label = f"{course['code']} {course['title']}"
     passages = await retrieval.retrieve_study_context(
@@ -289,6 +358,20 @@ async def start_exam_prep(
         )
 
     ep_ref = db.collection("examPlans").document(f"{user.uid}_{req.courseId}")
+    previous = ep_ref.get()
+    previous_done = {}
+    if previous.exists:
+        prev_doc = previous.to_dict() or {}
+        if prev_doc.get("examDate") == req.examDate:
+            previous_done = {
+                d.get("date"): bool(d.get("done"))
+                for d in prev_doc.get("revisionDays") or []
+            }
+    revision_days = []
+    for d in prep.revisionDays:
+        day_doc = d.model_dump()
+        day_doc["done"] = previous_done.get(day_doc.get("date"), bool(day_doc.get("done")))
+        revision_days.append(day_doc)
     ep_doc = {
         "id": ep_ref.id,
         "uid": user.uid,
@@ -298,7 +381,9 @@ async def start_exam_prep(
         "examTitle": req.examTitle,
         "examDate": req.examDate,
         "summary": prep.summary,
-        "revisionDays": [d.model_dump() for d in prep.revisionDays],
+        "revisionDays": revision_days,
+        "deadlineId": req.deadlineId,
+        "completedDays": sum(1 for d in revision_days if d.get("done")),
         "dailyQuizId": daily_quiz_id,
         "dailyQuiz": [q.model_dump() for q in prep.dailyQuiz],
         "updatedAt": now,
@@ -332,7 +417,43 @@ async def list_exam_prep(
         .stream()
     ]
     plans.sort(key=lambda p: p.get("examDate") or "")
-    return {"examPlans": plans}
+    for plan in plans:
+        days = plan.get("revisionDays") or []
+        plan["completedDays"] = sum(1 for d in days if d.get("done"))
+        plan["totalDays"] = len(days)
+    profile = load_profile(db, user.uid)
+    return {"examPlans": plans, "confirmedExams": _confirmed_exams(db, profile)}
+
+
+@router.patch("/exam-prep/{plan_id}/days/{day}")
+async def toggle_revision_day(
+    plan_id: str,
+    day: int,
+    req: RevisionDayToggleRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Mark one revision day done or not done. Own plan only."""
+    profile = load_profile(db, user.uid)
+    ref = db.collection("examPlans").document(plan_id)
+    snap = ref.get()
+    plan = snap.to_dict() if snap.exists else None
+    if not plan or plan.get("uid") != user.uid or plan.get("uniId") != profile["uniId"]:
+        raise HTTPException(status_code=404, detail="Exam plan not found.")
+    days = list(plan.get("revisionDays") or [])
+    matched = False
+    for entry in days:
+        if entry.get("day") == day:
+            entry["done"] = req.done
+            matched = True
+    if not matched:
+        raise HTTPException(status_code=404, detail="Revision day not found.")
+    completed = sum(1 for d in days if d.get("done"))
+    ref.update({"revisionDays": days, "completedDays": completed, "updatedAt": utc_now()})
+    plan["revisionDays"] = days
+    plan["completedDays"] = completed
+    plan["totalDays"] = len(days)
+    return {"examPlan": {"id": snap.id, **plan}}
 
 
 @router.get("/coverage")

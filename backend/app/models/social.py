@@ -31,6 +31,8 @@ class ProfileUpdateRequest(BaseModel):
     privacy: Optional[PrivacySettings] = None
     # Opt-in only; absent/False means no deadline reminder emails are sent.
     emailDeadlineReminders: Optional[bool] = None
+    # Opt-in only; absent/False means conflict alerts stay in-app for the CR.
+    emailConflictAlerts: Optional[bool] = None
 
 
 class ConnectionRequestPayload(BaseModel):

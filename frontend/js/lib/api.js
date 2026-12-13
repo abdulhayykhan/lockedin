@@ -29,7 +29,14 @@ export async function apiFetch(path, options = {}) {
 
   if (!response.ok) {
     const text = await response.text();
-    throw new ApiError(errorMessage(text, response.status), response.status, text);
+    const retryAfter = Number(response.headers.get("Retry-After")) || null;
+    let message = errorMessage(text, response.status);
+    if (response.status === 429 && retryAfter && !message.includes("seconds")) {
+      message += ` Try again in about ${retryAfter} seconds.`;
+    }
+    const error = new ApiError(message, response.status, text);
+    error.retryAfter = retryAfter;
+    throw error;
   }
 
   if (response.status === 204) {
@@ -52,6 +59,7 @@ function errorMessage(text, status) {
   try {
     const parsed = JSON.parse(text);
     if (typeof parsed.detail === "string") return parsed.detail;
+    if (parsed.detail && typeof parsed.detail.message === "string") return parsed.detail.message;
     if (Array.isArray(parsed.detail) && parsed.detail[0]?.msg) {
       return parsed.detail.map((d) => d.msg).join("; ");
     }
