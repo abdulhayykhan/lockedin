@@ -23,7 +23,7 @@ from app.agents.runs import new_run_id, record_run, utc_now
 from app.auth import CurrentUser
 from app.config import get_settings
 from app.models.vault import IngestRequest, OrganizerResult
-from app.services import chunking, embeddings, storage, text_extract
+from app.services import chunking, embeddings, file_blobs, storage, text_extract
 from app.services.vault_store import (
     CHUNKS,
     VAULT,
@@ -114,16 +114,30 @@ def validate_storage_path(path: str, user: CurrentUser, uni_id: str) -> None:
         )
 
 
-def _load_content(req: IngestRequest, max_bytes: int) -> tuple[list[types.Part], str]:
-    """Return (parts for Gemini, plain text for chunking) for the item."""
+def resolve_upload_path(db: Any, storage_path: Optional[str], content_hash: Optional[str],
+                        user: CurrentUser, uni_id: str) -> Optional[str]:
+    """Resolve a fresh upload path (tenant-checked) or a deduped content hash."""
+    if storage_path:
+        validate_storage_path(storage_path, user, uni_id)
+        return storage_path
+    if content_hash:
+        blob = file_blobs.get_blob(db, content_hash)
+        if not blob:
+            raise HTTPException(status_code=400, detail="Upload the file again.")
+        return blob["storagePath"]
+    return None
+
+
+def _load_content(req: IngestRequest, max_bytes: int, storage_path: str = "") -> tuple[list[types.Part], str, bytes]:
+    """Return (parts for Gemini, plain text for chunking, raw file bytes)."""
     if req.kind == "note":
         text = req.text or ""
-        return [types.Part(text=f"Student note:\n{text}")], text
+        return [types.Part(text=f"Student note:\n{text}")], text, b""
     if req.kind == "link":
         text = f"{req.title or ''}\n{req.url}".strip()
-        return [types.Part(text=f"Link added by the student: {req.url}\nTitle: {req.title or '(none)'}")], text
+        return [types.Part(text=f"Link added by the student: {req.url}\nTitle: {req.title or '(none)'}")], text, b""
 
-    data = storage.read_bytes(req.storagePath, max_bytes)
+    data = storage.read_bytes(storage_path or req.storagePath or "", max_bytes)
     mime = (req.mimeType or "").lower()
     text = text_extract.extract_text(data, mime)
     if text_extract.gemini_reads_inline(mime):
@@ -132,7 +146,7 @@ def _load_content(req: IngestRequest, max_bytes: int) -> tuple[list[types.Part],
         parts = [types.Part(text=f"File text ({req.fileName}):\n{text[:MAX_PROMPT_TEXT_CHARS]}")]
     else:
         parts = [types.Part(text=f"File name: {req.fileName} (content could not be read)")]
-    return parts, text
+    return parts, text, data
 
 
 def _fallback_title(req: IngestRequest) -> str:
@@ -197,8 +211,17 @@ async def ingest_vault_item(
     max_bytes = settings.max_upload_mb * 1024 * 1024
     courses = load_user_courses(db, profile)
 
+    resolved_path = req.storagePath
     if req.kind == "file":
-        validate_storage_path(req.storagePath or "", user, uni_id)
+        if (req.mimeType or "").lower() not in storage.ALLOWED_MIME_TYPES:
+            raise HTTPException(status_code=415, detail="This file type is not supported.")
+        if req.storagePath:
+            validate_storage_path(req.storagePath, user, uni_id)
+        elif req.contentHash:
+            blob = file_blobs.get_blob(db, req.contentHash)
+            if not blob:
+                raise HTTPException(status_code=400, detail="Upload the file again.")
+            resolved_path = blob["storagePath"]
         if req.sizeBytes is not None and req.sizeBytes > max_bytes:
             raise HTTPException(
                 status_code=413,
@@ -221,7 +244,8 @@ async def ingest_vault_item(
         "fileName": req.fileName,
         "mimeType": req.mimeType,
         "sizeBytes": req.sizeBytes,
-        "storagePath": req.storagePath,
+        "storagePath": resolved_path,
+        "contentHash": req.contentHash,
         "url": str(req.url) if req.url else None,
         "text": req.text if req.kind == "note" else None,
         "visibility": "private",
@@ -240,12 +264,26 @@ async def ingest_vault_item(
     undo_run_id: Optional[str] = None
 
     try:
-        parts, text = _load_content(req, max_bytes)
+        parts, text, raw = _load_content(req, max_bytes, resolved_path or "")
+        if req.kind == "file":
+            digest = file_blobs.content_hash(raw)
+            if req.contentHash and digest != req.contentHash:
+                raise HTTPException(status_code=400, detail="Uploaded file does not match its content hash.")
+            canonical = file_blobs.register_blob(db, digest, resolved_path or "", len(raw))
+            item.update({"storagePath": canonical, "contentHash": digest, "sizeBytes": len(raw)})
+            item_ref.update({"storagePath": canonical, "contentHash": digest, "sizeBytes": len(raw)})
+    except HTTPException:
+        item_ref.delete()
+        raise
     except ValueError as exc:  # too large
         item_ref.delete()
+        if req.storagePath:
+            storage.delete_blob(req.storagePath)
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except Exception as exc:
         item_ref.delete()
+        if req.storagePath:
+            storage.delete_blob(req.storagePath)
         logger.exception("Could not read uploaded file")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

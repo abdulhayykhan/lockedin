@@ -41,6 +41,7 @@ class GroupSplitRequest(BaseModel):
 
     briefText: Optional[str] = Field(default=None, max_length=30000)
     storagePath: Optional[str] = Field(default=None, max_length=500)
+    contentHash: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     mimeType: Optional[str] = Field(default=None, max_length=120)
     dueAt: Optional[str] = Field(default=None, max_length=64)
 

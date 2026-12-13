@@ -137,6 +137,7 @@ class IngestRequest(BaseModel):
 
     kind: ItemKind
     storagePath: Optional[str] = Field(default=None, max_length=600)
+    contentHash: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     fileName: Optional[str] = Field(default=None, max_length=255)
     mimeType: Optional[str] = Field(default=None, max_length=150)
     sizeBytes: Optional[int] = Field(default=None, ge=0)
@@ -148,8 +149,8 @@ class IngestRequest(BaseModel):
 
     @model_validator(mode="after")
     def _required_fields(self) -> "IngestRequest":
-        if self.kind == "file" and not (self.storagePath and self.fileName and self.mimeType):
-            raise ValueError("File items need storagePath, fileName and mimeType.")
+        if self.kind == "file" and not ((self.storagePath or self.contentHash) and self.fileName and self.mimeType):
+            raise ValueError("File items need storagePath or contentHash, fileName and mimeType.")
         if self.kind == "link" and not self.url:
             raise ValueError("Link items need a url.")
         if self.kind == "note" and not (self.text and self.text.strip()):

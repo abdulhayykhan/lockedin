@@ -73,7 +73,7 @@ The Vault is your personal library. Everything you add is filed for you.
 
 ### Add material
 
-- **Drop files here or choose files** to upload PDFs, slides, and documents (up to **10 MB** each).
+- **Drop files here or choose files** to upload PDFs, slides, and documents (up to **5 MB** each).
 - **Add link** for a useful web page or video.
 - **Note** to type or paste your own notes.
 
@@ -193,7 +193,7 @@ Everything you share beyond private, including vault shares, section notes, feed
 
 ## ⚖️ Limits, honestly
 
-- **Uploads:** up to **10 MB** per file.
+- **Uploads:** up to **5 MB** per file. If a classmate already uploaded the identical file, it is stored once and linked to your vault.
 - **AI usage:** fair-use limits per student protect the shared quota for everyone. If you hit a limit, wait a few minutes and try again.
 - **Free service:** lockedin runs on free tiers with no credit card. If a daily quota runs out, the affected feature pauses until it resets. Your data stays safe, and features come back on their own.
 
@@ -211,7 +211,7 @@ lockedin accepts verified email domains from 13 Karachi universities. Make sure 
 Update them from your profile setup. Your section space, deadlines, and shared material follow your section, so fix this before sharing anything.
 
 **My upload failed.**
-Check the file is under 10 MB and is a study file such as a PDF, slide deck, or document. On a weak connection, retry once. If the file is a scanned image with no readable text, summaries and search may be limited.
+Check the file is under 5 MB and is a study file such as a PDF, slide deck, or document. On a weak connection, retry once. If the file is a scanned image with no readable text, summaries and search may be limited.
 
 **The tutor's answer looks wrong or thin.**
 The tutor answers from your vault and shared section material. Upload the missing lecture, check the cited sources, and ask a more specific question. Treat answers as study help, and verify against your course material before an exam.

@@ -64,7 +64,8 @@ lockedin is a multi-tenant platform for Karachi university students. Thirteen un
 | :--- | :--- |
 | Student browser | Runs the webapp; signs in, uploads files directly to storage, calls the backend same-origin |
 | Vercel Hobby | Hosts frontend and backend together; backend functions pinned to Mumbai (`bom1`); scheduled jobs for planner and reminders |
-| Firebase Spark | Auth, Firestore database, and Storage in `asia-south1` |
+| Firebase Spark | Auth and Firestore database in `asia-south1` |
+| Supabase | Private Storage bucket for uploaded files (Firebase Cloud Storage now requires the Blaze plan) |
 | Google AI Studio (Gemini) | Primary language models and embeddings on an unbilled key |
 | Groq | Fallback language model when Gemini is rate limited |
 | Brevo | Transactional email for one-time sign-in codes |
@@ -74,7 +75,7 @@ The public share link, https://lockedin-khi.web.app, redirects to the primary ap
 
 ## 3. High-level architecture
 
-Frontend and backend ship together from one origin on Vercel, with backend functions in Mumbai (`bom1`) next to the data layer in `asia-south1`. Files never pass through the API server; they upload directly from the browser to Storage.
+Frontend and backend ship together from one origin on Vercel, with backend functions in Mumbai (`bom1`) next to the data layer in `asia-south1`. Files never pass through the API server; they upload directly from the browser to a private Supabase Storage bucket through signed URLs.
 
 ```mermaid
 flowchart TB
@@ -90,7 +91,7 @@ flowchart TB
         AUTH["Auth<br/>verified university email + OTP"]
         FS[("Firestore<br/>tenant-isolated data")]
         VEC["Vector search<br/>768-dim find_nearest"]
-        ST["Storage<br/>direct uploads, 10 MB"]
+        ST["Supabase Storage<br/>signed uploads, 5 MB"]
     end
     subgraph AI["AI providers, free tier"]
         GEM["Gemini 3.5 Flash and Flash-Lite<br/>embeddings, 768 dims"]
@@ -116,7 +117,7 @@ flowchart TB
 | Agent runtime | Google ADK with schema-validated outputs | 14 implemented agents: 13 language-model agents plus deterministic Section Sync, coordinated by an Orchestrator | Live |
 | Identity | Firebase Auth plus one-time codes by email | Verified university email sign-in; optional password for return visits | Live |
 | Database | Firestore, `asia-south1` | Tenant-isolated application data and 768-dimension study vectors | Live |
-| File storage | Firebase Storage, `asia-south1` | Tenant-scoped uploaded files, direct browser uploads, 10 MB cap | Live |
+| File storage | Supabase Storage, private bucket | Tenant-scoped uploaded files, signed direct browser uploads, 5 MB cap, identical files stored once by content hash | Live |
 | Primary AI | Gemini 3.5 Flash and Flash-Lite, Gemini embeddings | Reasoning, filing, digests, extraction, tutoring, quizzes, moderation, embeddings | Live |
 | Fallback AI | Groq `openai/gpt-oss-20b` | Keeps agent features working when Gemini is rate limited | Live |
 | Email delivery | Brevo SMTP | One-time sign-in codes that reach strict university inboxes | Live |
@@ -131,7 +132,7 @@ Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning su
 | Flow | Path | Notes |
 | :--- | :--- | :--- |
 | Sign in | Browser requests a code, Brevo emails it to the university inbox, backend verifies it, Firebase Auth session begins | Codes are hashed, single-use, short-lived, attempt-limited, with resend cooldown and per-address throttling |
-| Upload and file | Browser uploads directly to Storage, backend records the item, Organizer files it, Lecture Digest enriches it, passages are embedded | 10 MB cap, study file types only, no overwrite; filing is reversible from Activity |
+| Upload and file | Browser uploads directly to private storage through a signed URL, backend records the item, Organizer files it, Lecture Digest enriches it, passages are embedded | 5 MB cap, study file types only, no overwrite; filing is reversible from Activity |
 | Announcement to calendar | CR or student pastes announcement, Deadline Tracker extracts, review, Section Sync distributes, Planner and Reminder update | Student proposals need classmate or CR confirmation; conflicts are flagged |
 | Study question | Backend embeds the question, vector search finds closest passages, permission filter applies, Study Tutor answers with citations | Retrieval details in section 8 |
 | Sharing | Student shares beyond private, Moderation checks, item becomes visible at Section or University level | Fail-closed: if the check cannot run, sharing pauses |
@@ -143,13 +144,13 @@ Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning su
 | :--- | :--- |
 | Verified identity only | Every account is tied to a university email address confirmed with a one-time code. Codes are stored hashed, are single-use, and expire quickly |
 | Tenant isolation | Every record carries its university identity. Sections, vault items, and communities never leak across campuses |
-| No direct client writes | Application data changes only through the backend, where role, membership, and validation are enforced. Database and storage rules enforce the same boundaries at the data layer |
+| No direct client writes | Application data changes only through the backend, where role, membership, and validation are enforced. Database rules and the private bucket enforce the same boundaries at the data layer |
 | Role-based access | Students, CRs, university admins, and platform admins have separate powers. CR powers apply only to their own section |
 | Fail-closed moderation | Anything shared beyond private is checked before publishing. If the safety check cannot run, sharing stops instead of publishing unchecked content |
 | Privacy stripping | A student's private record is readable only by that student. Peer cards omit email, weak topics, section memberships, and privacy settings |
 | Auditability and Undo | Every agent run is written to a transparent activity log. Reversible actions such as vault refiling and sharing changes can be undone in one click |
 | Cross-origin policy | Explicit allowlist of the production, share-link, and local development origins; no wildcard |
-| Upload constraints | Tenant-scoped storage paths, 10 MB cap, study file type allowlist, no overwrite of existing files |
+| Upload constraints | Tenant-scoped storage paths, 5 MB cap, study file type allowlist, no overwrite of existing files |
 
 ## 7. Data and files
 
@@ -158,7 +159,7 @@ Descriptive level only, per document conventions.
 | Store | Contents | Notes |
 | :--- | :--- | :--- |
 | Firestore | Users and profiles, universities and communities, courses and sections, vault items and their text passages with 768-dimension vectors, deadlines and plans, groups and tasks, feed posts and comments, rooms and messages, agent run log, reports, sign-in code records | Tenant-isolated by university identity on every record; region `asia-south1` |
-| Storage | Uploaded study files under tenant-scoped paths | Direct browser upload bypasses the API body limit; 10 MB cap enforced by rules |
+| Storage | Uploaded study files under tenant-scoped paths in a private Supabase bucket | Signed direct browser upload bypasses the API body limit; 5 MB cap enforced by the backend and the bucket |
 | Browser | Theme preference and session state | No application data is authoritative in the browser |
 
 Production data policy: real student data only. Demo and testing data were removed before the DUET pilot, and new campuses start clean with their own catalog seeding at pilot start.
@@ -218,7 +219,7 @@ Free tiers do not guarantee uptime. The honest failure mode is pause, not bill, 
 | # | Decision | Rationale | Trade-off |
 | :---: | :--- | :--- | :--- |
 | AD-01 | Frontend and backend same-origin on Vercel | One deployment, no cross-origin friction, functions in Mumbai next to `asia-south1` data | Hosting is a beta multi-service setup on a hobby plan; commercial scale requires a paid plan |
-| AD-02 | Direct browser-to-storage uploads | Bypasses API body limits, keeps large PDFs off the backend | Upload validation leans on storage rules plus backend recording |
+| AD-02 | Direct browser-to-storage uploads through signed URLs | Bypasses API body limits, keeps PDFs off the backend, works without a billing card | Backend must issue and authorize every upload and download URL |
 | AD-03 | No direct client writes | Every change passes identity, tenancy, and validation checks in one place | Backend is on the path for every mutation |
 | AD-04 | Tenant isolation by university identity | Campus data never leaks; new universities are configuration, not code | Cross-university features must be designed as explicit exceptions |
 | AD-05 | Fail-closed moderation | Unchecked content never publishes, even during AI outages | Sharing pauses when the safety check cannot run |

@@ -162,7 +162,7 @@ flowchart TB
         AUTH["Auth<br/>verified university email + OTP"]
         FS[("Firestore<br/>tenant-isolated data")]
         VEC["Vector search<br/>768-dim find_nearest"]
-        ST["Storage<br/>direct uploads, 10 MB"]
+        ST["Supabase Storage<br/>signed uploads, 5 MB"]
     end
 
     subgraph AI["🧠 AI providers, free tier"]
@@ -179,7 +179,7 @@ flowchart TB
     AGENTS -.->|"fallback"| GROQ
 ```
 
-**One origin, close to home.** The frontend and backend ship together on Vercel, with backend functions pinned to Mumbai (`bom1`), right next to Firestore in `asia-south1`. Files never pass through the API server. They upload directly from the browser to Storage, which keeps large PDFs fast and the backend light.
+**One origin, close to home.** The frontend and backend ship together on Vercel, with backend functions pinned to Mumbai (`bom1`), right next to Firestore in `asia-south1`. Files never pass through the API server. They upload directly from the browser to a private Supabase Storage bucket through short-lived signed URLs the backend issues after auth and tenant checks, which keeps PDFs fast and the backend light. Identical files are stored once by content hash.
 
 ---
 
@@ -192,7 +192,7 @@ flowchart TB
 | **Agents** | Google ADK, Gemini 3.5 Flash / Flash-Lite | Structured, schema-validated agent outputs |
 | **Embeddings** | Gemini Embedding, 768 dimensions | Semantic search over every student's material |
 | **Fallback AI** | Groq, openai/gpt-oss-20b | Study features survive Gemini rate-limit bursts |
-| **Data and auth** | Firebase Auth, Firestore, Storage | Verified identity, tenant isolation, vector search |
+| **Data and auth** | Firebase Auth, Firestore, Supabase Storage | Verified identity, tenant isolation, vector search |
 | **Email codes** | Brevo SMTP | Sign-in codes that reach strict university inboxes |
 | **Hosting** | Vercel Hobby, Firebase Hosting redirect | Same-origin app, shareable link, no credit card |
 | **Quality** | 126 backend tests, GitHub Actions CI | Pinned dependencies, verified on every change |

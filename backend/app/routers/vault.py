@@ -10,7 +10,8 @@ from app.agents import moderation, orchestrator
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.vault import IngestRequest, MoveRequest
-from app.services import storage
+from app.config import get_settings
+from app.services import file_blobs, storage
 from app.services.vault_store import (
     VAULT,
     course_fields,
@@ -26,6 +27,80 @@ from app.services.vault_store import (
 from app.rate_limit import enforce_llm_rate_limit
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
+
+
+class UploadUrlRequest(BaseModel):
+    fileName: str
+    mimeType: str
+    sizeBytes: int
+    contentHash: Optional[str] = None
+
+
+@router.post("/upload-url")
+async def upload_url(
+    payload: UploadUrlRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Issue a signed direct-upload URL, or report the file is already stored.
+
+    The browser uploads straight to the private Supabase bucket, so files
+    never pass through the API server or its body-size limit. Identical
+    content (same SHA-256) is stored once and shared by reference.
+    """
+    import re
+    import uuid
+
+    profile = load_profile(db, user.uid)
+    settings = get_settings()
+    if payload.mimeType.lower() not in storage.ALLOWED_MIME_TYPES:
+        raise HTTPException(status_code=415, detail="This file type is not supported.")
+    if payload.sizeBytes <= 0 or payload.sizeBytes > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Files must be {settings.max_upload_mb} MB or smaller.",
+        )
+    if payload.contentHash:
+        if not re.fullmatch(r"[0-9a-f]{64}", payload.contentHash):
+            raise HTTPException(status_code=400, detail="Invalid content hash.")
+        if file_blobs.get_blob(db, payload.contentHash):
+            return {"deduped": True, "contentHash": payload.contentHash}
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", payload.fileName).strip("_")[-120:] or "file"
+    path = f"tenants/{profile['uniId']}/users/{user.uid}/vault/{uuid.uuid4()}/{safe_name}"
+    try:
+        url = storage.create_signed_upload_url(path)
+    except storage.StorageNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"deduped": False, "storagePath": path, "uploadUrl": url}
+
+
+@router.get("/items/{item_id}/download-url")
+async def download_url(
+    item_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Short-lived signed download URL, only for viewers the sharing allows."""
+    profile = load_profile(db, user.uid)
+    snap = db.collection(VAULT).document(item_id).get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or not data.get("storagePath"):
+        raise HTTPException(status_code=404, detail="Item not found.")
+    visibility = data.get("visibility", "private")
+    allowed = data.get("uid") == user.uid or (
+        data.get("uniId") == profile["uniId"]
+        and (
+            visibility in ("university", "public")
+            or (visibility == "section" and data.get("sectionId") in (profile.get("sectionIds") or []))
+        )
+    )
+    if not allowed:
+        raise HTTPException(status_code=404, detail="Item not found.")
+    try:
+        return {"url": storage.create_signed_download_url(data["storagePath"])}
+    except storage.StorageNotConfigured as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
 
 MAX_LIST_ITEMS = 500
 
@@ -164,7 +239,6 @@ async def delete_item(
     """Delete an item, its search chunks and its stored file."""
     ref, data = get_owned_item(db, user.uid, item_id)
     delete_item_chunks(db, user.uid, item_id)
-    if data.get("storagePath"):
-        storage.delete_blob(data["storagePath"])
+    file_blobs.release_blob(db, data.get("contentHash"), data.get("storagePath"))
     ref.delete()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -112,6 +112,8 @@ def fake_storage(monkeypatch) -> FakeStorage:
 
     monkeypatch.setattr(storage, "read_bytes", fake.read_bytes)
     monkeypatch.setattr(storage, "delete_blob", fake.delete_blob)
+    monkeypatch.setattr(storage, "create_signed_upload_url", fake.create_signed_upload_url)
+    monkeypatch.setattr(storage, "create_signed_download_url", fake.create_signed_download_url)
     return fake
 
 

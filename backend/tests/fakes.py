@@ -263,3 +263,9 @@ class FakeStorage:
     def delete_blob(self, path: str) -> None:
         self.deleted.append(path)
         self.blobs.pop(path, None)
+
+    def create_signed_upload_url(self, path: str) -> str:
+        return f"https://storage.test/upload/{path}?token=fake"
+
+    def create_signed_download_url(self, path: str, expires_in: int = 300) -> str:
+        return f"https://storage.test/download/{path}?token=fake"

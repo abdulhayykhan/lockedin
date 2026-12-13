@@ -12,7 +12,7 @@ CHUNKS = "chunks"
 PUBLIC_ITEM_FIELDS = (
     "id", "uid", "uniId", "kind", "semester", "courseId", "courseCode", "courseTitle",
     "week", "title", "tags", "category", "fileName", "mimeType", "sizeBytes",
-    "storagePath", "url", "text", "summary", "keyPoints", "flashcards", "outline",
+    "url", "text", "summary", "keyPoints", "flashcards", "outline",
     "visibility", "status", "chunkCount", "filedBy", "confidence", "createdAt", "updatedAt",
 )
 

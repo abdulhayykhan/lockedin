@@ -1,18 +1,11 @@
-import {
-  deleteObject,
-  getDownloadURL,
-  ref as storageRef,
-  uploadBytes,
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 import { apiFetch } from "../lib/api.js";
-import { storage } from "../lib/firebase.js";
+import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_WEEK = 16;
 const EXTENSION_MIME = {
   pdf: "application/pdf",
@@ -336,30 +329,23 @@ async function uploadFile(file) {
     return;
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    showToast(`${file.name} is larger than 20 MB.`, "error");
+    showToast(`${file.name} is larger than 5 MB.`, "error");
     return;
   }
 
   const done = addPending(file.name);
-  const path = `tenants/${state.profile.uniId}/users/${state.user.uid}/vault/${crypto.randomUUID()}/${safeFileName(file.name)}`;
-  const fileRef = storageRef(storage, path);
-  let uploaded = false;
   try {
-    await uploadBytes(fileRef, file, { contentType: mimeType });
-    uploaded = true;
+    const uploaded = await uploadStudyFile(file, mimeType);
     const result = await ingest({
       kind: "file",
-      storagePath: path,
+      storagePath: uploaded.storagePath,
+      contentHash: uploaded.contentHash,
       fileName: file.name.slice(0, 255),
       mimeType,
       sizeBytes: file.size,
     });
     announceFiled(result);
   } catch (err) {
-    if (uploaded) {
-      // The backend did not keep the item; remove the orphaned upload.
-      deleteObject(fileRef).catch(() => {});
-    }
     showToast(`${file.name}: ${err.message}`, "error");
   } finally {
     done();
@@ -501,7 +487,7 @@ async function renderPreview(item) {
   }
   el.dialogPreview.innerHTML = `<p class="status-text">Loading preview…</p>`;
   try {
-    const url = await getDownloadURL(storageRef(storage, item.storagePath));
+    const { url } = await apiFetch(`/api/vault/items/${encodeURIComponent(item.id)}/download-url`);
     if (state.openItemId !== item.id) return;
     const safe = escapeHtml(url);
     if (item.mimeType === "application/pdf") {

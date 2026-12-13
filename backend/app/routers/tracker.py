@@ -9,7 +9,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from google.genai import types
 
 from app.agents import deadline_tracker, section_sync
-from app.agents.orchestrator import validate_storage_path
+from app.agents.orchestrator import resolve_upload_path
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.config import get_settings
@@ -54,14 +54,14 @@ def _job_authorized(x_scheduler_secret: Optional[str], authorization: Optional[s
 
 
 def _build_extract_parts(
-    req: DeadlineExtractRequest, user: CurrentUser, uni_id: str, max_bytes: int
+    db: Any, req: DeadlineExtractRequest, user: CurrentUser, uni_id: str, max_bytes: int
 ) -> list[types.Part]:
     parts: list[types.Part] = []
     if req.text and req.text.strip():
         parts.append(types.Part(text=f"Announcement / message text:\n{req.text.strip()}"))
-    if req.storagePath:
-        validate_storage_path(req.storagePath, user, uni_id)
-        data = storage.read_bytes(req.storagePath, max_bytes)
+    path = resolve_upload_path(db, req.storagePath, req.contentHash, user, uni_id)
+    if path:
+        data = storage.read_bytes(path, max_bytes)
         mime = (req.mimeType or "image/png").lower()
         if text_extract.gemini_reads_inline(mime):
             parts.append(types.Part.from_bytes(data=data, mime_type=mime))
@@ -88,7 +88,7 @@ async def extract_deadlines(
     uni_id = profile["uniId"]
     settings = get_settings()
     courses = load_user_courses(db, profile)
-    parts = _build_extract_parts(req, user, uni_id, settings.max_upload_mb * 1024 * 1024)
+    parts = _build_extract_parts(db, req, user, uni_id, settings.max_upload_mb * 1024 * 1024)
 
     result = await deadline_tracker.run(
         parts, courses, tracker_service.today_iso(), user.uid

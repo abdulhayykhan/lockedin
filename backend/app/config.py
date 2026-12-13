@@ -16,8 +16,14 @@ class Settings(BaseSettings):
     groq_fallback_model: str = "openai/gpt-oss-20b"
     embed_dimensions: int = 768
 
-    # Largest vault upload the backend will read and send to Gemini (inline limit ~20 MB).
-    max_upload_mb: int = 10
+    # Largest vault upload accepted (signed direct upload to Supabase Storage).
+    max_upload_mb: int = 5
+
+    # Supabase Storage holds uploaded files in a private bucket, because
+    # Firebase Cloud Storage now requires the Blaze plan. Server-side only.
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "lockedin-vault"
 
     firebase_project_id: str = "lockedin-karachi-2026"
     storage_bucket: str = "lockedin-karachi-2026.firebasestorage.app"

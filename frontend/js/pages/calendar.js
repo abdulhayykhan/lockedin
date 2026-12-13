@@ -1,6 +1,5 @@
-import { ref, uploadBytes } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 import { apiFetch } from "../lib/api.js";
-import { storage } from "../lib/firebase.js";
+import { uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
 import { deadlineRow, formatDue } from "../lib/format.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
@@ -150,12 +149,13 @@ extractForm?.addEventListener("submit", async (e) => {
   extractBtn.disabled = true;
   try {
     let storagePath = null;
+    let contentHash = null;
     let mimeType = null;
     if (file) {
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-      storagePath = `tenants/${ctx.profile.uniId}/users/${ctx.user.uid}/vault/tracker_${Date.now()}_${safeName}`;
       mimeType = file.type || "image/png";
-      await uploadBytes(ref(storage, storagePath), file);
+      const uploaded = await uploadStudyFile(file, mimeType);
+      storagePath = uploaded.storagePath;
+      contentHash = uploaded.contentHash;
     }
 
     const res = await apiFetch("/api/tracker/extract", {
@@ -163,6 +163,7 @@ extractForm?.addEventListener("submit", async (e) => {
       body: JSON.stringify({
         text: text || null,
         storagePath,
+        contentHash,
         mimeType,
         sectionId: sectionSelect.value || null,
       }),

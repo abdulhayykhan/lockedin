@@ -8,7 +8,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from google.genai import types
 
 from app.agents import group_project_manager, section_sync
-from app.agents.orchestrator import validate_storage_path
+from app.agents.orchestrator import resolve_upload_path
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.config import get_settings
@@ -187,9 +187,9 @@ async def split_group_brief(
     parts: list[types.Part] = []
     if req.briefText and req.briefText.strip():
         parts.append(types.Part(text=f"Assignment brief:\n{req.briefText.strip()}"))
-    if req.storagePath:
-        validate_storage_path(req.storagePath, user, uni_id)
-        data = storage.read_bytes(req.storagePath, settings.max_upload_mb * 1024 * 1024)
+    path = resolve_upload_path(db, req.storagePath, req.contentHash, user, uni_id)
+    if path:
+        data = storage.read_bytes(path, settings.max_upload_mb * 1024 * 1024)
         mime = (req.mimeType or "application/pdf").lower()
         if text_extract.gemini_reads_inline(mime):
             parts.append(types.Part.from_bytes(data=data, mime_type=mime))

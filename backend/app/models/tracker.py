@@ -46,6 +46,7 @@ class DeadlineExtractRequest(BaseModel):
 
     text: Optional[str] = Field(default=None, max_length=20000)
     storagePath: Optional[str] = Field(default=None, max_length=500)
+    contentHash: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     mimeType: Optional[str] = Field(default=None, max_length=120)
     sectionId: Optional[str] = Field(default=None, max_length=80)
 

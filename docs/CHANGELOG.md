@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | Abdul Hayy Khan |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-13 |
 
 ## Conventions
 
@@ -23,6 +23,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Verified | Every entry was checked on the live service, not only in code |
 
 ## Unreleased
+
+### Fixed
+
+- Vault uploads work again. Firebase Cloud Storage now requires the Blaze plan, so uploaded files moved to a private Supabase Storage bucket with signed upload and download URLs issued by the backend after auth and tenant checks. The per-file cap is now 5 MB, identical files are stored once by content hash, and extracted text and search chunks remain in Firestore.
 
 ### Added
 

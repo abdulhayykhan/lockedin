@@ -213,7 +213,8 @@ def test_delete_removes_item_chunks_and_file(client, db, fake_storage, stubs):
     assert client.delete(f"/api/vault/items/{item_id}", headers=auth("bob")).status_code == 404
     assert client.delete(f"/api/vault/items/{item_id}", headers=auth("alice")).status_code == 204
     assert db.all("vaultItems") == {} and db.all("chunks") == {}
-    assert fake_storage.deleted == [body["item"]["storagePath"]]
+    assert fake_storage.deleted == [f"{VAULT_PREFIX}item1/lecture9.pdf"]
+    assert "storagePath" not in body["item"]
     assert client.delete(f"/api/vault/items/{item_id}", headers=auth("alice")).status_code == 404
 
 

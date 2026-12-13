@@ -36,7 +36,7 @@ Where lockedin is, what happens next, and in what order. Pilot first, then scale
 | Real users | 3 real DUET students; production data is real only, all demo and testing data removed |
 | AI agents | 14 live of a 35-agent design |
 | Backend tests | 126 passing, run in continuous integration |
-| Stack | Vercel Hobby (Mumbai, bom1), Firebase Spark (asia-south1), Brevo sign-in codes, Gemini with Groq fallback, no credit card anywhere |
+| Stack | Vercel Hobby (Mumbai, bom1), Firebase Spark (asia-south1), Supabase Storage for uploads, Brevo sign-in codes, Gemini with Groq fallback, no credit card anywhere |
 | License posture | Proprietary, all rights reserved; startup scaling under consideration |
 
 ## 2. Now, next, later
