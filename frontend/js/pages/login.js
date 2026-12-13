@@ -7,7 +7,7 @@ import {
   verifyUniversitySignInCode,
   waitForAuthState,
 } from "../lib/auth.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 import { pendingInvitePath } from "../lib/invite.js";
 
 initTheme();
@@ -75,16 +75,19 @@ async function redirectIfSignedIn(user) {
 async function loadSupportedUniversities() {
   try {
     const data = await apiFetch("/api/tenants/universities", { auth: false });
-    unisList.innerHTML = (data.universities || [])
-      .map(
-        (u) =>
-          `<li><strong>${escapeHtml(u.shortName)}</strong> <span>${escapeHtml(
-            (u.domains || []).join(", ")
-          )}</span></li>`
+    unisList.replaceChildren(
+      ...(data.universities || []).map((u) =>
+        createEl("li", {}, [
+          createEl("strong", { text: u.shortName ?? "" }),
+          " ",
+          createEl("span", { text: (u.domains || []).join(", ") }),
+        ])
       )
-      .join("");
+    );
   } catch (err) {
-    unisList.innerHTML = `<li>Could not load university list (${escapeHtml(err.message)})</li>`;
+    unisList.replaceChildren(
+      createEl("li", { text: `Could not load university list (${err.message})` })
+    );
   }
 }
 

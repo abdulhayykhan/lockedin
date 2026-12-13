@@ -1,9 +1,9 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js";
 import { renderAiBudget } from "../lib/quota.js";
-import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js";
 
 initTheme();
 bindTopbarActions();
@@ -16,40 +16,71 @@ const detailEl = document.getElementById("group-detail");
 let ctx = null;
 let selectedGroupId = null;
 
+function statusText(text, className = "status-text") {
+  return createEl("p", { className, text });
+}
+
+function mutedSmall(text) {
+  return createEl("small", { text, style: { color: "var(--muted)" } });
+}
+
+function inviteCard(g) {
+  const meta =
+    `${g.createdByName || "A classmate"} invited you • ${g.sectionId || ""} • ` +
+    `${g.memberCount ?? 0} member(s)${g.dueAt ? ` • due ${String(g.dueAt).slice(0, 10)}` : ""}`;
+  return createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
+    createEl("div", {}, [
+      createEl("strong", { text: `Group invite: ${g.name ?? ""}` }),
+      createEl("br"),
+      mutedSmall(meta),
+    ]),
+    createEl("div", { className: "nav-actions" }, [
+      createEl("button", {
+        className: "btn btn-primary",
+        text: "Accept and join",
+        attrs: { type: "button" },
+        dataset: { acceptInvite: g.id },
+      }),
+      createEl("button", {
+        className: "btn btn-ghost",
+        text: "Decline",
+        attrs: { type: "button" },
+        dataset: { declineInvite: g.id },
+      }),
+    ]),
+  ]);
+}
+
+function groupCard(g) {
+  return createEl(
+    "button",
+    {
+      className: "card",
+      attrs: { type: "button" },
+      dataset: { groupId: g.id },
+      style: { textAlign: "left", cursor: "pointer", background: "var(--bg)" },
+    },
+    [
+      createEl("strong", { text: g.name ?? "" }),
+      createEl("br"),
+      mutedSmall(
+        `${g.sectionId ?? ""} • ${(g.members || []).length} members • Risk: ${g.riskLevel || "low"}`
+      ),
+    ]
+  );
+}
+
 async function loadGroups() {
   const res = await apiFetch("/api/groups");
   const groups = res.groups || [];
   const pendingInvites = res.pendingInvites || [];
-  const inviteCards = pendingInvites
-    .map(
-      (g) => `
-            <div class="card stack" style="background:var(--bg);">
-              <div>
-                <strong>Group invite: ${escapeHtml(g.name)}</strong><br />
-                <small style="color:var(--muted)">${escapeHtml(g.createdByName || "A classmate")} invited you • ${escapeHtml(g.sectionId || "")} • ${escapeHtml(g.memberCount ?? 0)} member(s)${g.dueAt ? ` • due ${escapeHtml(String(g.dueAt).slice(0, 10))}` : ""}</small>
-              </div>
-              <div class="nav-actions">
-                <button type="button" class="btn btn-primary" data-accept-invite="${escapeHtml(g.id)}">Accept and join</button>
-                <button type="button" class="btn btn-ghost" data-decline-invite="${escapeHtml(g.id)}">Decline</button>
-              </div>
-            </div>
-          `
-    )
-    .join("");
-  groupsListEl.innerHTML = inviteCards + (groups.length
-    ? groups
-        .map(
-          (g) => `
-            <button type="button" class="card" style="text-align:left;cursor:pointer;background:var(--bg);" data-group-id="${escapeHtml(g.id)}">
-              <strong>${escapeHtml(g.name)}</strong><br />
-              <small style="color:var(--muted)">${escapeHtml(g.sectionId)} • ${escapeHtml((g.members || []).length)} members • Risk: ${escapeHtml(g.riskLevel || "low")}</small>
-            </button>
-          `
-        )
-        .join("")
-    : pendingInvites.length
-      ? ""
-      : `<p class="status-text">No groups yet. Create one above, or open an invite link from a classmate.</p>`);
+  const nodes = [...pendingInvites.map(inviteCard), ...groups.map(groupCard)];
+  if (!nodes.length) {
+    nodes.push(
+      statusText("No groups yet. Create one above, or open an invite link from a classmate.")
+    );
+  }
+  groupsListEl.replaceChildren(...nodes);
 
   groupsListEl.querySelectorAll("[data-group-id]").forEach((btn) => {
     btn.addEventListener("click", () => openGroup(btn.dataset.groupId));
@@ -89,101 +120,223 @@ async function loadGroups() {
   });
 }
 
+function memberOptions(members, selectedUid) {
+  return members.map((m) => createOption(m.uid, m.name, m.uid === selectedUid));
+}
+
+function taskCard(t, group, members) {
+  const titleInput = createEl("input", {
+    className: "input",
+    attrs: { type: "text", maxlength: "160", "aria-label": "Task title" },
+    dataset: { taskTitle: t.id },
+    style: { flex: "1" },
+  });
+  titleInput.value = String(t.title ?? "");
+
+  const statusSelect = createEl(
+    "select",
+    {
+      className: "select",
+      attrs: { "aria-label": "Task status" },
+      dataset: { taskStatus: t.id },
+      style: { width: "auto" },
+    },
+    [
+      createOption("todo", "To do", t.status === "todo"),
+      createOption("in_progress", "In progress", t.status === "in_progress"),
+      createOption("done", "Done", t.status === "done"),
+    ]
+  );
+
+  const ownerSelect = createEl(
+    "select",
+    { className: "select", attrs: { "aria-label": "Task owner" }, dataset: { taskOwner: t.id } },
+    memberOptions(members, t.ownerUid)
+  );
+
+  const dueInput = createEl("input", {
+    className: "input",
+    attrs: { type: "datetime-local", "aria-label": "Task due date and time" },
+    dataset: { taskDue: t.id },
+  });
+  dueInput.value = String(t.dueAt || "").slice(0, 16);
+
+  const canDelete = t.ownerUid === ctx.user.uid || group.createdBy === ctx.user.uid;
+  return createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
+    createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+      titleInput,
+      statusSelect,
+    ]),
+    createEl("div", { className: "nav-actions" }, [
+      ownerSelect,
+      dueInput,
+      createEl("button", {
+        className: "btn btn-secondary btn-small",
+        text: "Save",
+        attrs: { type: "button" },
+        dataset: { taskSave: t.id },
+      }),
+      canDelete
+        ? createEl("button", {
+            className: "btn btn-ghost btn-small",
+            text: "Delete",
+            attrs: { type: "button" },
+            dataset: { taskDelete: t.id },
+          })
+        : null,
+    ]),
+    mutedSmall(
+      `Owner: ${t.ownerName ?? ""} • ${t.estimatedHours ?? ""}h` +
+        (t.dueAt ? ` • due ${String(t.dueAt).slice(0, 10)}` : "")
+    ),
+    createEl("p", {
+      text: t.description || "",
+      style: { margin: "0.35rem 0 0", fontSize: "0.9rem" },
+    }),
+  ]);
+}
+
+function groupDetailNodes(group, members, tasks) {
+  const memberLine = createEl("small", { style: { color: "var(--muted)" } }, [
+    `Members: ${members.map((m) => m.name ?? "").join(", ")}`,
+    group.riskReason ? createEl("br") : null,
+    group.riskReason ? `Risk note: ${group.riskReason}` : null,
+    group.archived ? createEl("br") : null,
+    group.archived ? "Archived from a previous semester. This workspace is read-only." : null,
+  ]);
+
+  const inviteLinkOutput = createEl("input", {
+    className: "input",
+    attrs: {
+      id: "invite-link-output",
+      type: "text",
+      readonly: true,
+      hidden: true,
+      "aria-label": "Group invite link",
+    },
+  });
+
+  return [
+    createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+      createEl("strong", { text: group.name ?? "" }),
+      createEl("span", { className: "badge", text: `Risk: ${group.riskLevel || "low"}` }),
+    ]),
+    memberLine,
+    createEl("div", { className: "nav-actions" }, [
+      safetyButtonsElement({ targetType: "group", targetId: group.id, authorUid: group.createdBy }),
+    ]),
+    createEl(
+      "div",
+      { className: "stack" },
+      members
+        .filter((m) => m.uid !== ctx?.user?.uid)
+        .map((m) =>
+          createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+            createEl("span", { text: m.name ?? "" }),
+            safetyButtonsElement({ targetType: "profile", targetId: m.uid, authorUid: m.uid }),
+          ])
+        )
+    ),
+    createEl("form", { className: "nav-actions", attrs: { id: "invite-form" } }, [
+      createEl("input", {
+        className: "input",
+        attrs: {
+          id: "invite-email",
+          type: "email",
+          placeholder: "Invite classmate email",
+          required: true,
+        },
+        style: { flex: "1" },
+      }),
+      createEl("button", { className: "btn btn-secondary", text: "Invite", attrs: { type: "submit" } }),
+    ]),
+    createEl("div", { className: "stack" }, [
+      createEl("div", { className: "nav-actions" }, [
+        createEl("button", {
+          className: "btn btn-secondary",
+          text: "Copy invite link",
+          attrs: { id: "copy-invite-link-btn", type: "button" },
+        }),
+        createEl("button", {
+          className: "btn btn-ghost",
+          text: "Revoke invite links",
+          attrs: { id: "revoke-invite-links-btn", type: "button" },
+        }),
+      ]),
+      statusText(
+        "Anyone at your university with the invite link can join for 7 days, after signing in with their university email. Revoke links you no longer want used."
+      ),
+      inviteLinkOutput,
+    ]),
+    createEl("form", { className: "stack", attrs: { id: "split-form" } }, [
+      createEl("textarea", {
+        className: "textarea",
+        attrs: {
+          id: "brief-text",
+          rows: "3",
+          placeholder: "Paste assignment brief to split tasks by member skills...",
+          required: true,
+        },
+      }),
+      createEl("div", { className: "nav-actions" }, [
+        createEl("button", {
+          className: "btn btn-primary",
+          text: "Split Tasks with AI",
+          attrs: { id: "split-btn", type: "submit" },
+        }),
+        createEl("button", {
+          className: "btn btn-secondary",
+          text: "Nudge Inactive",
+          attrs: { id: "nudge-btn", type: "button" },
+        }),
+      ]),
+    ]),
+    createEl("form", { className: "stack", attrs: { id: "add-task-form" } }, [
+      createEl("strong", { text: "Add a task by hand" }),
+      createEl("input", {
+        className: "input",
+        attrs: {
+          id: "new-task-title",
+          type: "text",
+          maxlength: "160",
+          placeholder: "Task title",
+          required: true,
+        },
+      }),
+      createEl("div", { className: "nav-actions" }, [
+        createEl(
+          "select",
+          { className: "select", attrs: { id: "new-task-owner", "aria-label": "Task owner" } },
+          memberOptions(members, ctx.user.uid)
+        ),
+        createEl("input", {
+          className: "input",
+          attrs: { id: "new-task-due", type: "datetime-local", "aria-label": "Task due date and time" },
+        }),
+        createEl("button", { className: "btn btn-secondary", text: "Add task", attrs: { type: "submit" } }),
+      ]),
+      createEl("small", { text: "Group tasks you own also appear in your personal plan and reminders." }),
+    ]),
+    createEl(
+      "div",
+      { className: "stack" },
+      tasks.length
+        ? tasks.map((t) => taskCard(t, group, members))
+        : [
+            statusText(
+              "No tasks yet. Paste a brief and click Split Tasks with AI, or add one by hand above."
+            ),
+          ]
+    ),
+  ];
+}
+
 async function openGroup(groupId) {
   selectedGroupId = groupId;
   const res = await apiFetch(`/api/groups/${encodeURIComponent(groupId)}`);
   const { group, members, tasks } = res;
 
-  detailEl.innerHTML = `
-    <div class="nav-actions" style="justify-content: space-between;">
-      <strong>${escapeHtml(group.name)}</strong>
-      <span class="badge">Risk: ${escapeHtml(group.riskLevel || "low")}</span>
-    </div>
-    <small style="color:var(--muted)">
-      Members: ${members.map((m) => escapeHtml(m.name)).join(", ")}
-      ${group.riskReason ? `<br />Risk note: ${escapeHtml(group.riskReason)}` : ""}
-      ${group.archived ? `<br />Archived from a previous semester. This workspace is read-only.` : ""}
-    </small>
-    <div class="nav-actions">${safetyButtons({ targetType: "group", targetId: group.id, authorUid: group.createdBy, authorName: "group creator" })}</div>
-    <div class="stack">
-      ${members.filter((m) => m.uid !== ctx?.user?.uid).map((m) => `
-        <div class="nav-actions" style="justify-content:space-between;">
-          <span>${escapeHtml(m.name)}</span>
-          ${safetyButtons({ targetType: "profile", targetId: m.uid, authorUid: m.uid, authorName: m.name })}
-        </div>`).join("")}
-    </div>
-
-    <form id="invite-form" class="nav-actions">
-      <input id="invite-email" class="input" type="email" placeholder="Invite classmate email" style="flex:1" required />
-      <button class="btn btn-secondary" type="submit">Invite</button>
-    </form>
-    <div class="stack">
-      <div class="nav-actions">
-        <button id="copy-invite-link-btn" class="btn btn-secondary" type="button">Copy invite link</button>
-        <button id="revoke-invite-links-btn" class="btn btn-ghost" type="button">Revoke invite links</button>
-      </div>
-      <p class="status-text">Anyone at your university with the invite link can join for 7 days, after signing in with their university email. Revoke links you no longer want used.</p>
-      <input id="invite-link-output" class="input" type="text" readonly hidden aria-label="Group invite link" />
-    </div>
-
-    <form id="split-form" class="stack">
-      <textarea id="brief-text" class="textarea" rows="3" placeholder="Paste assignment brief to split tasks by member skills..." required></textarea>
-      <div class="nav-actions">
-        <button id="split-btn" class="btn btn-primary" type="submit">Split Tasks with AI</button>
-        <button id="nudge-btn" class="btn btn-secondary" type="button">Nudge Inactive</button>
-      </div>
-    </form>
-
-    <form id="add-task-form" class="stack">
-      <strong>Add a task by hand</strong>
-      <input id="new-task-title" class="input" type="text" maxlength="160" placeholder="Task title" required />
-      <div class="nav-actions">
-        <select id="new-task-owner" class="select" aria-label="Task owner">
-          ${members.map((m) => `<option value="${escapeHtml(m.uid)}" ${m.uid === ctx.user.uid ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}
-        </select>
-        <input id="new-task-due" class="input" type="datetime-local" aria-label="Task due date and time" />
-        <button class="btn btn-secondary" type="submit">Add task</button>
-      </div>
-      <small>Group tasks you own also appear in your personal plan and reminders.</small>
-    </form>
-
-    <div class="stack">
-      ${
-        tasks.length
-          ? tasks
-              .map(
-                (t) => `
-                  <div class="card stack" style="background:var(--bg);">
-                    <div class="nav-actions" style="justify-content: space-between;">
-                      <input class="input" type="text" maxlength="160" value="${escapeHtml(t.title)}"
-                        data-task-title="${escapeHtml(t.id)}" aria-label="Task title" style="flex:1" />
-                      <select data-task-status="${escapeHtml(t.id)}" class="select" style="width:auto;" aria-label="Task status">
-                        <option value="todo" ${t.status === "todo" ? "selected" : ""}>To do</option>
-                        <option value="in_progress" ${t.status === "in_progress" ? "selected" : ""}>In progress</option>
-                        <option value="done" ${t.status === "done" ? "selected" : ""}>Done</option>
-                      </select>
-                    </div>
-                    <div class="nav-actions">
-                      <select data-task-owner="${escapeHtml(t.id)}" class="select" aria-label="Task owner">
-                        ${members.map((m) => `<option value="${escapeHtml(m.uid)}" ${m.uid === t.ownerUid ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}
-                      </select>
-                      <input class="input" type="datetime-local" data-task-due="${escapeHtml(t.id)}"
-                        value="${escapeHtml(String(t.dueAt || "").slice(0, 16))}" aria-label="Task due date and time" />
-                      <button type="button" class="btn btn-secondary btn-small" data-task-save="${escapeHtml(t.id)}">Save</button>
-                      ${t.ownerUid === ctx.user.uid || group.createdBy === ctx.user.uid
-                        ? `<button type="button" class="btn btn-ghost btn-small" data-task-delete="${escapeHtml(t.id)}">Delete</button>`
-                        : ""}
-                    </div>
-                    <small style="color:var(--muted)">Owner: ${escapeHtml(t.ownerName)} • ${escapeHtml(t.estimatedHours)}h${t.dueAt ? ` • due ${escapeHtml(String(t.dueAt).slice(0, 10))}` : ""}</small>
-                    <p style="margin:0.35rem 0 0;font-size:0.9rem;">${escapeHtml(t.description || "")}</p>
-                  </div>
-                `
-              )
-              .join("")
-          : `<p class="status-text">No tasks yet. Paste a brief and click Split Tasks with AI, or add one by hand above.</p>`
-      }
-    </div>
-  `;
+  detailEl.replaceChildren(...groupDetailNodes(group, members, tasks));
   bindSafetyActions(detailEl, () => loadGroups());
 
   document.getElementById("invite-form")?.addEventListener("submit", async (e) => {
@@ -351,15 +504,17 @@ async function init() {
   ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
 
-  sectionSelect.innerHTML = (ctx.profile.sectionIds || [])
-    .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
-    .join("");
+  sectionSelect.replaceChildren(
+    ...(ctx.profile.sectionIds || []).map((s) => createOption(s, s))
+  );
   renderAiBudget().catch(reportAsyncError);
   await loadGroups();
   const groupParam = new URLSearchParams(window.location.search).get("group");
   if (groupParam && !inviteToken) {
     openGroup(groupParam).catch((err) => {
-      detailEl.innerHTML = `<p class="status-text status-error">Could not open that group: ${escapeHtml(err.message)}.</p>`;
+      detailEl.replaceChildren(
+        statusText(`Could not open that group: ${err.message}.`, "status-text status-error")
+      );
     });
   }
 
@@ -390,25 +545,46 @@ async function acceptInvite(inviteToken) {
       // Expired, revoked, or wrong-university link: retrying cannot help.
       clearPendingInvite();
       window.history.replaceState({}, document.title, window.location.pathname);
-      detailEl.innerHTML = `<p class="status-text status-error">That invite link did not work: ${escapeHtml(err.message)}. Ask your classmate for a fresh link.</p>`;
+      detailEl.replaceChildren(
+        statusText(
+          `That invite link did not work: ${err.message}. Ask your classmate for a fresh link.`,
+          "status-text status-error"
+        )
+      );
       showToast(err.message, "error");
       return;
     }
     // Network or server failure: keep the parked invite and offer a retry
     // instead of silently discarding a still-valid link.
-    detailEl.innerHTML = `
-      <p class="status-text status-error">Could not accept the group invite yet: ${escapeHtml(err.message)}.</p>
-      <div class="nav-actions">
-        <button class="btn btn-primary" type="button" data-invite-retry>Try again</button>
-        <button class="btn btn-ghost" type="button" data-invite-discard>Discard invite</button>
-      </div>`;
+    detailEl.replaceChildren(
+      statusText(
+        `Could not accept the group invite yet: ${err.message}.`,
+        "status-text status-error"
+      ),
+      createEl("div", { className: "nav-actions" }, [
+        createEl("button", {
+          className: "btn btn-primary",
+          text: "Try again",
+          attrs: { type: "button" },
+          dataset: { inviteRetry: "" },
+        }),
+        createEl("button", {
+          className: "btn btn-ghost",
+          text: "Discard invite",
+          attrs: { type: "button" },
+          dataset: { inviteDiscard: "" },
+        }),
+      ])
+    );
     detailEl.querySelector("[data-invite-retry]")?.addEventListener("click", () => {
       acceptInvite(inviteToken).catch(reportAsyncError);
     });
     detailEl.querySelector("[data-invite-discard]")?.addEventListener("click", () => {
       clearPendingInvite();
       window.history.replaceState({}, document.title, window.location.pathname);
-      detailEl.innerHTML = `<p class="status-text">Invite discarded. Open a group above or create one.</p>`;
+      detailEl.replaceChildren(
+        statusText("Invite discarded. Open a group above or create one.")
+      );
     });
     showToast(err.message, "error");
   }

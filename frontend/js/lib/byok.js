@@ -1,5 +1,5 @@
 import { apiFetch } from "./api.js";
-import { escapeHtml, showToast } from "./ui.js";
+import { createEl, createOption, showToast } from "./ui.js";
 
 /**
  * "Connect your AI assistant" panel, shared by onboarding and Profile.
@@ -10,20 +10,43 @@ import { escapeHtml, showToast } from "./ui.js";
  */
 export async function renderByokPanel(container, { onboarding = false } = {}) {
   if (!container) return;
-  container.innerHTML = `<p class="status-text">Checking your AI assistant connection...</p>`;
+  container.replaceChildren(
+    createEl("p", { className: "status-text", text: "Checking your AI assistant connection..." })
+  );
   let status;
   try {
     status = await apiFetch("/api/assistant/status");
   } catch (err) {
-    container.innerHTML = `
-      <p class="status-text status-error">Could not check your AI assistant connection: ${escapeHtml(err.message)}</p>
-      <div class="nav-actions">
-        <button class="btn btn-secondary" type="button" data-byok-retry>Try again</button>
-        ${onboarding ? `<button class="btn btn-ghost" type="button" data-byok-skip>Skip for now</button>` : ""}
-      </div>`;
+    container.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not check your AI assistant connection: ${err.message}`,
+      }),
+      createEl("div", { className: "nav-actions" }, [
+        createEl("button", {
+          className: "btn btn-secondary",
+          text: "Try again",
+          attrs: { type: "button" },
+          dataset: { byokRetry: "" },
+        }),
+        onboarding
+          ? createEl("button", {
+              className: "btn btn-ghost",
+              text: "Skip for now",
+              attrs: { type: "button" },
+              dataset: { byokSkip: "" },
+            })
+          : null,
+      ])
+    );
     container.querySelector("[data-byok-retry]")?.addEventListener("click", () => {
       renderByokPanel(container, { onboarding }).catch(() => {
-        container.innerHTML = `<p class="status-text status-error">Still could not check the connection. lockedin platform AI works meanwhile.</p>`;
+        container.replaceChildren(
+          createEl("p", {
+            className: "status-text status-error",
+            text: "Still could not check the connection. lockedin platform AI works meanwhile.",
+          })
+        );
       });
     });
     bindSkip(container);
@@ -32,96 +55,153 @@ export async function renderByokPanel(container, { onboarding = false } = {}) {
   draw(container, status, onboarding);
 }
 
-function providerOptions(status) {
-  return (status.providers || [])
-    .map(
-      (p) =>
-        `<option value="${escapeHtml(p.id)}" ${p.id === status.provider ? "selected" : ""}>${escapeHtml(p.label)}</option>`
-    )
-    .join("");
+function skipButton() {
+  return createEl("button", {
+    className: "btn btn-ghost",
+    text: "Skip for now",
+    attrs: { id: "byok-skip", type: "button" },
+  });
+}
+
+function connectedLine(status) {
+  return createEl("p", { className: "status-text" }, [
+    "Connected: ",
+    createEl("strong", { text: status.providerLabel || status.provider || "" }),
+    ", model ",
+    createEl("strong", { text: status.model || "" }),
+    ", key ending ",
+    createEl("strong", { text: status.last4 || "" }),
+    ". Your AI actions use your key first, with lockedin platform AI as fallback.",
+  ]);
 }
 
 function draw(container, status, onboarding) {
   const connected = status.connected;
   const firstProvider = (status.providers || []).find((p) => p.id === status.provider) || (status.providers || [])[0] || {};
-  container.innerHTML = `
-    <div class="stack">
-      <p class="status-text">
-        ${
-          connected
-            ? `Connected: <strong>${escapeHtml(status.providerLabel || status.provider)}</strong>,
-               model <strong>${escapeHtml(status.model)}</strong>, key ending
-               <strong>${escapeHtml(status.last4)}</strong>. Your AI actions use your key
-               first, with lockedin platform AI as fallback.`
-            : `Optional. Connect your own Gemini, Groq, OpenAI or OpenRouter key and your
-               AI actions use your provider quota first, with lockedin platform AI as
-               fallback. Skipping is fine, everything still works.`
-        }
-      </p>
-      <p class="form-hint">${escapeHtml(status.costNote || "")}</p>
-      <p class="form-hint">${escapeHtml(status.privacyNote || "")}</p>
-      ${
-        status.encryptionConfigured
-          ? `
-      <div class="grid-2">
-        <div class="form-field">
-          <label for="byok-provider">Provider</label>
-          <select id="byok-provider" class="select">${providerOptions(status)}</select>
-        </div>
-        <div class="form-field">
-          <label for="byok-model">Model</label>
-          <select id="byok-model" class="select"></select>
-        </div>
-      </div>
-      <div class="form-field">
-        <label for="byok-key">${connected ? "Replace your API key" : "Your API key"}</label>
-        <input id="byok-key" class="input" type="password" autocomplete="off"
-          autocapitalize="off" spellcheck="false"
-          placeholder="${escapeHtml(firstProvider.keyHint || "Paste your API key")}" />
-        <p class="form-hint" id="byok-key-hint">${escapeHtml(firstProvider.keyHint || "")}
-          The key is tested once, stored encrypted on the server, and never shown again.</p>
-      </div>
-      <div class="nav-actions">
-        <button id="byok-connect" class="btn btn-primary" type="button">
-          ${connected ? "Test and replace key" : "Test and connect"}
-        </button>
-        ${connected ? `<button id="byok-delete" class="btn btn-secondary" type="button">Delete my key</button>` : ""}
-        ${onboarding && !connected ? `<button id="byok-skip" class="btn btn-ghost" type="button">Skip for now</button>` : ""}
-      </div>
-      <p id="byok-status" class="status-text" aria-live="polite"></p>
-      <p class="form-hint">Then chat with it in <a href="study.html#assistant">Study, Personal AI assistant</a>.</p>`
-          : `<p class="status-text">Connecting your own key is not available right now. lockedin platform AI still works.</p>
-             ${onboarding && !connected ? `<div class="nav-actions"><button id="byok-skip" class="btn btn-ghost" type="button">Skip for now</button></div>` : ""}`
-      }
-    </div>`;
+
+  const intro = connected
+    ? connectedLine(status)
+    : createEl("p", {
+        className: "status-text",
+        text:
+          "Optional. Connect your own Gemini, Groq, OpenAI or OpenRouter key and your " +
+          "AI actions use your provider quota first, with lockedin platform AI as " +
+          "fallback. Skipping is fine, everything still works.",
+      });
+
+  const children = [
+    intro,
+    createEl("p", { className: "form-hint", text: status.costNote || "" }),
+    createEl("p", { className: "form-hint", text: status.privacyNote || "" }),
+  ];
 
   if (!status.encryptionConfigured) {
+    children.push(
+      createEl("p", {
+        className: "status-text",
+        text: "Connecting your own key is not available right now. lockedin platform AI still works.",
+      })
+    );
+    if (onboarding && !connected) {
+      children.push(createEl("div", { className: "nav-actions" }, [skipButton()]));
+    }
+    container.replaceChildren(createEl("div", { className: "stack" }, children));
     bindSkip(container);
     return;
   }
 
-  const providerSelect = container.querySelector("#byok-provider");
-  const modelSelect = container.querySelector("#byok-model");
-  const keyInput = container.querySelector("#byok-key");
-  const hint = container.querySelector("#byok-key-hint");
-  const statusEl = container.querySelector("#byok-status");
+  const providerSelect = createEl(
+    "select",
+    { className: "select", attrs: { id: "byok-provider" } },
+    (status.providers || []).map((p) => createOption(p.id, p.label, p.id === status.provider))
+  );
+  const modelSelect = createEl("select", { className: "select", attrs: { id: "byok-model" } });
+  const keyInput = createEl("input", {
+    className: "input",
+    attrs: {
+      id: "byok-key",
+      type: "password",
+      autocomplete: "off",
+      autocapitalize: "off",
+      spellcheck: "false",
+      placeholder: firstProvider.keyHint || "Paste your API key",
+    },
+  });
+  const hint = createEl("p", {
+    className: "form-hint",
+    attrs: { id: "byok-key-hint" },
+    text:
+      `${firstProvider.keyHint || ""} ` +
+      "The key is tested once, stored encrypted on the server, and never shown again.",
+  });
+  const statusEl = createEl("p", {
+    className: "status-text",
+    attrs: { id: "byok-status", "aria-live": "polite" },
+  });
+
+  children.push(
+    createEl("div", { className: "grid-2" }, [
+      createEl("div", { className: "form-field" }, [
+        createEl("label", { text: "Provider", attrs: { for: "byok-provider" } }),
+        providerSelect,
+      ]),
+      createEl("div", { className: "form-field" }, [
+        createEl("label", { text: "Model", attrs: { for: "byok-model" } }),
+        modelSelect,
+      ]),
+    ]),
+    createEl("div", { className: "form-field" }, [
+      createEl("label", {
+        text: connected ? "Replace your API key" : "Your API key",
+        attrs: { for: "byok-key" },
+      }),
+      keyInput,
+      hint,
+    ]),
+    createEl("div", { className: "nav-actions" }, [
+      createEl("button", {
+        className: "btn btn-primary",
+        text: connected ? "Test and replace key" : "Test and connect",
+        attrs: { id: "byok-connect", type: "button" },
+      }),
+      connected
+        ? createEl("button", {
+            className: "btn btn-secondary",
+            text: "Delete my key",
+            attrs: { id: "byok-delete", type: "button" },
+          })
+        : null,
+      onboarding && !connected ? skipButton() : null,
+    ]),
+    statusEl,
+    createEl("p", { className: "form-hint" }, [
+      "Then chat with it in ",
+      createEl("a", { text: "Study, Personal AI assistant", attrs: { href: "study.html#assistant" } }),
+      ".",
+    ])
+  );
+  container.replaceChildren(createEl("div", { className: "stack" }, children));
 
   function syncModels() {
     const provider = (status.providers || []).find((p) => p.id === providerSelect.value) || {};
-    modelSelect.innerHTML = (provider.models || [])
-      .map(
-        (m) =>
-          `<option value="${escapeHtml(m)}" ${m === (status.provider === provider.id ? status.model : provider.defaultModel) ? "selected" : ""}>${escapeHtml(m)}${m === provider.defaultModel ? " (default, lowest cost)" : ""}</option>`
+    const selectedModel = status.provider === provider.id ? status.model : provider.defaultModel;
+    modelSelect.replaceChildren(
+      ...(provider.models || []).map((m) =>
+        createOption(
+          m,
+          `${m}${m === provider.defaultModel ? " (default, lowest cost)" : ""}`,
+          m === selectedModel
+        )
       )
-      .join("");
-    if (hint && provider.keyHint) {
+    );
+    if (provider.keyHint) {
       hint.textContent = `${provider.keyHint} The key is tested once, stored encrypted on the server, and never shown again.`;
+      keyInput.placeholder = provider.keyHint;
     }
-    if (keyInput && provider.keyHint) keyInput.placeholder = provider.keyHint;
   }
   providerSelect.addEventListener("change", () => {
     // A key pasted for one provider must not be sent to another.
-    if (keyInput) keyInput.value = "";
+    keyInput.value = "";
     syncModels();
   });
   syncModels();
@@ -176,9 +256,13 @@ function draw(container, status, onboarding) {
 
 function bindSkip(container) {
   const skip = () => {
-    container.innerHTML = `
-      <p class="status-text">Skipped. You can connect your AI assistant any time in
-      <a href="profile.html#ai-assistant">Profile</a>. lockedin platform AI works meanwhile.</p>`;
+    container.replaceChildren(
+      createEl("p", { className: "status-text" }, [
+        "Skipped. You can connect your AI assistant any time in ",
+        createEl("a", { text: "Profile", attrs: { href: "profile.html#ai-assistant" } }),
+        ". lockedin platform AI works meanwhile.",
+      ])
+    );
     document.getElementById("save-onboarding-btn")?.focus();
   };
   container.querySelector("#byok-skip")?.addEventListener("click", skip);
