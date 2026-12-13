@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -11,55 +11,125 @@ const postsList = document.getElementById("posts-list");
 let ctx = null;
 let view = "all";
 
+function commentRow(post, comment) {
+  const actions = comment.uid === ctx.user.uid
+    ? createEl("button", {
+        className: "btn btn-ghost",
+        text: "Delete",
+        dataset: { deleteComment: comment.id, post: post.id },
+      })
+    : safetyButtonsElement({
+        targetType: "comment",
+        targetId: comment.id,
+        parentId: post.id,
+        authorUid: comment.uid,
+        currentUid: ctx.user.uid,
+      });
+  return createEl("small", {}, [
+    createEl("strong", { text: `${comment.authorName ?? ""}:` }),
+    ` ${comment.text ?? ""} `,
+    actions,
+  ]);
+}
+
+function postCard(p) {
+  const saved = (p.saves || []).includes(ctx.user.uid);
+  const ownerActions = p.uid === ctx.user.uid
+    ? createEl("button", {
+        className: "btn btn-ghost",
+        text: "Delete",
+        dataset: { deletePost: p.id },
+      })
+    : safetyButtonsElement({
+        targetType: "post",
+        targetId: p.id,
+        authorUid: p.uid,
+        currentUid: ctx.user.uid,
+      });
+  const commentInput = createEl("input", {
+    className: "input",
+    attrs: { type: "text", placeholder: "Write a comment...", required: true },
+    style: { flex: "1" },
+  });
+  return createEl("article", { className: "card stack" }, [
+    createEl(
+      "div",
+      { className: "nav-actions", style: { justifyContent: "space-between" } },
+      [
+        createEl("div", {}, [
+          createEl("strong", { text: p.title }),
+          createEl("br"),
+          createEl("small", {
+            text: `${p.authorName ?? ""} • ${p.uniName || ""}`,
+            style: { color: "var(--muted)" },
+          }),
+        ]),
+        createEl("span", {
+          className: "badge",
+          text: `${p.kind ?? ""} • ${p.visibility ?? ""}`,
+        }),
+      ]
+    ),
+    createEl("p", {
+      text: p.content,
+      style: { margin: "0", whiteSpace: "pre-wrap" },
+    }),
+    createEl("div", { className: "nav-actions" }, [
+      createEl("button", {
+        className: "btn btn-secondary",
+        text: `Like (${(p.likes || []).length})`,
+        dataset: { like: p.id },
+      }),
+      createEl("button", {
+        className: "btn btn-secondary",
+        text: `${saved ? "Saved" : "Save"} (${(p.saves || []).length})`,
+        dataset: { save: p.id },
+      }),
+      ownerActions,
+    ]),
+    createEl(
+      "div",
+      {
+        className: "stack",
+        style: { borderTop: "1px solid var(--border)", paddingTop: "0.75rem" },
+      },
+      [
+        ...(p.comments || []).map((c) => commentRow(p, c)),
+        createEl(
+          "form",
+          { className: "nav-actions", dataset: { commentForm: p.id } },
+          [
+            commentInput,
+            createEl("button", {
+              className: "btn btn-ghost",
+              text: "Reply",
+              attrs: { type: "submit" },
+            }),
+          ]
+        ),
+      ]
+    ),
+  ]);
+}
+
 async function loadPosts() {
   const order = document.getElementById("feed-order")?.value || "newest";
   const res = await apiFetch(`/api/social/posts?view=${encodeURIComponent(view)}&order=${encodeURIComponent(order)}`);
   const posts = res.posts || [];
   const orderingEl = document.getElementById("feed-ordering");
   if (orderingEl) orderingEl.textContent = res.ordering || "Newest first. No hidden ranking.";
-  postsList.innerHTML = posts.length
-    ? posts
-        .map(
-          (p) => `
-            <article class="card stack">
-              <div class="nav-actions" style="justify-content:space-between;">
-                <div>
-                  <strong>${escapeHtml(p.title)}</strong><br />
-                  <small style="color:var(--muted)">${escapeHtml(p.authorName)} • ${escapeHtml(p.uniName || "")}</small>
-                </div>
-                <span class="badge">${escapeHtml(p.kind)} • ${escapeHtml(p.visibility)}</span>
-              </div>
-              <p style="margin:0;white-space:pre-wrap;">${escapeHtml(p.content)}</p>
-              <div class="nav-actions">
-                <button class="btn btn-secondary" data-like="${escapeHtml(p.id)}">Like (${escapeHtml((p.likes || []).length)})</button>
-                <button class="btn btn-secondary" data-save="${escapeHtml(p.id)}">${(p.saves || []).includes(ctx.user.uid) ? "Saved" : "Save"} (${escapeHtml((p.saves || []).length)})</button>
-                ${
-                  p.uid === ctx.user.uid
-                    ? `<button class="btn btn-ghost" data-delete-post="${escapeHtml(p.id)}">Delete</button>`
-                    : safetyButtons({ targetType: "post", targetId: p.id, authorUid: p.uid, currentUid: ctx.user.uid })
-                }
-              </div>
-              <div class="stack" style="border-top:1px solid var(--border);padding-top:0.75rem;">
-                ${(p.comments || [])
-                  .map(
-                    (c) => `<small><strong>${escapeHtml(c.authorName)}:</strong> ${escapeHtml(c.text)}
-                      ${
-                        c.uid === ctx.user.uid
-                          ? `<button class="btn btn-ghost" data-delete-comment="${escapeHtml(c.id)}" data-post="${escapeHtml(p.id)}">Delete</button>`
-                          : safetyButtons({ targetType: "comment", targetId: c.id, parentId: p.id, authorUid: c.uid, currentUid: ctx.user.uid })
-                      }</small>`
-                  )
-                  .join("")}
-                <form data-comment-form="${escapeHtml(p.id)}" class="nav-actions">
-                  <input class="input" type="text" placeholder="Write a comment..." style="flex:1" required />
-                  <button class="btn btn-ghost" type="submit">Reply</button>
-                </form>
-              </div>
-            </article>
-          `
-        )
-        .join("")
-    : `<p class="status-text">${view === "saved" ? "No saved posts yet. Save a post and it will wait for you here." : "No posts yet. Share the first one above!"}</p>`;
+  if (posts.length) {
+    postsList.replaceChildren(...posts.map(postCard));
+  } else {
+    postsList.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: view === "saved"
+          ? "No saved posts yet. Save a post and it will wait for you here."
+          : "No posts yet. Share the first one above!",
+      })
+    );
+  }
 
   const reload = () => loadPosts().catch((err) => showToast(err.message, "error"));
   postsList.querySelectorAll("[data-like]").forEach((b) =>
@@ -157,5 +227,10 @@ postForm?.addEventListener("submit", async (e) => {
 });
 
 init().catch((err) => {
-  postsList.innerHTML = `<p class="status-text status-error">Could not load the feed: ${escapeHtml(err.message)}. Reload to try again.</p>`;
+  postsList.replaceChildren(
+    createEl("p", {
+      className: "status-text status-error",
+      text: `Could not load the feed: ${err.message}. Reload to try again.`,
+    })
+  );
 });

@@ -1,5 +1,5 @@
 import { apiFetch } from "./api.js";
-import { escapeHtml, showToast } from "./ui.js";
+import { createEl, escapeHtml, showToast } from "./ui.js";
 
 /**
  * Report and block controls for every shared surface.
@@ -36,6 +36,31 @@ export function safetyButtons({ targetType, targetId, parentId = "", authorUid =
           : ""
       }
     </span>`;
+}
+
+/**
+ * Same report and block controls as safetyButtons, built as DOM nodes so
+ * ids only ever reach the page as dataset values, never as markup.
+ * Returns null when there is nothing to report or block.
+ */
+export function safetyButtonsElement({ targetType, targetId, parentId = "", authorUid = "", currentUid = "" }) {
+  if (!targetId || (authorUid && authorUid === currentUid)) return null;
+  return createEl("span", { className: "nav-actions" }, [
+    createEl("button", {
+      className: "btn btn-ghost",
+      text: "Report",
+      attrs: { type: "button" },
+      dataset: { reportType: targetType, reportId: targetId, reportParent: parentId },
+    }),
+    authorUid
+      ? createEl("button", {
+          className: "btn btn-ghost",
+          text: "Block",
+          attrs: { type: "button" },
+          dataset: { blockUid: authorUid },
+        })
+      : null,
+  ]);
 }
 
 export async function reportContent(targetType, targetId, parentId = "") {

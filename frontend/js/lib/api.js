@@ -36,14 +36,30 @@ function validatedApiUrl(path) {
     }
     return encodeURIComponent(decoded);
   });
-  let query = "";
-  if (rawQuery) {
-    const pairs = [...new URLSearchParams(rawQuery).entries()].map(
-      ([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
-    );
-    if (pairs.length) query = `?${pairs.join("&")}`;
+  // Build the request URL on a fixed base only: the configured API origin,
+  // or this page's own origin when the API is same-origin. Any path, query,
+  // fragment, or credentials on the configured base are discarded, and the
+  // validated segments are assigned as the pathname, so the caller value
+  // can never change the scheme, host, or port of the request.
+  const configuredBase = API_BASE_URL ? new URL(API_BASE_URL) : new URL(window.location.origin);
+  if (
+    (configuredBase.protocol !== "http:" && configuredBase.protocol !== "https:") ||
+    configuredBase.username ||
+    configuredBase.password
+  ) {
+    throw new Error("API base URL is not a trusted origin");
   }
-  return `${API_BASE_URL}/${encodedSegments.join("/")}${query}`;
+  const url = new URL(configuredBase.origin);
+  url.pathname = `/${encodedSegments.join("/")}`;
+  if (rawQuery) {
+    for (const [key, value] of new URLSearchParams(rawQuery).entries()) {
+      url.searchParams.append(key, value);
+    }
+  }
+  if (url.origin !== configuredBase.origin || !url.pathname.startsWith("/api/")) {
+    throw new Error("API path must start with /api/");
+  }
+  return url.href;
 }
 
 /**

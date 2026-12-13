@@ -1,10 +1,21 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { deadlineRow } from "../lib/format.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
+import { deadlineRowElement } from "../lib/format.js";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
+
+function widgetError(label, err) {
+  return createEl("p", {
+    className: "status-text status-error",
+    text: `Could not load ${label}: ${err?.message || "request failed"}. Reload to try again.`,
+  });
+}
+
+function statusText(children) {
+  return createEl("p", { className: "status-text" }, children);
+}
 
 async function init() {
   const ctx = await requireAuth({ requireOnboarding: true });
@@ -20,21 +31,33 @@ async function init() {
     `${profile.degree}, semester ${profile.semester}, section ${profile.sectionName}`;
 
   const sectionsList = document.getElementById("sections-list");
-  sectionsList.innerHTML =
-    (profile.sectionIds || [])
-      .map((secId) => `<a class="pill pill-link" href="section.html?section=${encodeURIComponent(secId)}">${escapeHtml(secId)}</a>`)
-      .join("") ||
-    `<p class="status-text">You haven't joined a section yet. <a href="profile.html">Add your courses in Profile</a>.</p>`;
+  if ((profile.sectionIds || []).length) {
+    sectionsList.replaceChildren(
+      ...profile.sectionIds.map((secId) =>
+        createEl("a", {
+          className: "pill pill-link",
+          text: secId,
+          attrs: { href: `section.html?section=${encodeURIComponent(secId)}` },
+        })
+      )
+    );
+  } else {
+    sectionsList.replaceChildren(
+      statusText([
+        "You haven't joined a section yet. ",
+        createEl("a", { text: "Add your courses in Profile", attrs: { href: "profile.html" } }),
+        ".",
+      ])
+    );
+  }
 
   document.getElementById("community-info").textContent = profile.skills?.length ? "Your skills" : "";
 
   const skillsPills = document.getElementById("skills-pills");
-  skillsPills.innerHTML = (profile.skills || [])
-    .map((s) => `<span class="pill">${escapeHtml(s)}</span>`)
-    .join("");
+  skillsPills.replaceChildren(
+    ...(profile.skills || []).map((s) => createEl("span", { className: "pill", text: s }))
+  );
 
-  const widgetError = (label, err) =>
-    `<p class="status-text status-error">Could not load ${label}: ${escapeHtml(err?.message || "request failed")}. Reload to try again.</p>`;
   try {
     const settled = await Promise.allSettled([
       apiFetch("/api/tracker/deadlines"),
@@ -55,16 +78,28 @@ async function init() {
       showToast(`Could not check semester rollover: ${settled[5].reason?.message || "request failed"}`, "error");
     }
     if (rollover?.promptSuggested) {
-      const banner = document.createElement("section");
-      banner.className = "card stack";
-      banner.innerHTML = `<h2>New semester?</h2>
-        <p class="status-text">${escapeHtml(rollover.promptReason || "")} Starting a new semester archives this term read-only and never deletes your material.</p>
-        <div class="nav-actions">
-          <a class="btn btn-primary" href="profile.html#rollover-status">Start next semester</a>
-          <button class="btn btn-ghost" type="button" data-rollover-snooze>Remind me later</button>
-        </div>`;
+      const snoozeBtn = createEl("button", {
+        className: "btn btn-ghost",
+        text: "Remind me later",
+        attrs: { type: "button" },
+        dataset: { rolloverSnooze: "" },
+      });
+      const banner = createEl("section", { className: "card stack" }, [
+        createEl("h2", { text: "New semester?" }),
+        statusText([
+          `${rollover.promptReason || ""} Starting a new semester archives this term read-only and never deletes your material.`,
+        ]),
+        createEl("div", { className: "nav-actions" }, [
+          createEl("a", {
+            className: "btn btn-primary",
+            text: "Start next semester",
+            attrs: { href: "profile.html#rollover-status" },
+          }),
+          snoozeBtn,
+        ]),
+      ]);
       document.querySelector(".page-main")?.prepend(banner);
-      banner.querySelector("[data-rollover-snooze]")?.addEventListener("click", async (event) => {
+      snoozeBtn.addEventListener("click", async (event) => {
         event.currentTarget.disabled = true;
         try {
           await apiFetch("/api/rollover/snooze", { method: "POST", body: JSON.stringify({ days: 14 }) });
@@ -81,33 +116,76 @@ async function init() {
     const conflictCard = document.getElementById("conflict-card");
     if (conflictCard) {
       conflictCard.hidden = !conflicts.length;
-      document.getElementById("conflict-summary").innerHTML = conflicts
-        .map((c) => `<p class="status-text"><strong>${escapeHtml(c.courseId || "")} ${escapeHtml(c.title || "")}</strong>: ${(c.options || []).map((o) => escapeHtml(String(o.dueAt || "").slice(0, 10))).join(" or ")}. ${c.canResolve ? "You are the approved CR. Pick the official date in Calendar." : c.hasCr ? `Waiting for ${escapeHtml(c.crName || "your CR")} to pick the official date.` : escapeHtml(c.noCrGuidance || "")}</p>`)
-        .join("");
+      document.getElementById("conflict-summary").replaceChildren(
+        ...conflicts.map((c) => {
+          const guidance = c.canResolve
+            ? "You are the approved CR. Pick the official date in Calendar."
+            : c.hasCr
+              ? `Waiting for ${c.crName || "your CR"} to pick the official date.`
+              : c.noCrGuidance || "";
+          const dates = (c.options || [])
+            .map((o) => String(o.dueAt || "").slice(0, 10))
+            .join(" or ");
+          return statusText([
+            createEl("strong", { text: `${c.courseId || ""} ${c.title || ""}` }),
+            `: ${dates}. ${guidance}`,
+          ]);
+        })
+      );
     }
 
     const weakEl = document.getElementById("weak-topics");
     const weakCourses = weakRes.courses || [];
-    if (settled[4].status === "rejected") weakEl.innerHTML = widgetError("weak topics", settled[4].reason);
-    else
-    weakEl.innerHTML = weakCourses.length
-      ? weakCourses.map((course) => `
-          <div>
-            <strong>${escapeHtml(course.courseId)}</strong>
-            ${(course.topics || []).map((t) => `
-              <div class="nav-actions" style="justify-content: space-between;">
-                <span>${escapeHtml(t.topic)} <small>(${escapeHtml(t.misses)} miss${t.misses === 1 ? "" : "es"})</small></span>
-                <span>
-                  <a class="btn btn-secondary btn-small" href="${escapeHtml(safeHref(t.requizHref, "study.html?action=quiz"))}">Re-quiz</a>
-                  <a class="btn btn-ghost btn-small" href="${escapeHtml(safeHref(t.planHref, "study.html"))}">Plan</a>
-                </span>
-              </div>`).join("")}
-          </div>`).join("")
-      : `<p class="status-text">No weak topics yet. <a href="study.html?action=quiz">Make a quiz</a> and anything you miss will show up here.</p>`;
+    if (settled[4].status === "rejected") {
+      weakEl.replaceChildren(widgetError("weak topics", settled[4].reason));
+    } else if (weakCourses.length) {
+      weakEl.replaceChildren(
+        ...weakCourses.map((course) =>
+          createEl("div", {}, [
+            createEl("strong", { text: course.courseId }),
+            ...(course.topics || []).map((t) =>
+              createEl(
+                "div",
+                { className: "nav-actions", style: { justifyContent: "space-between" } },
+                [
+                  createEl("span", {}, [
+                    `${t.topic} `,
+                    createEl("small", {
+                      text: `(${t.misses} miss${t.misses === 1 ? "" : "es"})`,
+                    }),
+                  ]),
+                  createEl("span", {}, [
+                    createEl("a", {
+                      className: "btn btn-secondary btn-small",
+                      text: "Re-quiz",
+                      attrs: { href: safeHref(t.requizHref, "study.html?action=quiz") },
+                    }),
+                    " ",
+                    createEl("a", {
+                      className: "btn btn-ghost btn-small",
+                      text: "Plan",
+                      attrs: { href: safeHref(t.planHref, "study.html") },
+                    }),
+                  ]),
+                ]
+              )
+            ),
+          ])
+        )
+      );
+    } else {
+      weakEl.replaceChildren(
+        statusText([
+          "No weak topics yet. ",
+          createEl("a", { text: "Make a quiz", attrs: { href: "study.html?action=quiz" } }),
+          " and anything you miss will show up here.",
+        ])
+      );
+    }
 
     const clash = (dlRes.clashWarnings || [])[0];
     if (clash) {
-      weakEl.insertAdjacentHTML("beforeend", `<p class="status-text">${escapeHtml(clash.message)}</p>`);
+      weakEl.append(statusText([clash.message]));
     }
 
     // Get started: retire once complete, dismissible per student, and
@@ -127,8 +205,11 @@ async function init() {
     };
     if (!activationRes) {
       document.getElementById("activation-progress").textContent = "Unavailable";
-      document.getElementById("activation-next").innerHTML = widgetError("your getting-started checklist", settled[3].reason);
-      document.getElementById("activation-steps").innerHTML = "";
+      const activationNext = document.getElementById("activation-next");
+      activationNext.classList.add("status-error");
+      activationNext.textContent =
+        `Could not load your getting-started checklist: ${settled[3].reason?.message || "request failed"}. Reload to try again.`;
+      document.getElementById("activation-steps").replaceChildren();
     } else if (dismissed || activationRes.completedCount >= activationRes.totalCount) {
       // Retired: finished or dismissed checklists stop taking Home space.
       if (activationCard) activationCard.hidden = true;
@@ -143,22 +224,50 @@ async function init() {
       const nextStep = steps.find((step) => step.id === activationRes?.nextStepId);
       document.getElementById("activation-progress").textContent =
         `${activationRes.completedCount} of ${activationRes.totalCount} done`;
-      document.getElementById("activation-next").innerHTML = nextStep
-        ? `Next: <strong>${escapeHtml(nextStep.label)}</strong>. ${escapeHtml(nextStep.detail)}`
-        : `You're set up. <a href="study.html#assistant">Ask the tutor or make a quiz</a> from your material.`;
-      document.getElementById("activation-steps").innerHTML = steps
-        .map(
-          (step) => `
-            <li class="activation-step${step.id === activationRes?.nextStepId ? " is-next" : ""}">
-              <span class="activation-check" aria-hidden="true">${step.done ? "✓" : "○"}</span>
-              <span class="activation-step-text">
-                <strong>${escapeHtml(step.label)}${step.done ? " (done)" : step.id === activationRes?.nextStepId ? " (next)" : ""}</strong>
-                <small>${escapeHtml(step.detail)}</small>
-              </span>
-              <a class="btn ${step.id === activationRes?.nextStepId ? "btn-primary" : "btn-secondary"} btn-small" href="${escapeHtml(safeHref(deepLinks[step.id] || step.href, "dashboard.html"))}">${escapeHtml(step.actionLabel)}</a>
-            </li>`
-        )
-        .join("");
+      const activationNext = document.getElementById("activation-next");
+      if (nextStep) {
+        activationNext.replaceChildren(
+          "Next: ",
+          createEl("strong", { text: nextStep.label }),
+          `. ${nextStep.detail}`
+        );
+      } else {
+        activationNext.replaceChildren(
+          "You're set up. ",
+          createEl("a", {
+            text: "Ask the tutor or make a quiz",
+            attrs: { href: "study.html#assistant" },
+          }),
+          " from your material."
+        );
+      }
+      document.getElementById("activation-steps").replaceChildren(
+        ...steps.map((step) => {
+          const isNext = step.id === activationRes?.nextStepId;
+          return createEl(
+            "li",
+            { className: `activation-step${isNext ? " is-next" : ""}` },
+            [
+              createEl("span", {
+                className: "activation-check",
+                text: step.done ? "✓" : "○",
+                attrs: { "aria-hidden": "true" },
+              }),
+              createEl("span", { className: "activation-step-text" }, [
+                createEl("strong", {
+                  text: `${step.label}${step.done ? " (done)" : isNext ? " (next)" : ""}`,
+                }),
+                createEl("small", { text: step.detail }),
+              ]),
+              createEl("a", {
+                className: `btn ${isNext ? "btn-primary" : "btn-secondary"} btn-small`,
+                text: step.actionLabel,
+                attrs: { href: safeHref(deepLinks[step.id] || step.href, "dashboard.html") },
+              }),
+            ]
+          );
+        })
+      );
       const dismissBtn = document.getElementById("activation-dismiss");
       if (dismissBtn) {
         dismissBtn.hidden = false;
@@ -172,20 +281,36 @@ async function init() {
 
     const todayTasksEl = document.getElementById("today-tasks");
     const tasks = (planRes.plan?.tasks || []).slice(0, 5);
-    todayTasksEl.innerHTML = settled[1].status === "rejected"
-      ? widgetError("today's plan", settled[1].reason)
-      : tasks.length
-      ? tasks
-          .map(
-            (t) => `
-              <label class="task">
-                <input type="checkbox" data-dash-task="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
-                <span class="task-text"><strong>${escapeHtml(t.title)}</strong><small>${escapeHtml(t.durationMins)} min${t.courseId ? `, ${escapeHtml(t.courseId)}` : ""}</small></span>
-              </label>
-            `
-          )
-          .join("")
-      : `<p class="status-text">Nothing planned for today. <a href="calendar.html">Add a deadline</a> and your plan builds itself.</p>`;
+    if (settled[1].status === "rejected") {
+      todayTasksEl.replaceChildren(widgetError("today's plan", settled[1].reason));
+    } else if (tasks.length) {
+      todayTasksEl.replaceChildren(
+        ...tasks.map((t) => {
+          const checkbox = createEl("input", {
+            attrs: { type: "checkbox" },
+            dataset: { dashTask: t.id },
+          });
+          checkbox.checked = Boolean(t.done);
+          return createEl("label", { className: "task" }, [
+            checkbox,
+            createEl("span", { className: "task-text" }, [
+              createEl("strong", { text: t.title }),
+              createEl("small", {
+                text: `${t.durationMins} min${t.courseId ? `, ${t.courseId}` : ""}`,
+              }),
+            ]),
+          ]);
+        })
+      );
+    } else {
+      todayTasksEl.replaceChildren(
+        statusText([
+          "Nothing planned for today. ",
+          createEl("a", { text: "Add a deadline", attrs: { href: "calendar.html" } }),
+          " and your plan builds itself.",
+        ])
+      );
+    }
 
     todayTasksEl.querySelectorAll("[data-dash-task]").forEach((cb) => {
       cb.addEventListener("change", async () => {
@@ -203,32 +328,63 @@ async function init() {
 
     const dlEl = document.getElementById("upcoming-deadlines");
     const deadlines = (dlRes.deadlines || []).slice(0, 5);
-    dlEl.innerHTML = settled[0].status === "rejected"
-      ? `<li>${widgetError("deadlines", settled[0].reason)}</li>`
-      : deadlines.length
-      ? deadlines.map((d) => deadlineRow(d)).join("")
-      : `<li class="status-text">No deadlines yet. <a href="calendar.html">Add one from a class announcement</a>.</li>`;
+    if (settled[0].status === "rejected") {
+      dlEl.replaceChildren(
+        createEl("li", {}, [widgetError("deadlines", settled[0].reason)])
+      );
+    } else if (deadlines.length) {
+      dlEl.replaceChildren(...deadlines.map((d) => deadlineRowElement(d)));
+    } else {
+      dlEl.replaceChildren(
+        createEl("li", { className: "status-text" }, [
+          "No deadlines yet. ",
+          createEl("a", {
+            text: "Add one from a class announcement",
+            attrs: { href: "calendar.html" },
+          }),
+          ".",
+        ])
+      );
+    }
 
     const notifEl = document.getElementById("notifications-list");
     const notifs = (notifRes.notifications || []).slice(0, 5);
-    notifEl.innerHTML = settled[2].status === "rejected"
-      ? widgetError("reminders", settled[2].reason)
-      : notifs.length
-        ? notifs
-            .map(
-              (n) => `<div class="reminder">
-                <strong>${escapeHtml(n.title)}</strong><p>${escapeHtml(n.body)}</p>
-                ${n.read ? `<span class="badge">Read</span>` : `<button class="btn btn-ghost btn-small" type="button" data-mark-read="${escapeHtml(n.id)}">Mark as read</button>`}
-              </div>`
-            )
-            .join("")
-        : `<p class="status-text">You're all caught up. <a href="vault.html">Add material</a> or <a href="study.html">ask the tutor</a> to keep going.</p>`;
+    if (settled[2].status === "rejected") {
+      notifEl.replaceChildren(widgetError("reminders", settled[2].reason));
+    } else if (notifs.length) {
+      notifEl.replaceChildren(
+        ...notifs.map((n) =>
+          createEl("div", { className: "reminder" }, [
+            createEl("strong", { text: n.title }),
+            createEl("p", { text: n.body }),
+            n.read
+              ? createEl("span", { className: "badge", text: "Read" })
+              : createEl("button", {
+                  className: "btn btn-ghost btn-small",
+                  text: "Mark as read",
+                  attrs: { type: "button" },
+                  dataset: { markRead: n.id },
+                }),
+          ])
+        )
+      );
+    } else {
+      notifEl.replaceChildren(
+        statusText([
+          "You're all caught up. ",
+          createEl("a", { text: "Add material", attrs: { href: "vault.html" } }),
+          " or ",
+          createEl("a", { text: "ask the tutor", attrs: { href: "study.html" } }),
+          " to keep going.",
+        ])
+      );
+    }
     notifEl.querySelectorAll("[data-mark-read]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         btn.disabled = true;
         try {
           await apiFetch(`/api/tracker/notifications/${encodeURIComponent(btn.dataset.markRead)}/read`, { method: "POST" });
-          btn.replaceWith(Object.assign(document.createElement("span"), { className: "badge", textContent: "Read" }));
+          btn.replaceWith(createEl("span", { className: "badge", text: "Read" }));
         } catch (err) {
           btn.disabled = false;
           showToast(err.message, "error");
