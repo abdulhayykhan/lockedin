@@ -135,6 +135,7 @@ Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning su
 | Upload and file | Browser uploads directly to private storage through a signed URL, backend records the item, Organizer files it, Lecture Digest enriches it, passages are embedded | 30 MB cap, study file types only, no overwrite; filing is reversible from Activity |
 | Announcement to calendar | CR or student pastes announcement, Deadline Tracker extracts, review, Section Sync distributes, Planner and Reminder update | Student proposals need classmate or CR confirmation; conflicts are flagged |
 | Study question | Backend embeds the question, vector search finds closest passages, permission filter applies, Study Tutor answers with citations | Retrieval details in section 8 |
+| Personal AI assistant (BYOK) | Optional final onboarding step or Profile: student connects a Gemini, Groq, OpenAI, or OpenRouter key; backend tests it with one minimal call and stores it AES-256-GCM encrypted; agent runtime tries the student key first and falls back to platform keys | Chat in Study reuses Study retrieval isolation and adds deadlines, courses, and weak topics; Moderation and embeddings always stay on platform providers |
 | Sharing | Student shares beyond private, Moderation checks, item becomes visible at Section or University level | Fail-closed: if the check cannot run, sharing pauses |
 | Daily jobs | Scheduled planner and reminder jobs run for active students | Jobs refuse to run without their secret |
 
@@ -151,6 +152,7 @@ Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning su
 | Auditability and Undo | Every agent run is written to a transparent activity log. Reversible actions such as vault refiling and sharing changes can be undone in one click |
 | Cross-origin policy | Explicit allowlist of the production, share-link, and local development origins; no wildcard |
 | Upload constraints | Tenant-scoped storage paths, 30 MB cap, study file type allowlist, no overwrite of existing files |
+| Personal key custody | A connected student key is encrypted with AES-256-GCM, bound to the student and provider as associated data, with the server encryption key held only in the deployment environment. Firestore rules deny all direct client access to the key and chat collections. Only provider, model, last four characters, and status ever leave the backend; the key is absent from logs, Activity, exports, and responses |
 
 ## 7. Data and files
 
@@ -181,6 +183,7 @@ Uploaded material is split into passages and embedded at 768 dimensions. Study a
 | Mechanism | Setting | Purpose |
 | :--- | :--- | :--- |
 | Per-student AI rate limit | 30 requests per 10 minutes on AI routes | Protects the shared free AI quota; returns a clear retry signal |
+| BYOK budgets | 120 own-key AI actions per 10 minutes; platform fallback calls are also charged to the 30 per 10 minutes platform budget; 10 key tests per 10 minutes | A personal key spends the student quota, not the platform quota, and a revoked or exhausted key cannot bypass the platform limit |
 | Sign-in code limits | Hashed, single-use, short expiry, attempt cap, resend cooldown, per-address throttling | Prevents code guessing and email abuse |
 | Email quota awareness | Brevo free tier, 300 emails per day | Bounds new sign-ups and resends per day; monitored as a pilot constraint |
 | Scheduled jobs | Daily planner and reminder runs | Refuse to run without their secret |

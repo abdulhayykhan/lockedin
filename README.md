@@ -70,7 +70,7 @@ Paste a WhatsApp announcement or screenshot. The deadline is extracted, confirme
 <td width="50%" valign="top">
 
 ### 🎓 Study Studio
-Ask the **Study Tutor** anything and get answers grounded in your vault and shared section material, with source citations. Generate quizzes that track your weak topics, and get a day-by-day **Exam Prep** plan for the final stretch.
+Ask the **Study Tutor** anything and get answers grounded in your vault and shared section material, with source citations. Chat with the **Personal AI assistant**, grounded in your material, deadlines, courses, and weak topics. Optionally connect your own Gemini, Groq, OpenAI, or OpenRouter key in onboarding or Profile; your key answers first, lockedin platform AI is the fallback, and moderation always stays on platform AI. Generate quizzes that track your weak topics, and get a day-by-day **Exam Prep** plan for the final stretch.
 
 </td>
 <td width="50%" valign="top">
@@ -220,6 +220,7 @@ Students join with their university email, pick their degree, semester, section,
 - ✅ **No direct client writes.** The browser cannot write application data. Every change passes through the backend, where role, membership, and validation are enforced.
 - ✅ **Fail-closed moderation.** If the safety check cannot run, sharing stops. Unsafe content never slips through on an error.
 - ✅ **Abuse limits.** AI routes are rate limited per student, CORS is an explicit allowlist, and scheduled jobs refuse to run without their secret.
+- ✅ **Personal keys stay encrypted.** A connected student AI key is stored AES-256-GCM encrypted, is never returned to the browser or written to logs or Activity, and can be replaced or deleted at any time.
 - ✅ **Full traceability.** Every agent run is logged, and reversible actions can be undone.
 
 ---

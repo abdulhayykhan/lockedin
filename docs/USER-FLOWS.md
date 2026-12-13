@@ -1483,6 +1483,14 @@ Measured with curl total time from the build machine. The baseline is a single r
 
 The wins that matter for signed-in use are not visible in these anonymous page timings: fewer Firestore round trips per Vault and Profile load, smaller compressed payloads, and one less sequential request on Dashboard and Profile. Free-tier cold starts remain the floor; the first request after idle can take noticeably longer than these warm medians, and quota exhaustion pauses service rather than billing.
 
+### 23.7 Personal AI Assistant and BYOK (shipped)
+
+Onboarding ends with an optional **Connect your AI assistant** step, and Profile carries the same panel. A student may connect a Gemini, Groq, OpenAI, or OpenRouter key, or skip; skipping never blocks setup and platform AI keeps working. The backend tests the key with one minimal provider call before saving, stores it AES-256-GCM encrypted bound to the student and provider, and only ever shows provider, model, last four characters, and status. Replace and delete are available at any time in Profile, and account deletion removes the stored key.
+
+Agent calls for that student use the connected key first. Auth, quota, provider, or validation failure falls back to the platform keys, charged to the normal platform AI budget, and Activity plus chat answers label own key, platform, or platform fallback. Own-key actions carry a higher safety budget because they spend the student provider quota. Moderation always runs on platform AI and fails closed, so a personal key cannot bypass a safety check. Search embeddings stay on the platform model. Text-only providers cannot read file parts in lockedin, so a file turn on a Groq, OpenAI, or OpenRouter key falls back to platform AI for that turn; a Gemini key keeps file and image parts.
+
+Study gains a **Personal AI assistant** chat grounded in the same retrieval isolation as the Study Tutor, plus the student deadlines, courses, and weak topics, with citations, suggested prompts, saved per-user conversations, and delete one or delete all history controls. Cost and privacy notes in the panel state that usage counts against the student provider account and that prompts and needed study material go to the chosen provider.
+
 ## 24. Related documents
 
 | Document | Contents |
@@ -1503,5 +1511,6 @@ The wins that matter for signed-in use are not visible in these anonymous page t
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
+| 1.2 | 2026-12-13 | Personal AI Assistant and BYOK shipped detail in section 23.7 |
 | 1.1 | 2026-12-13 | All P0, P1, and P2 fixes marked shipped with legal-review and push-delivery blockers named; CR claim and vault visibility detail; performance pass results |
 | 1.0 | 2026-12-13 | Initial user flow reference: every shipped flow from discovery to admin operations with actor, goal, entry, steps, decisions, success, failure and empty states, current flaws, and planned fixes; mermaid flow map; Current versus Target separation with eight shipped P0 fixes recorded as Target; detailed P1 and P2 semester rollover and archive plan; prioritized P0, P1, and P2 fix plan with rationale and acceptance criteria |

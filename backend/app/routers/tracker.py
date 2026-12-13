@@ -659,15 +659,25 @@ async def get_ai_budget(
     """Remaining AI budget hint, without consuming any of it."""
     load_profile(db, user.uid)
     settings = get_settings()
+    from app.services import byok
+
+    connected = byok.has_connected_key(db, user.uid)
+    bucket = f"byok:{user.uid}" if connected else user.uid
+    limit = settings.byok_rate_limit_requests if connected else settings.llm_rate_limit_requests
     return {
         "aiBudget": budget_status(
-            user.uid, settings.llm_rate_limit_requests,
-            settings.llm_rate_limit_window_seconds,
+            bucket, limit, settings.llm_rate_limit_window_seconds,
         ),
+        "byokConnected": connected,
         "quotaNote": (
+            "Your connected key pays for your AI actions, so they use your "
+            "provider quota. If your key fails, lockedin falls back to its "
+            "platform keys within the normal platform budget."
+            if connected else
             "lockedin runs on free tiers with no credit card. When a daily "
             "AI quota runs out, AI actions pause until it resets; your saved "
-            "material, deadlines and plans stay exactly as they are."
+            "material, deadlines and plans stay exactly as they are. You can "
+            "connect your own AI key in Profile to use your own quota."
         ),
     }
 

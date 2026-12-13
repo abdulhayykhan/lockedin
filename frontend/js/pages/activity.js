@@ -46,6 +46,7 @@ async function loadRuns() {
               <p class="run-what">${escapeHtml(r.outputSummary)}</p>
               <p class="run-meta">${escapeHtml(r.inputSummary)}</p>
               <p class="run-meta">${escapeHtml(when(r.createdAt))}${r.actionType ? `, ${escapeHtml(r.actionType)}` : ""}</p>
+              ${r.llmSource ? `<p class="run-meta"><span class="pill">${escapeHtml(r.llmSource === "own_key" ? `Your ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}` : r.llmSource === "platform_fallback" ? "Platform fallback, your key could not be used" : "lockedin platform AI")}</span></p>` : ""}
               ${r.nonReversibleReason ? `<p class="run-meta">${escapeHtml(r.nonReversibleReason)}</p>` : ""}
               <div class="nav-actions">
                 ${

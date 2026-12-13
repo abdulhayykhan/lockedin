@@ -16,7 +16,9 @@ from threading import Lock
 
 from fastapi import Depends, HTTPException, status
 
-from app.auth import CurrentUser, get_current_user
+from typing import Any
+
+from app.auth import CurrentUser, get_current_user, get_db
 from app.config import get_settings
 
 # uid -> timestamps (monotonic seconds) of recent LLM requests.
@@ -55,33 +57,71 @@ def check_rate_limit(
         return None
 
 
-async def enforce_llm_rate_limit(
-    user: CurrentUser = Depends(get_current_user),
-) -> None:
-    """FastAPI dependency: 429 when the user exceeds the LLM request budget.
+def _raise_budget_paused(retry_after: float) -> None:
+    wait = int(retry_after) + 1
+    reset_at = datetime.now(timezone.utc) + timedelta(seconds=wait)
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=(
+            "AI budget paused: you have used your AI actions for this "
+            f"window. It frees up in about {wait} seconds "
+            f"(around {reset_at.strftime('%H:%M')} UTC). Nothing was lost; "
+            "non-AI parts of lockedin still work."
+        ),
+        headers={"Retry-After": str(wait)},
+    )
 
-    Default budget is 30 LLM-backed requests per user per 10 minutes,
-    configurable via LLM_RATE_LIMIT_REQUESTS / LLM_RATE_LIMIT_WINDOW_SECONDS.
+
+def enforce_platform_fallback_budget(uid: str) -> None:
+    """Charge one platform-budget action for a BYOK fallback call.
+
+    A connected key gets its own, higher route budget because it spends
+    the student's provider quota. The moment a call falls back to the
+    shared platform keys it must also fit the normal platform budget,
+    so a revoked or exhausted personal key cannot bypass that limit.
     """
     settings = get_settings()
     retry_after = check_rate_limit(
-        user.uid,
+        uid,
         settings.llm_rate_limit_requests,
         settings.llm_rate_limit_window_seconds,
     )
     if retry_after is not None:
-        wait = int(retry_after) + 1
-        reset_at = datetime.now(timezone.utc) + timedelta(seconds=wait)
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
-                "AI budget paused: you have used your AI actions for this "
-                f"window. It frees up in about {wait} seconds "
-                f"(around {reset_at.strftime('%H:%M')} UTC). Nothing was lost; "
-                "non-AI parts of lockedin still work."
-            ),
-            headers={"Retry-After": str(wait)},
-        )
+        _raise_budget_paused(retry_after)
+
+
+async def enforce_llm_rate_limit(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> None:
+    """FastAPI dependency: 429 when the user exceeds the LLM request budget.
+
+    Default platform budget is 30 LLM-backed requests per user per 10
+    minutes, configurable via LLM_RATE_LIMIT_REQUESTS /
+    LLM_RATE_LIMIT_WINDOW_SECONDS. A student with a connected personal
+    key (BYOK) gets a separate, higher safety budget
+    (BYOK_RATE_LIMIT_REQUESTS) for actions their own key pays for;
+    platform fallback calls are charged to the platform budget by the
+    agent runtime. Moderation always runs on platform keys.
+    """
+    settings = get_settings()
+    bucket = user.uid
+    limit = settings.llm_rate_limit_requests
+    # Manual call sites pass only the user; db is then the Depends marker.
+    real_db = db if hasattr(db, "collection") else None
+    if real_db is not None:
+        from app.services import byok
+
+        if byok.has_connected_key(real_db, user.uid):
+            bucket = f"byok:{user.uid}"
+            limit = settings.byok_rate_limit_requests
+    retry_after = check_rate_limit(
+        bucket,
+        limit,
+        settings.llm_rate_limit_window_seconds,
+    )
+    if retry_after is not None:
+        _raise_budget_paused(retry_after)
 
 
 def budget_status(key: str, max_requests: int, window_seconds: int,

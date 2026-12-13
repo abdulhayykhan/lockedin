@@ -120,6 +120,34 @@
       </div>
     </section>
 
+    <section class="card stack" id="assistant" aria-labelledby="assistant-title">
+      <div class="card-head">
+        <h2 id="assistant-title">Personal AI assistant</h2>
+        <a href="profile.html#ai-assistant" class="card-link">Connect your AI assistant</a>
+      </div>
+      <p class="status-text">Chat grounded in your vault and section material, deadlines,
+        courses and weak topics. Answers cite the material they used.</p>
+      <p id="assistant-key-status" class="status-text">Checking which AI key will answer...</p>
+      <div id="assistant-prompts" class="pill-list" aria-label="Suggested prompts"></div>
+      <div class="nav-actions">
+        <label for="assistant-conversations">Conversation</label>
+        <select id="assistant-conversations" class="select" style="flex:1">
+          <option value="">New conversation</option>
+        </select>
+        <button id="assistant-delete" class="btn btn-secondary" type="button" disabled>Delete conversation</button>
+        <button id="assistant-clear" class="btn btn-ghost" type="button">Delete all history</button>
+      </div>
+      <div id="assistant-messages" class="assistant-messages" aria-live="polite">
+        <p class="status-text">Ask about your material, deadlines or what to study first.</p>
+      </div>
+      <form id="assistant-form" class="stack">
+        <textarea id="assistant-input" class="textarea" rows="3" maxlength="2000"
+          placeholder="e.g. What should I study first this week, and which material covers it?"
+          aria-label="Message your personal AI assistant" required></textarea>
+        <button id="assistant-send" class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </section>
+
     <section class="card stack" aria-labelledby="coverage-title">
       <div class="card-head">
         <h2 id="coverage-title">Material the tutor can use</h2>

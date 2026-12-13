@@ -3,13 +3,21 @@
 Every lockedin agent is an ADK ``LlmAgent`` with an ``output_schema``. This module
 runs one turn of such an agent with text and file parts, then validates the
 structured result against the schema before anything is saved to Firestore.
+
+BYOK: when the student has connected their own provider key, that key is
+tried first through the adapter in ``app.services.byok`` (Gemini keeps
+file parts; Groq, OpenAI and OpenRouter are text-only here). Any auth,
+quota, provider or validation failure falls back to the platform keys
+inside the normal platform rate budget. The Moderation agent is the one
+exception: it always runs on platform keys and fails closed, so a
+personal key can never bypass or weaken a safety check.
 """
 
 import asyncio
 import json
 import logging
 import uuid
-from typing import TypeVar
+from typing import Any, Optional, TypeVar
 
 import httpx
 from google.adk.agents import LlmAgent
@@ -18,6 +26,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import BaseModel
 
+from app.agents.runs import set_llm_source
 from app.config import get_settings
 from app.services.gemini import ensure_api_key
 
@@ -153,13 +162,82 @@ async def _run_groq_fallback(
     return data["choices"][0]["message"]["content"]
 
 
+def _validate_raw(agent: LlmAgent, raw: Any, schema: type[T]) -> T:
+    if raw is None:
+        raise AgentOutputError(f"Agent '{agent.name}' returned no output.")
+    try:
+        if isinstance(raw, str):
+            return schema.model_validate(json.loads(raw))
+        return schema.model_validate(raw)
+    except Exception as exc:
+        raise AgentOutputError(
+            f"Agent '{agent.name}' returned output that failed validation."
+        ) from exc
+
+
+async def _try_byok(
+    agent: LlmAgent,
+    parts: list[types.Part],
+    schema: type[T],
+    user_id: str,
+) -> tuple[bool, Optional[T]]:
+    """Try the student's connected key. Returns (attempted, result).
+
+    ``attempted`` is True when a key was connected and tried, even when
+    it failed, so the caller can charge the platform fallback budget.
+    """
+    # Moderation is platform-only, and non-string models are test fakes.
+    if agent.name == "moderation" or not isinstance(agent.model, str) or not user_id:
+        return False, None
+    from app.services import byok
+
+    if not byok.encryption_configured():
+        return False, None
+    from app.auth import get_db
+
+    try:
+        credential = byok.load_credential(get_db(), user_id)
+    except Exception:  # noqa: BLE001 - no database, no BYOK; platform path decides
+        return False, None
+    if credential is None:
+        return False, None
+    try:
+        raw = await byok.complete_structured(
+            credential, instruction=agent.instruction, parts=parts, schema=schema
+        )
+        result = _validate_raw(agent, raw, schema)
+    except Exception as exc:  # noqa: BLE001 - fall back to platform keys
+        # Log only the safe error code, never provider bodies or key data.
+        logger.warning(
+            "BYOK call failed on agent=%s provider=%s code=%s; falling back to platform keys.",
+            agent.name,
+            credential.provider,
+            getattr(exc, "code", type(exc).__name__),
+        )
+        return True, None
+    set_llm_source("own_key", credential.provider, credential.model)
+    return True, result
+
+
 async def run_structured_agent(
     agent: LlmAgent,
     parts: list[types.Part],
     schema: type[T],
     user_id: str,
 ) -> T:
-    """Run one turn of ``agent`` on ``parts`` with 429/503 retry + fallback and schema validation."""
+    """Run one turn of ``agent`` on ``parts`` with 429/503 retry + fallback and schema validation.
+
+    A connected personal key is tried first (except Moderation); on any
+    failure the platform ADK path below runs, charged to the platform
+    rate budget, and Activity records which key served the call.
+    """
+    byok_attempted, byok_result = await _try_byok(agent, parts, schema, user_id)
+    if byok_result is not None:
+        return byok_result
+    if byok_attempted:
+        from app.rate_limit import enforce_platform_fallback_budget
+
+        enforce_platform_fallback_budget(user_id)
     ensure_api_key()
     original_model = agent.model
     models = _candidate_models(original_model)
@@ -203,13 +281,9 @@ async def run_structured_agent(
     finally:
         agent.model = original_model
 
-    if raw is None:
-        raise AgentOutputError(f"Agent '{agent.name}' returned no output.")
-    try:
-        if isinstance(raw, str):
-            return schema.model_validate(json.loads(raw))
-        return schema.model_validate(raw)
-    except Exception as exc:
-        raise AgentOutputError(
-            f"Agent '{agent.name}' returned output that failed validation."
-        ) from exc
+    result = _validate_raw(agent, raw, schema)
+    if byok_attempted:
+        set_llm_source("platform_fallback", "gemini", str(original_model))
+    elif isinstance(original_model, str):
+        set_llm_source("platform", "gemini", str(original_model))
+    return result

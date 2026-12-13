@@ -33,3 +33,33 @@
   align-items: flex-start;
   cursor: pointer;
 }
+
+.assistant-messages {
+  display: grid;
+  gap: 0.65rem;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.assistant-message {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem 0.9rem;
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-message.is-user {
+  justify-self: end;
+  max-width: 92%;
+}
+
+.assistant-message.is-assistant {
+  justify-self: start;
+  max-width: 96%;
+}
+
+.assistant-message small {
+  color: var(--muted);
+}

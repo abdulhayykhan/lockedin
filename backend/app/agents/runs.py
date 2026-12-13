@@ -1,7 +1,34 @@
 """`agentRuns` activity log: one record per agent run, with optional undo data."""
 
+import contextvars
 from datetime import datetime, timezone
 from typing import Any, Optional
+
+# Which key paid for the most recent LLM call in this request:
+# {"llmSource": "own_key" | "platform" | "platform_fallback",
+#  "llmProvider": ..., "llmModel": ...}. Set by the agent runtime and
+# consumed by record_run so Activity can show own key vs fallback.
+# It never carries key material.
+_llm_source: contextvars.ContextVar[Optional[dict[str, Any]]] = contextvars.ContextVar(
+    "lockedin_llm_source", default=None
+)
+
+
+def set_llm_source(source: str, provider: Optional[str] = None, model: Optional[str] = None) -> None:
+    """Remember which key served the latest LLM call for Activity."""
+    _llm_source.set({"llmSource": source, "llmProvider": provider, "llmModel": model})
+
+
+def peek_llm_source() -> Optional[dict[str, Any]]:
+    """Return the latest LLM source without consuming it."""
+    value = _llm_source.get()
+    return dict(value) if value else None
+
+
+def _consume_llm_source() -> Optional[dict[str, Any]]:
+    value = _llm_source.get()
+    _llm_source.set(None)
+    return value
 
 MAX_SUMMARY_CHARS = 300
 
@@ -35,6 +62,7 @@ def record_run(
     item_id: Optional[str] = None,
     error: Optional[str] = None,
     run_id: Optional[str] = None,
+    llm_source: Optional[dict[str, Any]] = None,
 ) -> str:
     """Write one `agentRuns` document and return its id.
 
@@ -66,5 +94,11 @@ def record_run(
         doc["itemId"] = item_id
     if error:
         doc["error"] = _clip(error)
+    source = llm_source if llm_source is not None else _consume_llm_source()
+    if source:
+        # Only the three safe fields, even if a caller passes more.
+        for field in ("llmSource", "llmProvider", "llmModel"):
+            if source.get(field):
+                doc[field] = source[field]
     ref.set(doc)
     return ref.id

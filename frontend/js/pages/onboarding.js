@@ -3,6 +3,7 @@ import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 import { pendingInvitePath } from "../lib/invite.js";
 import { createSectionPicker } from "../lib/section-picker.js";
+import { renderByokPanel } from "../lib/byok.js";
 
 initTheme();
 bindTopbarActions();
@@ -42,6 +43,7 @@ async function init() {
   if (!ctx) return;
 
   const { user, profile } = ctx;
+  renderByokPanel(document.getElementById("byok-panel"), { onboarding: true }).catch(() => {});
   if (profile?.onboarded) {
     window.location.replace(pendingInvitePath() || "dashboard.html");
     return;

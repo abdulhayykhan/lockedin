@@ -340,4 +340,176 @@ examForm?.addEventListener("submit", async (e) => {
   }
 });
 
-init();
+// ---- Personal AI assistant chat -------------------------------------------
+
+const assistantKeyStatus = document.getElementById("assistant-key-status");
+const assistantPrompts = document.getElementById("assistant-prompts");
+const assistantConversations = document.getElementById("assistant-conversations");
+const assistantMessages = document.getElementById("assistant-messages");
+const assistantForm = document.getElementById("assistant-form");
+const assistantInput = document.getElementById("assistant-input");
+const assistantSend = document.getElementById("assistant-send");
+const assistantDelete = document.getElementById("assistant-delete");
+const assistantClear = document.getElementById("assistant-clear");
+let assistantConversationId = null;
+
+function llmSourceLabel(source, provider, model) {
+  if (source === "own_key") return `Your ${provider || "AI"} key${model ? `, ${model}` : ""}`;
+  if (source === "platform_fallback") return "Platform fallback, your key could not be used";
+  return "lockedin platform AI";
+}
+
+function renderAssistantKeyStatus(status) {
+  if (!assistantKeyStatus || !status) return;
+  assistantKeyStatus.textContent = status.connected
+    ? `Your ${status.providerLabel || status.provider} key ending ${status.last4} (${status.model}) answers first. If it fails, lockedin platform AI is the fallback. Usage counts against your provider account.`
+    : "lockedin platform AI answers. Connect your own key in Profile to use your provider quota first.";
+  if (assistantPrompts && status.suggestedPrompts) {
+    assistantPrompts.innerHTML = status.suggestedPrompts
+      .map((prompt) => `<button type="button" class="btn btn-secondary btn-small" data-assistant-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}</button>`)
+      .join("");
+    assistantPrompts.querySelectorAll("[data-assistant-prompt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        assistantInput.value = btn.dataset.assistantPrompt;
+        assistantInput.focus();
+      });
+    });
+  }
+}
+
+function renderAssistantMessages(messages) {
+  if (!assistantMessages) return;
+  if (!messages?.length) {
+    assistantMessages.innerHTML = `<p class="status-text">Ask about your material, deadlines or what to study first.</p>`;
+    return;
+  }
+  assistantMessages.innerHTML = messages
+    .map((m) => {
+      const sources = (m.sources || [])
+        .map(
+          (s) =>
+            `<div class="source-chip"><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.courseId || "")}${s.week ? `, Week ${escapeHtml(s.week)}` : ""})<br /><small>${escapeHtml(s.excerpt || "")}</small></div>`
+        )
+        .join("");
+      const badge =
+        m.role === "assistant" && m.llmSource
+          ? `<br /><span class="pill">${escapeHtml(llmSourceLabel(m.llmSource, m.llmProvider, m.llmModel))}</span>`
+          : "";
+      return `<div class="assistant-message ${m.role === "user" ? "is-user" : "is-assistant"}"><strong>${m.role === "user" ? "You" : "Assistant"}</strong><br />${escapeHtml(m.content)}${badge}${sources}</div>`;
+    })
+    .join("");
+  assistantMessages.scrollTop = assistantMessages.scrollHeight;
+}
+
+async function loadAssistantConversations(selectId = assistantConversationId) {
+  if (!assistantConversations) return;
+  const res = await apiFetch("/api/assistant/conversations").catch(() => ({ conversations: [] }));
+  assistantConversations.innerHTML =
+    `<option value="">New conversation</option>` +
+    (res.conversations || [])
+      .map(
+        (c) =>
+          `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)} (${escapeHtml(c.messageCount)} messages)</option>`
+      )
+      .join("");
+  assistantConversations.value = selectId || "";
+  assistantDelete.disabled = !assistantConversations.value;
+}
+
+async function initAssistant() {
+  if (!assistantForm) return;
+  const status = await apiFetch("/api/assistant/status").catch(() => null);
+  renderAssistantKeyStatus(status);
+  await loadAssistantConversations(null);
+  renderAssistantMessages([]);
+}
+
+assistantConversations?.addEventListener("change", async () => {
+  assistantConversationId = assistantConversations.value || null;
+  assistantDelete.disabled = !assistantConversationId;
+  if (!assistantConversationId) {
+    renderAssistantMessages([]);
+    return;
+  }
+  try {
+    const res = await apiFetch(`/api/assistant/conversations/${encodeURIComponent(assistantConversationId)}`);
+    renderAssistantMessages(res.conversation.messages || []);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+assistantDelete?.addEventListener("click", async () => {
+  if (!assistantConversationId) return;
+  try {
+    await apiFetch(`/api/assistant/conversations/${encodeURIComponent(assistantConversationId)}`, {
+      method: "DELETE",
+    });
+    assistantConversationId = null;
+    renderAssistantMessages([]);
+    await loadAssistantConversations(null);
+    showToast("Conversation deleted", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+assistantClear?.addEventListener("click", async () => {
+  try {
+    await apiFetch("/api/assistant/conversations", { method: "DELETE" });
+    assistantConversationId = null;
+    renderAssistantMessages([]);
+    await loadAssistantConversations(null);
+    showToast("Assistant history deleted", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+
+assistantForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const message = assistantInput.value.trim();
+  if (!message) return;
+  assistantSend.disabled = true;
+  const pending = document.createElement("div");
+  pending.className = "assistant-message is-user";
+  pending.textContent = message;
+  if (assistantMessages.querySelector(".status-text")) assistantMessages.innerHTML = "";
+  assistantMessages.appendChild(pending);
+  try {
+    const res = await apiFetch("/api/assistant/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        message,
+        conversationId: assistantConversationId,
+        courseId: courseSelect.value || null,
+        includeArchive: document.getElementById("include-archive")?.checked === true,
+      }),
+    });
+    assistantConversationId = res.conversationId;
+    assistantInput.value = "";
+    renderAssistantKeyStatus(res.keyStatus);
+    const followUps = (res.suggestedFollowUps || [])
+      .map((prompt) => `<button type="button" class="btn btn-secondary btn-small" data-assistant-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}</button>`)
+      .join("");
+    if (followUps && assistantPrompts) {
+      assistantPrompts.innerHTML = followUps;
+      assistantPrompts.querySelectorAll("[data-assistant-prompt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          assistantInput.value = btn.dataset.assistantPrompt;
+          assistantInput.focus();
+        });
+      });
+    }
+    const saved = await apiFetch(`/api/assistant/conversations/${encodeURIComponent(assistantConversationId)}`);
+    renderAssistantMessages(saved.conversation.messages || []);
+    await loadAssistantConversations(assistantConversationId);
+  } catch (err) {
+    pending.remove();
+    showToast(err.message, "error");
+  } finally {
+    assistantSend.disabled = false;
+  }
+});
+
+init().then(() => initAssistant()).catch(() => {});

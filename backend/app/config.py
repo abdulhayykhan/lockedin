@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     # Set LLM_RATE_LIMIT_REQUESTS=0 to disable.
     llm_rate_limit_requests: int = 30
     llm_rate_limit_window_seconds: int = 600
+    # BYOK Personal AI Assistant: base64 for 32 random bytes, server-side
+    # only. Empty disables connecting a personal key; platform AI is
+    # unaffected. Own-key AI actions get a higher safety budget because
+    # they spend the student's provider quota, not the platform quota.
+    byok_encryption_key: str = ""
+    byok_rate_limit_requests: int = 120
     # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET or CRON_SECRET (16+ chars) is set.
     scheduler_secret: str = ""
     cron_secret: str = ""

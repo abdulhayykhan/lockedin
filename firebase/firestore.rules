@@ -205,6 +205,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Encrypted personal AI keys and assistant chat history are
+    // backend-only (Admin SDK). The browser never reads them directly,
+    // so a key ciphertext can never reach a client.
+    match /byokKeys/{userId} {
+      allow read, write: if false;
+    }
+
+    match /assistantConversations/{conversationId} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

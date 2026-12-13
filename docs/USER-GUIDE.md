@@ -54,6 +54,7 @@ On **Set up your profile**, tell lockedin:
 - **Section** (for example, BSAI-5A)
 - **Courses** you are taking this semester. If a course is missing from the list, use **Add course** with its code and title.
 - **Skills**, **Interests**, and **Goals this semester** (optional, but they help match you with study buddies)
+- **Connect your AI assistant** (optional, at the end of setup). You can connect your own Gemini, Groq, OpenAI, or OpenRouter API key, or choose **Skip for now**. Skipping is fine and everything still works on lockedin platform AI. You can connect, replace, or delete a key later in **Profile**.
 
 Then choose **Finish setup**. You land in your section space and campus community automatically.
 
@@ -126,6 +127,12 @@ Your **Plan** is a prioritized 7-day study plan built around your deadlines and 
 Study uses your **current semester** by default. Tick **Include archived semesters** when you want revision material from past terms in the tutor, quiz, or exam prep.
 
 Study Studio answers from your own material, not from the open internet.
+
+### Personal AI assistant
+
+At the top of Study, **Personal AI assistant** is a chat grounded in your vault and section material, your deadlines, your courses, and your weak topics. Try a suggested prompt such as "What should I study first this week?", or ask your own question. Answers cite the material they used, and each answer shows whether your connected key or lockedin platform AI answered. Your conversations are saved per account; you can reopen one, delete one conversation, or delete all assistant history.
+
+If you connected your own key, usage counts against your provider account and its quota or billing. lockedin picks a low-cost default model for each provider: Gemini `gemini-3.5-flash-lite`, Groq `openai/gpt-oss-20b`, OpenAI `gpt-4o-mini`, and OpenRouter `openai/gpt-4o-mini`. If your key is rejected, out of quota, or the provider fails, lockedin falls back to its platform AI within the normal platform budget, and the answer is labelled as a platform fallback. Moderation always runs on lockedin platform AI, so a personal key can never bypass a safety check.
 
 ### Ask the tutor
 

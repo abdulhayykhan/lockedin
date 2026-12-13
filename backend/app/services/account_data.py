@@ -42,6 +42,8 @@ _OWNED_COLLECTIONS = (
     "semesterReports",
     "pushSubscriptions",
     "pushOutbox",
+    "assistantConversations",
+    "byokKeys",
 )
 
 
@@ -136,6 +138,20 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
         or d.get("createdBy") == uid
     ]
 
+    byok_doc = {}
+    snap = db.collection("byokKeys").document(uid).get()
+    if snap.exists:
+        raw_byok = snap.to_dict() or {}
+        # Provider, model and last four only. The encrypted key itself is
+        # never exported.
+        byok_doc = {
+            "provider": raw_byok.get("provider"),
+            "model": raw_byok.get("model"),
+            "last4": raw_byok.get("last4"),
+            "status": raw_byok.get("status"),
+            "connectedAt": raw_byok.get("createdAt"),
+        }
+
     return {
         "exportedAt": utc_now(),
         "format": "lockedin-account-export/v1",
@@ -159,11 +175,13 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
         "agentRuns": _docs(db, "agentRuns", "uid", uid),
         "semesterRollovers": _docs(db, "semesterRollovers", "uid", uid),
         "semesterReports": _docs(db, "semesterReports", "uid", uid),
+        "assistantConversations": _docs(db, "assistantConversations", "uid", uid),
+        "personalAiKey": byok_doc,
         "notes": (
             "Uploaded files themselves stay downloadable from your Vault "
             "while your account exists; this export carries their metadata "
-            "and extracted text. Push subscription keys and sign-in codes "
-            "are never exported."
+            "and extracted text. Push subscription keys, sign-in codes and "
+            "your connected personal AI key are never exported."
         ),
     }
 

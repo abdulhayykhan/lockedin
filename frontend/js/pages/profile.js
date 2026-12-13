@@ -2,6 +2,7 @@ import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js";
+import { renderByokPanel } from "../lib/byok.js";
 
 initTheme();
 bindTopbarActions();
@@ -264,6 +265,7 @@ async function loadSafety() {
 async function init() {
   const ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
+  renderByokPanel(document.getElementById("byok-panel")).catch(() => {});
   const res = await apiFetch("/api/social/profile");
   profile = res.profile;
   const p = profile;

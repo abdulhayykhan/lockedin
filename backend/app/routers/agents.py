@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api/agents", tags=["agents"])
 RUN_FIELDS = (
     "agent", "trigger", "inputSummary", "outputSummary", "status", "undoable",
     "undone", "createdAt", "parentRunId", "itemId", "error",
+    "llmSource", "llmProvider", "llmModel",
 )
 
 
