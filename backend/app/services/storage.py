@@ -50,7 +50,7 @@ def read_bytes(path: str, max_bytes: int) -> bytes:
     """Download an object's bytes, refusing objects larger than ``max_bytes``."""
     base, headers = _base_and_headers()
     with httpx.stream("GET", _object_url(base, path), headers=headers, timeout=60) as resp:
-        if resp.status_code == 404:
+        if resp.status_code in (400, 404):  # Supabase reports missing objects as 400
             raise FileNotFoundError(path)
         resp.raise_for_status()
         chunks: list[bytes] = []
