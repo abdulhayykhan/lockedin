@@ -29,7 +29,10 @@ async def list_my_sections(
     for sec_id in profile.get("sectionIds") or []:
         snap = sec_ref.document(sec_id).get()
         if snap.exists:
-            sections.append({"id": snap.id, **(snap.to_dict() or {})})
+            data = snap.to_dict() or {}
+            sections.append(
+                {"id": snap.id, **data, "memberCount": len(data.get("members") or [])}
+            )
     return {"sections": sections}
 
 
@@ -73,6 +76,12 @@ async def get_section_space(
             past_papers.append(item)
 
     shared_items = with_contributor_names(db, shared_items, viewer_uid=user.uid)
+    for item in shared_items:
+        if item.get("uid") != user.uid:
+            # Contributor credit is the name, gated by profile privacy.
+            # The owner's uid is never needed by classmates.
+            item.pop("uid", None)
+            item.pop("uniId", None)
     by_id = {item["id"]: item for item in shared_items}
     past_papers = [by_id[item["id"]] for item in past_papers if item["id"] in by_id]
     shared_items.sort(key=lambda x: x.get("createdAt") or "", reverse=True)
@@ -89,6 +98,7 @@ async def get_section_space(
             note["contributorName"] = note["authorName"]
     notes.sort(key=lambda n: len(n.get("upvotes") or []), reverse=True)
 
+    section = {**section, "memberCount": len(section.get("members") or [])}
     return {
         "section": section,
         "sharedItems": shared_items,
@@ -193,15 +203,29 @@ async def pin_section_item(
     """CR pins or unpins a shared item or note in Section Space."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
-    section_sync.get_section_or_403(db, uni_id, section_id, user.uid, require_cr=True)
+    section = section_sync.get_section_or_403(
+        db, uni_id, section_id, user.uid, require_cr=True
+    )
 
     for col in (VAULT, "notesHub"):
         ref = db.collection(col).document(item_id)
         snap = ref.get()
-        if snap.exists:
-            data = snap.to_dict() or {}
-            if data.get("uniId") != uni_id:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch.")
-            ref.update({"pinned": req.pinned})
-            return {"id": item_id, "pinned": req.pinned}
+        if not snap.exists:
+            continue
+        data = snap.to_dict() or {}
+        if data.get("uniId") != uni_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch.")
+        if col == VAULT:
+            vis = data.get("visibility", "private")
+            visible_here = (vis == "section" and data.get("sectionId") == section_id) or (
+                vis in ("university", "public")
+                and section.get("courseId")
+                and data.get("courseId") == section.get("courseId")
+            )
+        else:
+            visible_here = data.get("sectionId") == section_id
+        if not visible_here:
+            raise HTTPException(status_code=404, detail="Item not found in this section.")
+        ref.update({"pinned": req.pinned})
+        return {"id": item_id, "pinned": req.pinned}
     raise HTTPException(status_code=404, detail="Item not found.")

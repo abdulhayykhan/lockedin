@@ -74,7 +74,7 @@ def test_onboarding_works_for_a_subdomain_email(client, db):
     db.collection("users").document("zara").set({"uid": "zara", "email": "24f-ai-125@students.nu.edu.pk"})
     res = client.post(
         "/api/onboarding/complete",
-        json={"name": "Zara", "degree": "BSCS", "semester": 3, "sectionName": "a", "courseIds": ["CS2001"]},
+        json={"name": "Zara", "degree": "BSCS", "semester": 3, "sectionName": "a", "confirmNewSection": True, "courseIds": ["CS2001"]},
         headers=auth("zara"),
     )
     assert res.status_code == 200, res.text

@@ -2,6 +2,7 @@ import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 import { pendingInvitePath } from "../lib/invite.js";
+import { createSectionPicker } from "../lib/section-picker.js";
 
 initTheme();
 bindTopbarActions();
@@ -18,6 +19,7 @@ const statusEl = document.getElementById("onboarding-status");
 const saveBtn = document.getElementById("save-onboarding-btn");
 
 const customCourses = [];
+let sectionPicker = null;
 
 function renderCustomCourses() {
   customCoursesList.innerHTML = customCourses
@@ -58,6 +60,19 @@ async function init() {
     degreeSelect.innerHTML = degrees
       .map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`)
       .join("");
+
+    const semesterSelect = document.getElementById("semester-select");
+    sectionPicker = createSectionPicker(document.getElementById("section-picker"), {
+      cohorts: catalog.sectionCohorts || [],
+      getDegree: () => degreeSelect.value,
+      getSemester: () => Number(semesterSelect.value),
+      onUseCohort: (code, semester) => {
+        semesterSelect.value = String(semester);
+        sectionPicker.refresh();
+      },
+    });
+    degreeSelect.addEventListener("change", () => sectionPicker.refresh());
+    semesterSelect.addEventListener("change", () => sectionPicker.refresh());
 
     const courses = catalog.courses || [];
     if (courses.length === 0) {
@@ -107,6 +122,13 @@ form?.addEventListener("submit", async (e) => {
     return;
   }
 
+  const section = sectionPicker?.value();
+  if (!section?.valid) {
+    showToast(section?.reason || "Pick your section.", "error");
+    document.getElementById("section-picker")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+
   saveBtn.disabled = true;
   statusEl.textContent = "Saving profile and joining your Section Spaces...";
   statusEl.className = "status-text";
@@ -124,7 +146,8 @@ form?.addEventListener("submit", async (e) => {
         name: document.getElementById("name-input").value.trim(),
         degree: degreeSelect.value,
         semester: Number(document.getElementById("semester-select").value),
-        sectionName: document.getElementById("section-input").value.trim(),
+        sectionName: section.sectionName,
+        confirmNewSection: section.confirmNewSection,
         courseIds: selectedIds,
         customCourses,
         skills: splitCsv(document.getElementById("skills-input").value),
@@ -148,9 +171,23 @@ form?.addEventListener("submit", async (e) => {
     showToast("You're all set", "success");
     saveBtn.textContent = "Saved";
   } catch (err) {
-    statusEl.textContent = err.message;
+    let message = err.message;
+    try {
+      const detail = JSON.parse(err.body || "{}").detail;
+      if (detail?.code === "new_section_confirmation_required") {
+        const near = (detail.nearMatches || [])
+          .map((c) => `${c.name} (${c.memberCount} member${c.memberCount === 1 ? "" : "s"})`)
+          .join(", ");
+        message = near
+          ? `${detail.message} Similar sections: ${near}.`
+          : detail.message;
+      }
+    } catch {
+      // Keep the plain message.
+    }
+    statusEl.textContent = message;
     statusEl.className = "status-text status-error";
-    showToast(err.message, "error");
+    showToast(message, "error");
     saveBtn.disabled = false;
   }
 });

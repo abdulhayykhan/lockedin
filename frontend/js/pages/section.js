@@ -17,14 +17,14 @@ async function loadSection(sectionId) {
   if (!sectionId) return;
   const res = await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}`);
   const sec = res.section;
-  // Mirrors section_sync.is_section_cr on the server.
+  // Mirrors section_sync.is_section_cr: only the approved crUid, or an
+  // admin. A self-declared cr role grants nothing.
   const role = ctx.profile.role;
   const isCr =
     ["university_admin", "platform_admin"].includes(role) ||
-    sec.crUid === ctx.user.uid ||
-    (role === "cr" && !sec.crUid);
+    (Boolean(sec.crUid) && sec.crUid === ctx.user.uid);
 
-  sectionMeta.textContent = `${sec.courseCode || sec.courseId} — ${sec.courseTitle || ""} • ${(sec.members || []).length} member(s)`;
+  sectionMeta.textContent = `${sec.name || sec.id} - ${sec.courseCode || sec.courseId} ${sec.courseTitle || ""} - ${sec.memberCount ?? (sec.members || []).length} member(s)`;
 
   const shared = res.sharedItems || [];
   sharedItemsEl.innerHTML = shared.length
@@ -42,6 +42,19 @@ async function loadSection(sectionId) {
                 ${item.contributorName ? `<span class="pill">Shared by ${escapeHtml(item.contributorName)}</span>` : ""}
               </div>
               <small style="color:var(--muted)">${escapeHtml(item.summary || "")}</small>
+              <div class="nav-actions" style="margin-top:0.5rem;">
+                ${
+                  item.kind === "link" && item.url
+                    ? `<a class="btn btn-secondary" href="${escapeHtml(/^https?:\/\//i.test(item.url) ? item.url : "#")}" target="_blank" rel="noopener noreferrer">Open link</a>`
+                    : item.kind === "note"
+                      ? `<button class="btn btn-secondary" data-open-note="${escapeHtml(item.id)}">Read note</button>`
+                      : `<button class="btn btn-secondary" data-open-item="${escapeHtml(item.id)}">Open</button>
+                         <button class="btn btn-ghost" data-download-item="${escapeHtml(item.id)}">Download</button>`
+                }
+              </div>
+              <div data-note-body="${escapeHtml(item.id)}" hidden>
+                <p style="margin:0.4rem 0; white-space:pre-wrap;">${escapeHtml(item.text || item.summary || "")}</p>
+              </div>
               ${
                 isCr
                   ? `<div style="margin-top:0.5rem;"><button class="btn btn-ghost" data-pin-id="${escapeHtml(item.id)}" data-pinned="${item.pinned ? "false" : "true"}">${item.pinned ? "Unpin" : "Pin"}</button></div>`
@@ -53,6 +66,54 @@ async function loadSection(sectionId) {
         .join("")
     : `<p class="status-text">No shared material yet. <a href="vault.html">Add a file to your Vault</a> and share it with your section, or check back after a classmate shares.</p>`;
 
+
+  async function signedUrl(itemId, download) {
+    const res = await apiFetch(
+      `/api/vault/items/${encodeURIComponent(itemId)}/download-url${download ? "?download=true" : ""}`
+    );
+    return res.url;
+  }
+  sharedItemsEl.querySelectorAll("[data-open-item]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      // Open the tab first so popup blockers allow it, then point it at
+      // the short-lived signed URL the permission check issued.
+      const tab = window.open("", "_blank");
+      try {
+        const url = await signedUrl(btn.dataset.openItem, false);
+        if (tab) tab.location = url;
+        else window.location.href = url;
+      } catch (err) {
+        tab?.close();
+        showToast(`Could not open this item: ${err.message}`, "error");
+      }
+    });
+  });
+  sharedItemsEl.querySelectorAll("[data-download-item]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        const url = await signedUrl(btn.dataset.downloadItem, true);
+        const link = document.createElement("a");
+        link.href = url;
+        link.rel = "noopener noreferrer";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } catch (err) {
+        showToast(`Download unavailable: ${err.message}`, "error");
+      }
+    });
+  });
+  sharedItemsEl.querySelectorAll("[data-open-note]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const body = sharedItemsEl.querySelector(
+        `[data-note-body="${CSS.escape(btn.dataset.openNote)}"]`
+      );
+      if (body) {
+        body.hidden = !body.hidden;
+        btn.textContent = body.hidden ? "Read note" : "Hide note";
+      }
+    });
+  });
   sharedItemsEl.querySelectorAll("[data-pin-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
@@ -116,7 +177,10 @@ async function init() {
   const res = await apiFetch("/api/sections");
   const sections = res.sections || [];
   sectionSelect.innerHTML = sections
-    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.id)} — ${escapeHtml(s.courseTitle || "")}</option>`)
+    .map(
+      (s) =>
+        `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || s.id)} - ${escapeHtml(s.courseCode || s.courseId || "")} ${escapeHtml(s.courseTitle || "")} (${s.memberCount ?? (s.members || []).length} members)</option>`
+    )
     .join("");
   if (sections.length) {
     await loadSection(sections[0].id);

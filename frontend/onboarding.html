@@ -60,10 +60,11 @@
                 <option value="8">Semester 8</option>
               </select>
             </div>
-            <div class="form-field">
-              <label for="section-input">Section</label>
-              <input id="section-input" class="input" type="text" placeholder="A, B or 3A" required maxlength="15" autocapitalize="characters" />
-            </div>
+          </div>
+          <div class="form-field">
+            <span id="section-label"><strong>Your section</strong></span>
+            <p class="form-hint">Pick the section your class actually uses. Deadlines and shared material only reach students in the same section, so a typo here would leave you out.</p>
+            <div id="section-picker" aria-labelledby="section-label"></div>
           </div>
         </div>
 

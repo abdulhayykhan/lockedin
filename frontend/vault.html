@@ -199,6 +199,27 @@
     <div id="dialog-preview" class="vault-preview"></div>
     <div id="dialog-digest" class="stack"></div>
 
+    <form id="visibility-form" class="card stack">
+      <h3 class="vault-subtitle">Who can see this item</h3>
+      <p id="visibility-current" class="status-text"></p>
+      <fieldset class="segmented">
+        <legend class="sr-only">Visibility</legend>
+        <label><input type="radio" name="item-visibility" value="private" /> <span>Private</span></label>
+        <label><input type="radio" name="item-visibility" value="section" /> <span>Section</span></label>
+        <label><input type="radio" name="item-visibility" value="public" /> <span>Public (university)</span></label>
+      </fieldset>
+      <div class="form-field" id="visibility-section-field" hidden>
+        <label for="visibility-section">Share with section</label>
+        <select id="visibility-section" class="select"></select>
+      </div>
+      <p id="visibility-audience" class="status-text" aria-live="polite"></p>
+      <p class="status-text">Sharing wider runs a safety check first. If the check blocks it or is unavailable, the item stays as it is. Narrowing or making an item private takes effect straight away.</p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" type="submit">Save visibility</button>
+        <button id="download-btn" class="btn btn-secondary" type="button" hidden>Download</button>
+      </div>
+    </form>
+
     <form id="move-form" class="card stack">
       <h3 class="vault-subtitle">Move or rename</h3>
       <div class="grid-3">

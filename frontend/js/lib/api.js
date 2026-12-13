@@ -52,6 +52,7 @@ function errorMessage(text, status) {
   try {
     const parsed = JSON.parse(text);
     if (typeof parsed.detail === "string") return parsed.detail;
+    if (parsed.detail && typeof parsed.detail.message === "string") return parsed.detail.message;
     if (Array.isArray(parsed.detail) && parsed.detail[0]?.msg) {
       return parsed.detail.map((d) => d.msg).join("; ");
     }

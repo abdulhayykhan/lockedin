@@ -12,6 +12,7 @@ from app.services.vault_store import (
     filed_in_label,
     public_item,
     update_chunk_placement,
+    update_chunk_visibility,
 )
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
@@ -63,8 +64,16 @@ def _undo_refile(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
         "filedBy": "user",
         "updatedAt": utc_now(),
     }
+    # Restoring an earlier course must not carry section sharing to a
+    # different audience; retract it like a manual move does.
+    if data.get("visibility") == "section" and updates.get("courseId") != data.get("courseId"):
+        updates["visibility"] = "private"
+        updates["sectionId"] = None
+        updates["pinned"] = False
     item_ref.update(updates)
     update_chunk_placement(db, uid, undo["itemId"], updates)
+    if updates.get("visibility") == "private":
+        update_chunk_visibility(db, uid, undo["itemId"], "private", None)
     data.update(updates)
     return {"item": public_item(undo["itemId"], data), "filedIn": filed_in_label(data)}
 
@@ -81,8 +90,12 @@ def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
     prev = undo.get("previousVisibility", "private")
     updates = {"visibility": prev, "updatedAt": utc_now()}
     if "previousSectionId" in undo:
-        updates["sectionId"] = undo["previousSectionId"]
+        updates["sectionId"] = undo["previousSectionId"] if prev == "section" else None
+    if prev == "private":
+        updates["pinned"] = False
     item_ref.update(updates)
+    # Chunks drive study retrieval, so they must retract with the item.
+    update_chunk_visibility(db, uid, undo["itemId"], prev, updates.get("sectionId"))
     data.update(updates)
     return {"item": public_item(undo["itemId"], data)}
 

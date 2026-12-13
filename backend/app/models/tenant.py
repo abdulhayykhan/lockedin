@@ -79,10 +79,13 @@ class OnboardingCompleteRequest(BaseModel):
     degree: str = Field(..., min_length=2, max_length=40)
     semester: int = Field(..., ge=1, le=12)
     sectionName: str = Field(..., min_length=1, max_length=20)
-    courseIds: list[str] = Field(default_factory=list)
-    customCourses: list[CustomCourseInput] = Field(default_factory=list)
-    skills: list[str] = Field(default_factory=list)
-    interests: list[str] = Field(default_factory=list)
+    # Required only when the cohort does not exist yet: the student must
+    # explicitly confirm creating a new section after seeing near matches.
+    confirmNewSection: bool = False
+    courseIds: list[str] = Field(default_factory=list, max_length=40)
+    customCourses: list[CustomCourseInput] = Field(default_factory=list, max_length=40)
+    skills: list[str] = Field(default_factory=list, max_length=30)
+    interests: list[str] = Field(default_factory=list, max_length=30)
     goals: str = Field(default="", max_length=500)
     photoUrl: Optional[str] = Field(default=None, max_length=500)
 
@@ -101,3 +104,36 @@ class OnboardingCompleteResponse(BaseModel):
     sectionIds: list[str]
     communityId: str
     onboarded: bool
+    # Cohort the student joined, and how many members it had before them.
+    cohortName: str = ""
+    sectionMemberCount: int = 0
+    createdNewSection: bool = False
+
+
+class AcademicUpdateRequest(BaseModel):
+    """Correction of degree, semester, section, and courses from Profile."""
+
+    degree: str = Field(..., min_length=2, max_length=40)
+    semester: int = Field(..., ge=1, le=12)
+    sectionName: str = Field(..., min_length=1, max_length=20)
+    confirmNewSection: bool = False
+    courseIds: list[str] = Field(default_factory=list, max_length=40)
+    customCourses: list[CustomCourseInput] = Field(default_factory=list, max_length=40)
+
+
+class AcademicUpdateResponse(BaseModel):
+    """Result of an academic correction, including membership changes."""
+
+    degree: str
+    semester: int
+    sectionName: str
+    cohortName: str
+    courses: list[str]
+    sectionIds: list[str]
+    joinedSectionIds: list[str]
+    leftSectionIds: list[str]
+    # Sections the student led as CR and no longer leads after leaving.
+    crSectionsLeft: list[str]
+    role: str
+    sectionMemberCount: int
+    createdNewSection: bool
