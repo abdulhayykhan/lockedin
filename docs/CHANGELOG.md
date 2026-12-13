@@ -26,6 +26,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- Whole-section deadline sharing: Calendar now offers Whole section (for example BSAI-5A) alongside course sections, for notices that apply across all courses.
 - Upload sharing choice in the Vault: Private (default), Section, or Public (university), applied to files, links, and notes at add time. Shared items pass moderation first and stay private if the check cannot approve them.
 
 ### Changed

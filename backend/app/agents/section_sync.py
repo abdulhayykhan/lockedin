@@ -54,6 +54,58 @@ def get_section_or_403(
     return {"id": snap.id, **data}
 
 
+def cohort_id_of(section_id: str, course_id: str | None = None) -> str:
+    """Course-scoped section id -> cohort id, e.g. BSAI-5A-CS-3110 -> BSAI-5A."""
+    if course_id and section_id.endswith("-" + course_id):
+        return section_id[: -len(course_id) - 1]
+    return section_id.rsplit("-", 1)[0] if "-" in section_id else section_id
+
+
+def user_cohorts(profile: dict[str, Any]) -> set[str]:
+    courses = profile.get("courses") or []
+    cohorts = set()
+    for section_id in profile.get("sectionIds") or []:
+        match = next((c for c in courses if section_id.endswith("-" + c)), None)
+        cohorts.add(cohort_id_of(section_id, match))
+    return cohorts
+
+
+def get_cohort_or_403(db: Any, uni_id: str, cohort_id: str, uid: str, *, require_cr: bool = False) -> dict[str, Any]:
+    """Whole-section audience: union of members across the cohort's course sections."""
+    user_snap = db.collection("users").document(uid).get()
+    user_data = user_snap.to_dict() if user_snap.exists else {}
+    role = user_data.get("role", "student")
+    if cohort_id not in user_cohorts(user_data) and role not in ADMIN_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="You are not a member of this section.")
+    members: list[str] = []
+    cr_uid = None
+    sections = db.collection("universities").document(uni_id).collection("sections").stream()
+    for snap in sections:
+        data = snap.to_dict() or {}
+        if cohort_id_of(snap.id, data.get("courseId")) != cohort_id:
+            continue
+        for member in data.get("members") or []:
+            if member not in members:
+                members.append(member)
+        cr_uid = cr_uid or data.get("crUid")
+    if uid not in members and role not in ADMIN_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="You are not a member of this section.")
+    section = {"id": cohort_id, "uniId": uni_id, "courseId": None, "members": members,
+               "crUid": cr_uid, "audienceType": "whole_section", "cohortId": cohort_id}
+    if require_cr and not is_section_cr(section, uid, role):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Only the Section CR or University Admin can publish confirmed deadlines directly.")
+    return section
+
+
+def get_audience_or_403(db: Any, uni_id: str, section_id: str, uid: str, *, require_cr: bool = False) -> dict[str, Any]:
+    if section_id.startswith("whole:"):
+        return get_cohort_or_403(db, uni_id, section_id.removeprefix("whole:"), uid, require_cr=require_cr)
+    return get_section_or_403(db, uni_id, section_id, uid, require_cr=require_cr)
+
+
 def sync_section_deadlines(
     db: Any,
     *,
@@ -124,6 +176,8 @@ def sync_section_deadlines(
             "id": doc_ref.id,
             "uniId": uni_id,
             "sectionId": section_id,
+            "audienceType": section.get("audienceType", "course_section"),
+            "cohortId": section.get("cohortId") or cohort_id_of(section_id, section_course),
             "courseId": course_id,
             "title": title,
             "type": dtype,
@@ -176,7 +230,10 @@ def confirm_deadline(
     if not data or data.get("uniId") != uni_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deadline not found.")
 
-    section = get_section_or_403(db, uni_id, data["sectionId"], uid, require_cr=False)
+    if data.get("audienceType") == "whole_section":
+        section = get_cohort_or_403(db, uni_id, data.get("cohortId") or data["sectionId"], uid)
+    else:
+        section = get_section_or_403(db, uni_id, data["sectionId"], uid, require_cr=False)
     user_snap = db.collection("users").document(uid).get()
     role = (user_snap.to_dict() or {}).get("role", "student") if user_snap.exists else "student"
     is_cr = is_section_cr(section, uid, role)

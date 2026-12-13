@@ -20,7 +20,10 @@ def today_iso() -> str:
 def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
     """Return all deadlines for sections the user belongs to (tenant-scoped)."""
     uni_id = profile["uniId"]
+    from app.agents.section_sync import user_cohorts
+
     section_ids = set(profile.get("sectionIds") or [])
+    cohorts = user_cohorts(profile)
     if not section_ids:
         return []
     snaps = (
@@ -32,6 +35,8 @@ def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]
         {"id": s.id, **(s.to_dict() or {})}
         for s in snaps
         if (s.to_dict() or {}).get("sectionId") in section_ids
+        or ((s.to_dict() or {}).get("audienceType") == "whole_section"
+            and (s.to_dict() or {}).get("cohortId") in cohorts)
     ]
     items.sort(key=lambda d: d.get("dueAt") or "")
     return items

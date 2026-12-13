@@ -127,9 +127,19 @@ async function init() {
   if (!ctx) return;
 
   const sections = ctx.profile.sectionIds || [];
-  sectionSelect.innerHTML = sections
-    .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
-    .join("");
+  const courses = ctx.profile.courses || [];
+  const cohortOf = (s) => {
+    const course = courses.find((c) => s.endsWith("-" + c));
+    return course ? s.slice(0, -course.length - 1) : s;
+  };
+  const cohorts = [...new Set(sections.map(cohortOf))];
+  sectionSelect.innerHTML =
+    cohorts
+      .map((c) => `<option value="whole:${escapeHtml(c)}">Whole section (${escapeHtml(c)})</option>`)
+      .join("") +
+    sections
+      .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
+      .join("");
 
   const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
   publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
@@ -165,7 +175,7 @@ extractForm?.addEventListener("submit", async (e) => {
         storagePath,
         contentHash,
         mimeType,
-        sectionId: sectionSelect.value || null,
+        sectionId: sectionSelect.value?.startsWith("whole:") ? null : sectionSelect.value || null,
       }),
     });
     pendingDeadlines = res.deadlines || [];

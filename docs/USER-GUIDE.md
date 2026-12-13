@@ -103,7 +103,7 @@ If lockedin files something in the wrong course or week, use **Move or rename**,
 2. **Paste a class announcement**, or add a screenshot of it.
 3. Choose **Find deadlines**. lockedin extracts the quiz, assignment, or exam, with its course and due date.
 4. Review under **Check these before sharing**. Fix anything that looks wrong.
-5. **Share with section** so your whole section gets the same deadline, or keep it only for yourself.
+5. **Share with section** so your whole section gets the same deadline, or keep it only for yourself. Choose **Whole section** for notices that apply to everyone in your section across all courses, or pick a course section for a course-specific deadline.
 
 ### How section deadlines become official
 

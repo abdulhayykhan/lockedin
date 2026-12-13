@@ -144,3 +144,32 @@ def test_task_toggle_and_scheduler_secret(client, tracker_setup, monkeypatch):
     r_job = client.post("/api/jobs/reminder", headers={"X-Scheduler-Secret": secret})
     assert r_job.status_code == 200
     assert r_job.json()["processedUsers"] >= 2
+
+
+def test_whole_section_deadline_visible_across_courses_not_other_cohort(client, db, tracker_setup):
+    # Bob also in another course section of same cohort; frank in other cohort.
+    db.collection("users").document("bob").update(
+        {"courses": ["CS2001", "CS2005"], "sectionIds": ["BSCS-3A-CS2001", "BSCS-3A-CS2005"]})
+    db.collection("users").document("frank").set(
+        {"uid": "frank", "email": "frank@nu.edu.pk", "uniId": UNI, "role": "student",
+         "semester": 3, "courses": ["CS2001"], "sectionIds": ["BSCS-3B-CS2001"], "onboarded": True})
+    db.collection("universities").document(UNI).collection("sections").document("BSCS-3A-CS2005").set(
+        {"id": "BSCS-3A-CS2005", "uniId": UNI, "courseId": "CS2005", "crUid": "alice",
+         "members": ["alice", "bob"]})
+    db.collection("universities").document(UNI).collection("sections").document("BSCS-3B-CS2001").set(
+        {"id": "BSCS-3B-CS2001", "uniId": UNI, "courseId": "CS2001", "crUid": "frank",
+         "members": ["frank"]})
+    r = client.post("/api/sections/whole:BSCS-3A/deadlines/publish", headers=auth("alice"), json={
+        "deadlines": [{"title": "Semester break notice", "type": "assignment",
+                       "courseId": "GENERAL", "dueAt": "2026-12-20"}]})
+    assert r.status_code == 200, r.text
+    dl = r.json()["deadlines"][0]
+    assert dl["audienceType"] == "whole_section" and dl["cohortId"] == "BSCS-3A"
+    assert len(client.get("/api/tracker/deadlines", headers=auth("bob")).json()["deadlines"]) == 1
+    assert client.get("/api/tracker/deadlines", headers=auth("frank")).json()["deadlines"] == []
+    assert client.get("/api/tracker/deadlines", headers=auth("carol")).json()["deadlines"] == []
+    # Non-member cannot propose to the cohort.
+    r2 = client.post("/api/sections/whole:BSCS-3A/deadlines/propose", headers=auth("frank"), json={
+        "deadlines": [{"title": "Fake notice", "type": "assignment",
+                       "courseId": "GENERAL", "dueAt": "2026-12-21"}]})
+    assert r2.status_code == 403

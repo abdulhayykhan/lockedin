@@ -125,7 +125,7 @@ async def publish_section_deadlines(
     """CR publishes confirmed deadlines → Section Sync → Planner → Reminder."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
-    section = section_sync.get_section_or_403(
+    section = section_sync.get_audience_or_403(
         db, uni_id, section_id, user.uid, require_cr=True
     )
     sync_res = section_sync.sync_section_deadlines(
@@ -155,7 +155,7 @@ async def propose_section_deadlines(
     """Student posts an unconfirmed deadline; flags conflicts if another date exists."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
-    section = section_sync.get_section_or_403(
+    section = section_sync.get_audience_or_403(
         db, uni_id, section_id, user.uid, require_cr=False
     )
     sync_res = section_sync.sync_section_deadlines(
@@ -185,8 +185,8 @@ async def confirm_section_deadline(
         db, deadline_id=deadline_id, uid=user.uid, uni_id=uni_id
     )
     if updated.get("status") == "confirmed":
-        section = section_sync.get_section_or_403(
-            db, uni_id, updated["sectionId"], user.uid, require_cr=False
+        section = section_sync.get_audience_or_403(
+            db, uni_id, ("whole:" + updated["cohortId"]) if updated.get("audienceType") == "whole_section" else updated["sectionId"], user.uid, require_cr=False
         )
         await tracker_service.sync_section_plans_and_reminders(
             db, uni_id=uni_id, section=section, trigger="deadline.confirmed"
@@ -210,8 +210,8 @@ async def resolve_deadline_conflict(
     if not data or data.get("uniId") != uni_id:
         raise HTTPException(status_code=404, detail="Deadline not found.")
 
-    section = section_sync.get_section_or_403(
-        db, uni_id, data["sectionId"], user.uid, require_cr=True
+    section = section_sync.get_audience_or_403(
+        db, uni_id, ("whole:" + data["cohortId"]) if data.get("audienceType") == "whole_section" else data["sectionId"], user.uid, require_cr=True
     )
     now = utc_now()
     updates: dict[str, Any] = {
