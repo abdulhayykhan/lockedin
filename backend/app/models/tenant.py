@@ -89,6 +89,28 @@ class OnboardingCompleteRequest(BaseModel):
     goals: str = Field(default="", max_length=500)
     photoUrl: Optional[str] = Field(default=None, max_length=500)
 
+    @field_validator("skills", "interests")
+    @classmethod
+    def _bounded_terms(cls, v: list[str]) -> list[str]:
+        out: list[str] = []
+        for term in v:
+            clean = " ".join(str(term).split())[:60]
+            if clean and clean not in out:
+                out.append(clean)
+        return out
+
+    @field_validator("photoUrl")
+    @classmethod
+    def _https_photo(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        clean = v.strip()
+        # Rendered as an <img src> for classmates: https only, never
+        # javascript:/data:/protocol-relative URLs.
+        if not clean.lower().startswith("https://") or " " in clean:
+            raise ValueError("Photo URL must be an https link.")
+        return clean
+
 
 class OnboardingCompleteResponse(BaseModel):
     """Confirmation returned after onboarding and section/community enrollment."""

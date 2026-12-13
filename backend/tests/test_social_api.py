@@ -112,7 +112,10 @@ def test_connections_feed_and_study_rooms(client, social_setup):
 
     r_join = client.post(f"/api/social/rooms/{room_id}/join", headers=auth("carol"))
     assert r_join.status_code == 200
-    assert set(r_join.json()["room"]["members"]) == {"bob", "carol"}
+    # Room responses carry a member count, never the member uid list.
+    assert "members" not in r_join.json()["room"]
+    assert r_join.json()["room"]["memberCount"] == 2
+    assert r_join.json()["room"]["isMember"] is True
 
     r_msg = client.post(
         f"/api/social/rooms/{room_id}/messages",

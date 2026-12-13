@@ -31,6 +31,8 @@ def _upsert_verified_firebase_user(email: str, password: str | None) -> tuple[st
             updates["password"] = password
         if updates:
             user_record = fb_auth.update_user(user_record.uid, **updates)
+        if password:
+            fb_auth.revoke_refresh_tokens(user_record.uid)
         return user_record.uid, bool(password)
     except fb_auth.UserNotFoundError:
         create_kwargs: dict[str, Any] = {

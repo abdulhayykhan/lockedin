@@ -27,12 +27,16 @@ from app.models.collaboration import (
 from app.services import storage, text_extract, tracker_service
 from app.services import safety
 from app.services.vault_store import load_profile
-from app.rate_limit import enforce_llm_rate_limit
+from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 
 INVITE_LINKS = "groupInviteLinks"
 INVITE_LINK_TTL_DAYS = 7
+MAX_GROUP_MEMBERS = 50
+MAX_GROUP_TASKS = 200
+INVITE_LINK_MAX_USES = 20
+NUDGE_COOLDOWN_HOURS = 6
 
 
 def _invite_token_hash(token: str) -> str:
@@ -80,7 +84,7 @@ def _load_member_profiles(db: Any, member_uids: list[str]) -> list[dict[str, Any
     return members
 
 
-@router.post("")
+@router.post("", dependencies=[Depends(write_rate_limit("group-create", 30, 3600))])
 async def create_group(
     req: CreateGroupRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -92,11 +96,22 @@ async def create_group(
     section = section_sync.get_section_or_403(
         db, uni_id, req.sectionId, user.uid, require_cr=False
     )
-
+    if section.get("readOnly"):
+        raise HTTPException(
+            status_code=403,
+            detail="This section is archived from a previous semester and is read-only.",
+        )
+    if req.courseId and section.get("courseId") and req.courseId != section["courseId"]:
+        raise HTTPException(
+            status_code=400, detail="That course does not match this section."
+        )
+    # Consent: named classmates are invited, not added. They join only by
+    # accepting (POST /{group_id}/invite/accept) or via an invite link.
     member_uids = [user.uid]
-    for email in req.memberEmails:
+    pending_invites: list[str] = []
+    for email in req.memberEmails[: MAX_GROUP_MEMBERS - 1]:
         clean = email.strip().lower()
-        if not clean:
+        if not clean or len(clean) > 254:
             continue
         matches = list(
             db.collection("users")
@@ -105,9 +120,9 @@ async def create_group(
             .limit(1)
             .stream()
         )
-        if matches and matches[0].id not in member_uids:
+        if matches and matches[0].id not in member_uids + pending_invites:
             if not safety.is_blocked_either(db, user.uid, matches[0].id):
-                member_uids.append(matches[0].id)
+                pending_invites.append(matches[0].id)
 
     now = utc_now()
     ref = db.collection("groups").document()
@@ -120,6 +135,7 @@ async def create_group(
         "dueAt": req.dueAt,
         "createdBy": user.uid,
         "members": member_uids,
+        "pendingInvites": pending_invites,
         "briefSummary": "",
         "riskLevel": "low",
         "riskReason": "",
@@ -127,6 +143,14 @@ async def create_group(
         "updatedAt": now,
     }
     ref.set(group_doc)
+    for invitee_uid in pending_invites:
+        tracker_service.create_direct_notification(
+            db, uid=invitee_uid, uni_id=uni_id,
+            title=f"Group invite: {group_doc['name']}",
+            body="A classmate invited you to a group workspace. Accept to join.",
+            urgency="medium", category="groups",
+            dedupe_key=f"group-invite:{ref.id}",
+        )
     return {"group": group_doc}
 
 
@@ -141,6 +165,7 @@ async def list_groups(
         db.collection("groups")
         .where(filter=FieldFilter("uniId", "==", profile["uniId"]))
         .where(filter=FieldFilter("members", "array_contains", user.uid))
+        .limit(100)
         .stream()
     )
     groups = [{"id": s.id, **(s.to_dict() or {})} for s in snaps]
@@ -157,12 +182,12 @@ async def get_group(
     """Return group metadata, member profiles, and tasks."""
     profile = load_profile(db, user.uid)
     ref, group = _get_group_or_403(db, group_id, user.uid, profile["uniId"])
-    tasks = [{"id": s.id, **(s.to_dict() or {})} for s in ref.collection("tasks").stream()]
+    tasks = [{"id": s.id, **(s.to_dict() or {})} for s in ref.collection("tasks").limit(MAX_GROUP_TASKS).stream()]
     members = _load_member_profiles(db, group.get("members") or [])
     return {"group": group, "members": members, "tasks": tasks}
 
 
-@router.post("/{group_id}/invite")
+@router.post("/{group_id}/invite", dependencies=[Depends(write_rate_limit("group-invite", 60, 3600))])
 async def invite_member(
     group_id: str,
     req: InviteMemberRequest,
@@ -196,15 +221,84 @@ async def invite_member(
             detail="Invited student must belong to the same university.",
         )
     safety.assert_not_blocked(db, user.uid, target_uid)
+    if target_uid in (group.get("members") or []):
+        return {"group": group, "alreadyMember": True}
+    if len(group.get("members") or []) + len(group.get("pendingInvites") or []) >= MAX_GROUP_MEMBERS:
+        raise HTTPException(status_code=400, detail="This group is full.")
+    # Consent: inviting never adds membership directly.
+    ref.update(
+        {"pendingInvites": firestore.ArrayUnion([target_uid]), "updatedAt": utc_now()}
+    )
+    pending = list(group.get("pendingInvites") or [])
+    if target_uid not in pending:
+        pending.append(target_uid)
+    group["pendingInvites"] = pending
+    tracker_service.create_direct_notification(
+        db, uid=target_uid, uni_id=uni_id,
+        title=f"Group invite: {group.get('name')}",
+        body="A classmate invited you to a group workspace. Accept to join.",
+        urgency="medium", category="groups",
+        dedupe_key=f"group-invite:{group_id}",
+    )
+    return {"group": group, "invited": True}
 
-    ref.update({"members": firestore.ArrayUnion([target_uid]), "updatedAt": utc_now()})
-    if target_uid not in group["members"]:
-        group["members"].append(target_uid)
-    return {"group": group}
+
+@router.post("/{group_id}/invite/accept")
+async def accept_group_invite(
+    group_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Accept a pending group invite (the consent step)."""
+    profile = load_profile(db, user.uid)
+    ref = db.collection("groups").document(group_id)
+    snap = ref.get()
+    group = snap.to_dict() if snap.exists else None
+    if not group or group.get("uniId") != profile["uniId"]:
+        raise HTTPException(status_code=404, detail="Group not found.")
+    if user.uid in (group.get("members") or []):
+        return {"group": {"id": snap.id, **group}, "alreadyMember": True}
+    if user.uid not in (group.get("pendingInvites") or []):
+        raise HTTPException(status_code=404, detail="No pending invite for this group.")
+    if group.get("archived"):
+        raise HTTPException(status_code=410, detail="This group is archived.")
+    safety.assert_not_blocked(db, user.uid, group.get("createdBy"))
+    if len(group.get("members") or []) >= MAX_GROUP_MEMBERS:
+        raise HTTPException(status_code=400, detail="This group is full.")
+    ref.update(
+        {
+            "members": firestore.ArrayUnion([user.uid]),
+            "pendingInvites": firestore.ArrayRemove([user.uid]),
+            "updatedAt": utc_now(),
+        }
+    )
+    group["members"] = [*(group.get("members") or []), user.uid]
+    group["pendingInvites"] = [
+        u for u in (group.get("pendingInvites") or []) if u != user.uid
+    ]
+    return {"group": {"id": snap.id, **group}, "alreadyMember": False}
+
+
+@router.post("/{group_id}/invite/decline")
+async def decline_group_invite(
+    group_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    profile = load_profile(db, user.uid)
+    ref = db.collection("groups").document(group_id)
+    snap = ref.get()
+    group = snap.to_dict() if snap.exists else None
+    if not group or group.get("uniId") != profile["uniId"]:
+        raise HTTPException(status_code=404, detail="Group not found.")
+    ref.update(
+        {"pendingInvites": firestore.ArrayRemove([user.uid]), "updatedAt": utc_now()}
+    )
+    return {"declined": True}
 
 
 
-@router.post("/{group_id}/invite-link")
+@router.post("/{group_id}/invite-link", dependencies=[Depends(write_rate_limit("group-invite-link", 30, 3600))])
 async def create_invite_link(
     group_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -213,7 +307,8 @@ async def create_invite_link(
     """Create a shareable invite link; only verified same-university students can use it."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
-    _get_group_or_403(db, group_id, user.uid, uni_id)
+    _, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    _assert_group_writable(group, user.uid)
     token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(days=INVITE_LINK_TTL_DAYS)
@@ -225,6 +320,8 @@ async def create_invite_link(
             "createdAt": now.isoformat(),
             "expiresAt": expires_at.isoformat(),
             "revoked": False,
+            "useCount": 0,
+            "maxUses": INVITE_LINK_MAX_USES,
         }
     )
     return {
@@ -281,7 +378,7 @@ async def revoke_invite_link(
     return {"revoked": revoked}
 
 
-@router.post("/invite/accept")
+@router.post("/invite/accept", dependencies=[Depends(write_rate_limit("group-invite-accept", 60, 3600))])
 async def accept_invite_link(
     req: AcceptInviteLinkRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -318,11 +415,51 @@ async def accept_invite_link(
     if group.get("archived"):
         raise HTTPException(status_code=410, detail="This group is archived.")
     safety.assert_not_blocked(db, user.uid, group.get("createdBy"))
+    safety.assert_not_blocked(db, user.uid, invite.get("createdBy"))
     members = list(group.get("members") or [])
     already_member = user.uid in members
     if not already_member:
-        ref.update({"members": firestore.ArrayUnion([user.uid]), "updatedAt": utc_now()})
-        members.append(user.uid)
+        if len(members) >= MAX_GROUP_MEMBERS:
+            raise HTTPException(status_code=400, detail="This group is full.")
+        # Claim one link use and join atomically: concurrent accepts
+        # cannot exceed maxUses or lose each other's membership.
+        from app.services.firestore_txn import run_transaction
+
+        invite_ref, _ = _load_invite(db, req.token)
+
+        def _txn(txn: Any) -> list[str]:
+            invite_snap = txn.get(invite_ref)
+            fresh_invite = invite_snap.to_dict() if invite_snap.exists else None
+            group_snap = txn.get(ref)
+            fresh_group = group_snap.to_dict() if group_snap.exists else None
+            if not fresh_invite or fresh_invite.get("revoked") or not fresh_group:
+                raise HTTPException(
+                    status_code=404, detail="This invite link is no longer valid."
+                )
+            uses = int(fresh_invite.get("useCount") or 0)
+            max_uses = int(fresh_invite.get("maxUses") or INVITE_LINK_MAX_USES)
+            if uses >= max_uses:
+                raise HTTPException(
+                    status_code=410,
+                    detail="This invite link has been used up. Ask for a new one.",
+                )
+            fresh_members = list(fresh_group.get("members") or [])
+            if user.uid in fresh_members:
+                return fresh_members
+            if len(fresh_members) >= MAX_GROUP_MEMBERS:
+                raise HTTPException(status_code=400, detail="This group is full.")
+            txn.update(invite_ref, {"useCount": uses + 1, "lastUsedAt": utc_now()})
+            txn.update(
+                ref,
+                {
+                    "members": firestore.ArrayUnion([user.uid]),
+                    "pendingInvites": firestore.ArrayRemove([user.uid]),
+                    "updatedAt": utc_now(),
+                },
+            )
+            return [*fresh_members, user.uid]
+
+        members = run_transaction(db, _txn)
     return {
         "group": {"id": snap.id, **group, "members": members},
         "alreadyMember": already_member,
@@ -340,6 +477,12 @@ async def split_group_brief(
     uni_id = profile["uniId"]
     ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
     _assert_group_writable(group, user.uid)
+    # Re-splitting deletes every unfinished task: creator-only, so a
+    # member cannot wipe the group's plan.
+    if group.get("createdBy") != user.uid:
+        raise HTTPException(
+            status_code=403, detail="Only the group creator can re-split the brief."
+        )
     settings = get_settings()
 
     parts: list[types.Part] = []
@@ -349,6 +492,10 @@ async def split_group_brief(
     if path:
         data = storage.read_bytes(path, settings.max_upload_mb * 1024 * 1024)
         mime = (req.mimeType or "application/pdf").lower()
+        try:
+            text_extract.validate_file_magic(data, mime)
+        except text_extract.FileTypeMismatch as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
         if text_extract.gemini_reads_inline(mime):
             parts.append(types.Part.from_bytes(data=data, mime_type=mime))
         else:
@@ -470,7 +617,7 @@ def _check_due_at(due_at: Optional[str]) -> Optional[str]:
     return value
 
 
-@router.post("/{group_id}/tasks")
+@router.post("/{group_id}/tasks", dependencies=[Depends(write_rate_limit("group-task-add", 120, 3600))])
 async def add_group_task(
     group_id: str,
     req: GroupTaskCreateRequest,
@@ -481,6 +628,10 @@ async def add_group_task(
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    _assert_group_writable(group, user.uid)
+    existing_tasks = list(ref.collection("tasks").limit(MAX_GROUP_TASKS + 1).stream())
+    if len(existing_tasks) >= MAX_GROUP_TASKS:
+        raise HTTPException(status_code=400, detail="This group has reached its task limit.")
     owner_uid = req.ownerUid or user.uid
     if owner_uid not in (group.get("members") or []):
         raise HTTPException(status_code=400, detail="Owner must be a group member.")
@@ -532,6 +683,11 @@ async def update_group_task(
     data = snap.to_dict() if snap.exists else None
     if not data:
         raise HTTPException(status_code=404, detail="Group task not found.")
+    if user.uid not in (data.get("ownerUid"), group.get("createdBy")):
+        raise HTTPException(
+            status_code=403,
+            detail="Only the task owner or the group creator can edit this task.",
+        )
 
     updates: dict[str, Any] = {"updatedAt": utc_now()}
     if req.status is not None:
@@ -572,6 +728,7 @@ async def delete_group_task(
     """Delete a task. Only its owner or the group creator, to prevent vandalism."""
     profile = load_profile(db, user.uid)
     ref, group = _get_group_or_403(db, group_id, user.uid, profile["uniId"])
+    _assert_group_writable(group, user.uid)
     t_ref = ref.collection("tasks").document(task_id)
     snap = t_ref.get()
     data = snap.to_dict() if snap.exists else None
@@ -591,7 +748,7 @@ async def delete_group_task(
     return {"deleted": task_id}
 
 
-@router.post("/{group_id}/nudge")
+@router.post("/{group_id}/nudge", dependencies=[Depends(write_rate_limit("group-nudge", 30, 3600))])
 async def nudge_inactive_members(
     group_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -602,14 +759,32 @@ async def nudge_inactive_members(
     uni_id = profile["uniId"]
     ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
     _assert_group_writable(group, user.uid)
-    tasks = [s.to_dict() or {} for s in ref.collection("tasks").stream()]
+    last_nudged_raw = str(group.get("lastNudgedAt") or "")
+    try:
+        last_nudged = datetime.fromisoformat(last_nudged_raw)
+    except ValueError:
+        last_nudged = None
+    if last_nudged is not None and last_nudged > datetime.now(timezone.utc) - timedelta(
+        hours=NUDGE_COOLDOWN_HOURS
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail=f"This group was nudged recently. Try again in a few hours.",
+        )
+    tasks = [
+        s.to_dict() or {}
+        for s in ref.collection("tasks").limit(MAX_GROUP_TASKS).stream()
+    ]
+    member_set = set(group.get("members") or [])
     pending_by_owner: dict[str, list[str]] = {}
     for t in tasks:
-        if t.get("status") == "todo":
+        if t.get("status") in ("todo", "in_progress") and t.get("ownerUid") in member_set:
             pending_by_owner.setdefault(t["ownerUid"], []).append(t.get("title", "Task"))
 
     nudged = []
     for owner_uid, titles in pending_by_owner.items():
+        if owner_uid == user.uid or safety.is_blocked_either(db, user.uid, owner_uid):
+            continue
         tracker_service.create_direct_notification(
             db,
             uid=owner_uid,
@@ -617,8 +792,11 @@ async def nudge_inactive_members(
             title=f"Group Nudge: {group['name']}",
             body=f"Pending task(s): {', '.join(titles[:3])}",
             urgency="high",
+            category="groups",
         )
         nudged.append(owner_uid)
+    if nudged:
+        ref.update({"lastNudgedAt": utc_now(), "lastNudgedBy": user.uid})
 
     record_run(
         db,

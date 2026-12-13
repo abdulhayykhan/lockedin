@@ -24,6 +24,12 @@ from app.config import get_settings
 # uid -> timestamps (monotonic seconds) of recent LLM requests.
 _buckets: dict[str, deque[float]] = defaultdict(deque)
 _lock = Lock()
+# Sweep stale keys once the map grows past this, so one-off keys
+# (report:<uid>, export:<uid>, ...) cannot grow memory without bound
+# on a long-lived warm instance.
+_MAX_BUCKETS = 4096
+# Longest window any caller uses; entries older than this are dead.
+_MAX_WINDOW_SECONDS = 86400
 
 
 def reset_rate_limits() -> None:
@@ -48,6 +54,8 @@ def check_rate_limit(
     current = time.monotonic() if now is None else now
     cutoff = current - window_seconds
     with _lock:
+        if len(_buckets) > _MAX_BUCKETS:
+            _sweep_locked(current)
         bucket = _buckets[key]
         while bucket and bucket[0] <= cutoff:
             bucket.popleft()
@@ -55,6 +63,43 @@ def check_rate_limit(
             return max(1.0, bucket[0] + window_seconds - current)
         bucket.append(current)
         return None
+
+
+def _sweep_locked(current: float) -> None:
+    """Drop buckets whose newest entry is older than any window. Caller holds _lock."""
+    horizon = current - _MAX_WINDOW_SECONDS
+    stale = [k for k, b in _buckets.items() if not b or b[-1] <= horizon]
+    for key in stale:
+        del _buckets[key]
+
+
+def bucket_count() -> int:
+    """Live bucket count, for tests and diagnostics."""
+    with _lock:
+        return len(_buckets)
+
+
+def write_rate_limit(action: str, max_requests: int = 120, window_seconds: int = 600):
+    """FastAPI dependency factory: per-user cap on a non-LLM write action.
+
+    Deterministic writes (likes, invites, toggles, claims) never charge
+    the AI budget, but they still need an abuse ceiling so one account
+    cannot loop notifications, memberships, or Firestore writes.
+    """
+
+    async def _dependency(user: CurrentUser = Depends(get_current_user)) -> None:
+        retry_after = check_rate_limit(
+            f"write:{action}:{user.uid}", max_requests, window_seconds
+        )
+        if retry_after is not None:
+            wait = int(retry_after) + 1
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many actions in a short time. Try again shortly.",
+                headers={"Retry-After": str(wait)},
+            )
+
+    return _dependency
 
 
 def _raise_budget_paused(retry_after: float) -> None:
@@ -140,6 +185,8 @@ def budget_status(key: str, max_requests: int, window_seconds: int,
     with _lock:
         bucket = _buckets.get(key) or deque()
         recent = [t for t in bucket if t > cutoff]
+        if key in _buckets and not recent:
+            del _buckets[key]  # peeking also cleans up dead keys
     remaining = max(0, max_requests - len(recent))
     reset_in = None
     reset_at = None

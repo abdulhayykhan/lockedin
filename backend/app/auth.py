@@ -63,7 +63,9 @@ def get_current_user(
     token = authorization.removeprefix("Bearer ").strip()
     init_firebase()
     try:
-        decoded = fb_auth.verify_id_token(token)
+        # check_revoked: a password change / sign-out-everywhere must kill
+        # already-issued ID tokens, not just refresh tokens.
+        decoded = fb_auth.verify_id_token(token, check_revoked=True)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -82,14 +84,21 @@ def get_current_user(
 
     role = "student"
     uni_id = None
+    deleted = False
     try:
         user_doc = get_db().collection("users").document(uid).get()
         if user_doc.exists:
             data = user_doc.to_dict() or {}
+            deleted = bool(data.get("deleted"))
             role = data.get("role", "student")
             uni_id = data.get("uniId")
     except Exception:
         # User profile may not exist yet during onboarding.
         pass
+    if deleted:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has been deleted.",
+        )
 
     return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"))

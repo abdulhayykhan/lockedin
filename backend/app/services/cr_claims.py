@@ -200,13 +200,22 @@ def set_cohort_cr(
     sections = cohort_sections(db, uni_id, cohort_id)
     if not sections:
         raise HTTPException(status_code=404, detail="Section not found.")
+    if cr_uid is not None and cr_uid not in cohort_members(sections):
+        raise HTTPException(
+            status_code=400, detail="The CR must be a member of this section."
+        )
     previous = current_cr_uid(sections)
     now = utc_now()
     sec_ref = db.collection("universities").document(uni_id).collection("sections")
+    # One batch: a cohort never ends up with two different CRs because a
+    # write failed halfway across its course sections.
+    batch = db.batch()
     for section in sections:
-        sec_ref.document(section["id"]).update(
-            {"crUid": cr_uid, "crUpdatedAt": now, "crUpdatedBy": actor_uid}
+        batch.update(
+            sec_ref.document(section["id"]),
+            {"crUid": cr_uid, "crUpdatedAt": now, "crUpdatedBy": actor_uid},
         )
+    batch.commit()
     if previous and previous != cr_uid:
         _sync_role(db, previous, make_cr=False)
     if cr_uid:
@@ -231,33 +240,83 @@ def set_cohort_cr(
 def approve_claim(
     db: Any, claim: dict[str, Any], *, actor_uid: str, source: str
 ) -> dict[str, Any]:
-    """Finalize a claim: propagate crUid, supersede rival claims, audit."""
+    """Finalize a claim atomically: crUid + claim statuses in one transaction.
+
+    Re-checks inside the transaction that the cohort still has no CR and
+    the claimant is still a cohort member, so a claim approved after the
+    claimant left (or after a rival claim won) cannot install a CR.
+    """
+    from app.services.firestore_txn import run_transaction
+
     uni_id = claim["uniId"]
     cohort_id = claim["cohortId"]
     sections = cohort_sections(db, uni_id, cohort_id)
-    if current_cr_uid(sections) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This section already has a CR.",
-        )
+    if not sections:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    rivals = pending_claims(db, uni_id, cohort_id)
+    sec_ref = db.collection("universities").document(uni_id).collection("sections")
     now = utc_now()
-    result = set_cohort_cr(
+
+    def _txn(txn: Any) -> dict[str, Any]:
+        fresh_sections = []
+        for section in sections:
+            snap = txn.get(sec_ref.document(section["id"]))
+            fresh_sections.append({"id": section["id"], **(snap.to_dict() or {})})
+        fresh_claims = {}
+        for rival in rivals:
+            snap = txn.get(db.collection(CR_CLAIMS).document(rival["id"]))
+            fresh_claims[rival["id"]] = snap.to_dict() or {}
+        mine = fresh_claims.get(claim["id"]) or {}
+        if mine.get("status") != "pending":
+            raise HTTPException(status_code=409, detail="This CR claim is no longer pending.")
+        if current_cr_uid(fresh_sections) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This section already has a CR.",
+            )
+        if claim["claimantUid"] not in cohort_members(fresh_sections):
+            raise HTTPException(
+                status_code=409,
+                detail="The claimant is no longer a member of this section.",
+            )
+        for section in fresh_sections:
+            txn.update(
+                sec_ref.document(section["id"]),
+                {
+                    "crUid": claim["claimantUid"],
+                    "crUpdatedAt": now,
+                    "crUpdatedBy": actor_uid,
+                },
+            )
+        for rival_id, rival in fresh_claims.items():
+            if rival.get("status") != "pending":
+                continue
+            txn.update(
+                db.collection(CR_CLAIMS).document(rival_id),
+                {
+                    "status": "approved" if rival_id == claim["id"] else "superseded",
+                    "decidedAt": now,
+                    "decisionSource": (
+                        source if rival_id == claim["id"] else "another_claim_approved"
+                    ),
+                },
+            )
+        return {
+            "previousCrUid": None,
+            "crUid": claim["claimantUid"],
+            "sectionIds": [s["id"] for s in fresh_sections],
+        }
+
+    result = run_transaction(db, _txn)
+    _sync_role(db, claim["claimantUid"], make_cr=True)
+    safety.audit(
         db,
-        uni_id=uni_id,
-        cohort_id=cohort_id,
-        cr_uid=claim["claimantUid"],
         actor_uid=actor_uid,
         action="cr.claim_approved",
+        uni_id=uni_id,
+        target_type="cohort",
+        target_id=cohort_id,
         details={"claimId": claim["id"], "source": source},
     )
-    for other in pending_claims(db, uni_id, cohort_id):
-        new_status = "approved" if other["id"] == claim["id"] else "superseded"
-        db.collection(CR_CLAIMS).document(other["id"]).update(
-            {
-                "status": new_status,
-                "decidedAt": now,
-                "decisionSource": source if other["id"] == claim["id"] else "another_claim_approved",
-            }
-        )
     claim = {**claim, "status": "approved", "decidedAt": now, "decisionSource": source}
     return {"claim": claim, **result}

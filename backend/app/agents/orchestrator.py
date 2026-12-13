@@ -153,6 +153,10 @@ def _load_content(req: IngestRequest, max_bytes: int, storage_path: str = "", li
 
     data = storage.read_bytes(storage_path or req.storagePath or "", max_bytes)
     mime = (req.mimeType or "").lower()
+    try:
+        text_extract.validate_file_magic(data, mime)
+    except text_extract.FileTypeMismatch as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
     text = text_extract.extract_text(data, mime)
     # Gemini inline requests cap out near 20 MB; large books go as extracted
     # text (prompt-capped) instead of raw bytes.
@@ -509,7 +513,9 @@ async def ingest_vault_item(
     elif req.visibility != "private":
         section_id = None
         if req.visibility == "section":
-            own_sections = profile.get("sectionIds") or []
+            from app.agents.section_sync import reconciled_section_ids
+
+            own_sections = reconciled_section_ids(db, profile, user.uid)
             if req.sectionId and req.sectionId in own_sections:
                 section_id = req.sectionId
             elif item.get("courseId"):

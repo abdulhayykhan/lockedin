@@ -39,14 +39,12 @@ def normalize_section(profile: dict[str, Any], semester: int, section_name: str)
     treated as the letter.
     """
     degree = _slugify(profile.get("degree") or "")
-    raw = _slugify(section_name)
-    letter = raw
-    prefix = f"{degree}-{semester}" if degree else ""
-    if prefix and raw.startswith(prefix):
-        letter = raw[len(prefix):]
-    elif raw.startswith(str(semester)):
-        letter = raw[len(str(semester)):]
-    letter = letter.strip("-") or "A"
+    from app.services.academic import normalize_section_code
+
+    # Same validation as onboarding: bounded alphanumeric code, degree
+    # and semester prefixes stripped. Invalid codes are rejected, never
+    # turned into unbounded section ids.
+    letter = normalize_section_code(section_name, degree, semester)
     cohort = f"{degree}-{semester}{letter}" if degree else f"{semester}{letter}"
     return cohort, letter
 
@@ -86,6 +84,38 @@ def _user_deadlines_in(db: Any, uni_id: str, section_ids: set[str], cohorts: set
     return out
 
 
+def _validate_catalog_courses(
+    db: Any, uni_id: str, course_ids: list[str], custom_codes: set[str]
+) -> list[str]:
+    """Enrolled courses must exist in the tenant catalog (or be custom)."""
+    uni_ref = db.collection("universities").document(uni_id)
+    enrolled: list[str] = []
+    unknown: list[str] = []
+    for raw in course_ids or []:
+        course_id = str(raw).strip()
+        if not course_id or course_id in enrolled:
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}", course_id):
+            unknown.append(course_id)
+            continue
+        if course_id in custom_codes or uni_ref.collection("courses").document(course_id).get().exists:
+            enrolled.append(course_id)
+        else:
+            unknown.append(course_id)
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "These courses are not in your university catalog: "
+                + ", ".join(sorted(unknown))
+                + ". Pick from the catalog or add them as custom courses."
+            ),
+        )
+    if len(enrolled) > 40:
+        raise HTTPException(status_code=400, detail="Choose at most 40 courses.")
+    return enrolled
+
+
 def preview_rollover(
     db: Any,
     *,
@@ -94,8 +124,15 @@ def preview_rollover(
     semester: int,
     section_name: str,
     course_ids: list[str],
+    custom_codes: Optional[set[str]] = None,
 ) -> dict[str, Any]:
     uni_id = profile["uniId"]
+    if isinstance(profile.get("semester"), int) and semester < profile["semester"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Rollover moves to the same or a later semester, not backwards.",
+        )
+    course_ids = _validate_catalog_courses(db, uni_id, course_ids, custom_codes or set())
     old_section_ids = list(profile.get("sectionIds") or [])
     cohorts = user_cohorts(profile)
     deadlines = _user_deadlines_in(db, uni_id, set(old_section_ids), cohorts)
@@ -188,13 +225,17 @@ def confirm_rollover(
             status_code=400,
             detail="That is already your current semester and section.",
         )
+    custom_codes = {
+        _slugify(c.get("code") or "") for c in custom_courses if _slugify(c.get("code") or "")
+    }
     preview = preview_rollover(
         db,
         uid=uid,
         profile=profile,
         semester=semester,
         section_name=section_name,
-        course_ids=course_ids,
+        course_ids=[*course_ids, *sorted(custom_codes)],
+        custom_codes=custom_codes,
     )
     conflicts = preview["archive"]["unresolvedConflicts"]
     if preview["requiresConflictHandover"]:
@@ -210,26 +251,9 @@ def confirm_rollover(
             )
 
     uni_ref = db.collection("universities").document(uni_id)
-    enrolled = list(dict.fromkeys([c.strip() for c in course_ids if c.strip()]))
-    for custom in custom_courses:
-        course_id = _slugify(custom.get("code") or "")
-        if not course_id:
-            continue
-        uni_ref.collection("courses").document(course_id).set(
-            {
-                "id": course_id,
-                "code": (custom.get("code") or "").strip().upper(),
-                "title": (custom.get("title") or course_id).strip(),
-                "department": (custom.get("department") or "Computer Science").strip(),
-                "creditHours": custom.get("creditHours") or 3,
-                "semester": semester,
-                "uniId": uni_id,
-                "addedBy": uid,
-            },
-            merge=True,
-        )
-        if course_id not in enrolled:
-            enrolled.append(course_id)
+    enrolled = _validate_catalog_courses(
+        db, uni_id, [*course_ids, *sorted(custom_codes)], custom_codes
+    )
     if not enrolled:
         raise HTTPException(status_code=400, detail="Choose at least one course for the new semester.")
 
@@ -246,6 +270,54 @@ def confirm_rollover(
     }
     plan_snap = db.collection("plans").document(uid).get()
     snapshot["plan"] = plan_snap.to_dict() if plan_snap.exists else None
+
+    # Record FIRST (status pending): if any later step fails, the undo
+    # record already exists and the student can recover, instead of a
+    # half-rolled-over profile with no way back.
+    settings = get_settings()
+    undo_until = (
+        datetime.now(timezone.utc) + timedelta(days=settings.rollover_undo_days)
+    ).isoformat()
+    record_ref = db.collection(ROLLOVERS).document()
+    record_ref.set(
+        {
+            "id": record_ref.id,
+            "uid": uid,
+            "uniId": uni_id,
+            "fromSemester": snapshot["semester"],
+            "toSemester": semester,
+            "snapshot": snapshot,
+            "newSectionIds": [],
+            "addedToSections": [],
+            "archivedGroupIds": [],
+            "archivedNotificationIds": [],
+            "handedOverCrCohorts": [],
+            "conflictHandovers": conflict_handovers,
+            "status": "pending",
+            "createdAt": now,
+            "undoUntil": undo_until,
+        }
+    )
+    # Custom courses are created only when absent: a student-supplied
+    # title never overwrites a catalog course.
+    for custom in custom_courses:
+        course_id = _slugify(custom.get("code") or "")
+        if not course_id:
+            continue
+        course_ref = uni_ref.collection("courses").document(course_id)
+        if not course_ref.get().exists:
+            course_ref.set(
+                {
+                    "id": course_id,
+                    "code": (custom.get("code") or "").strip().upper(),
+                    "title": (custom.get("title") or course_id).strip(),
+                    "department": (custom.get("department") or "Computer Science").strip(),
+                    "creditHours": custom.get("creditHours") or 3,
+                    "semester": semester,
+                    "uniId": uni_id,
+                    "addedBy": uid,
+                }
+            )
 
     new_section_ids: list[str] = []
     added_to_sections: list[str] = []
@@ -351,6 +423,15 @@ def confirm_rollover(
 
     # Outgoing CR authority ends with the term; conflicts were resolved or
     # handed over with a note above (R6), never silently dropped.
+    # Pending CR claims in the old term do not carry forward either.
+    for snap in (
+        db.collection(cr_claims.CR_CLAIMS)
+        .where(filter=FieldFilter("claimantUid", "==", uid))
+        .limit(50)
+        .stream()
+    ):
+        if (snap.to_dict() or {}).get("status") == "pending":
+            snap.reference.update({"status": "withdrawn", "decidedAt": now})
     handed_over_cohorts = []
     for cohort in preview["archive"]["crCohorts"]:
         cr_claims.set_cohort_cr(
@@ -389,29 +470,17 @@ def confirm_rollover(
         }
     )
 
-    settings = get_settings()
-    undo_until = (
-        datetime.now(timezone.utc) + timedelta(days=settings.rollover_undo_days)
-    ).isoformat()
-    ref = db.collection(ROLLOVERS).document()
+    ref = record_ref
     record = {
-        "id": ref.id,
-        "uid": uid,
-        "uniId": uni_id,
-        "fromSemester": snapshot["semester"],
-        "toSemester": semester,
-        "snapshot": snapshot,
         "newSectionIds": new_section_ids,
         "addedToSections": added_to_sections,
         "archivedGroupIds": archived_group_ids,
         "archivedNotificationIds": archived_notification_ids,
         "handedOverCrCohorts": handed_over_cohorts,
-        "conflictHandovers": conflict_handovers,
         "status": "active",
-        "createdAt": now,
-        "undoUntil": undo_until,
+        "completedAt": utc_now(),
     }
-    ref.set(record)
+    ref.update(record)
     safety.audit(
         db,
         actor_uid=uid,
@@ -452,7 +521,7 @@ def latest_rollover(db: Any, uid: str) -> Optional[dict[str, Any]]:
         .stream()
     )
     records = [{"id": s.id, **(s.to_dict() or {})} for s in snaps]
-    records = [r for r in records if r.get("status") == "active"]
+    records = [r for r in records if r.get("status") in ("active", "pending")]
     records.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
     return records[0] if records else None
 
@@ -471,25 +540,44 @@ def undo_rollover(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, An
             detail="The rollover undo window has closed. Your archive is still intact.",
         )
     uni_id = profile["uniId"]
+    if record.get("uniId") not in (None, uni_id):
+        raise HTTPException(status_code=404, detail="No rollover to undo.")
+    snapshot = record.get("snapshot") or {}
+    # State check: undo only from the state this rollover produced (or a
+    # pending partial state). If the student has since corrected their
+    # academic profile, undoing must not clobber that newer state.
+    current_semester = profile.get("semester")
+    if record.get("status") == "active" and current_semester != record.get("toSemester"):
+        raise HTTPException(
+            status_code=409,
+            detail="Your semester changed after this rollover, so it cannot be undone safely.",
+        )
     uni_ref = db.collection("universities").document(uni_id)
     from firebase_admin import firestore as fs
 
     for section_id in record.get("addedToSections") or []:
         ref = uni_ref.collection("sections").document(section_id)
-        if ref.get().exists:
-            ref.update({"members": fs.ArrayRemove([uid])})
-    snapshot = record.get("snapshot") or {}
+        snap = ref.get()
+        if snap.exists:
+            updates: dict[str, Any] = {"members": fs.ArrayRemove([uid])}
+            if (snap.to_dict() or {}).get("crUid") == uid:
+                updates["crUid"] = None
+            ref.update(updates)
     for section_id in snapshot.get("sectionIds") or []:
         ref = uni_ref.collection("sections").document(section_id)
         snap = ref.get()
         if snap.exists:
             data = snap.to_dict() or {}
+            remaining = [
+                m for m in (data.get("archivedMemberUids") or []) if m != uid
+            ]
             ref.update(
                 {
-                    "archivedMemberUids": [
-                        m for m in (data.get("archivedMemberUids") or []) if m != uid
-                    ],
-                    "archived": False,
+                    "archivedMemberUids": remaining,
+                    # Fully archived only when every member archived;
+                    # one undo must not unarchive for everyone else.
+                    "archived": bool(data.get("members"))
+                    and set(data.get("members") or []) <= set(remaining),
                 }
             )
     for group_id in record.get("archivedGroupIds") or []:
@@ -497,14 +585,25 @@ def undo_rollover(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, An
         snap = ref.get()
         if snap.exists:
             data = snap.to_dict() or {}
+            remaining = [
+                m for m in (data.get("archivedMemberUids") or []) if m != uid
+            ]
             ref.update(
                 {
-                    "archivedMemberUids": [
-                        m for m in (data.get("archivedMemberUids") or []) if m != uid
-                    ],
-                    "archived": False,
+                    "archivedMemberUids": remaining,
+                    "archived": bool(data.get("members"))
+                    and set(data.get("members") or []) <= set(remaining),
                 }
             )
+    # Restore handed-over CR only where the cohort still has none.
+    for cohort in record.get("handedOverCrCohorts") or []:
+        sections = cr_claims.cohort_sections(db, uni_id, cohort)
+        if sections and cr_claims.current_cr_uid(sections) is None:
+            if uid in cr_claims.cohort_members(sections):
+                cr_claims.set_cohort_cr(
+                    db, uni_id=uni_id, cohort_id=cohort, cr_uid=uid,
+                    actor_uid=uid, action="cr.rollover_undo_restore",
+                )
     for notif_id in record.get("archivedNotificationIds") or []:
         ref = db.collection("notifications").document(notif_id)
         if ref.get().exists:
@@ -522,7 +621,15 @@ def undo_rollover(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, An
         }
     )
     if snapshot.get("plan"):
-        db.collection("plans").document(uid).set(snapshot["plan"])
+        current_plan_snap = db.collection("plans").document(uid).get()
+        current_tasks = (
+            (current_plan_snap.to_dict() or {}).get("tasks") or []
+            if current_plan_snap.exists
+            else []
+        )
+        # Never overwrite a new-term plan the student already built.
+        if not current_tasks:
+            db.collection("plans").document(uid).set(snapshot["plan"])
     db.collection(ROLLOVERS).document(record["id"]).update(
         {"status": "undone", "undoneAt": utc_now()}
     )

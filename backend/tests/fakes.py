@@ -228,6 +228,35 @@ class FakeBatch:
         self._ops = []
 
 
+class FakeTransaction:
+    """Buffered writes, committed only when the callback returns.
+
+    Reads see committed state (single-threaded tests), mirroring the
+    read-before-write shape of a real Firestore transaction.
+    """
+
+    def __init__(self, db: "FakeFirestore"):
+        self._db = db
+        self._ops: list = []
+
+    def get(self, ref: FakeDocRef) -> FakeSnapshot:
+        return ref.get()
+
+    def set(self, ref: FakeDocRef, data, merge: bool = False) -> None:
+        self._ops.append(lambda: ref.set(data, merge=merge))
+
+    def update(self, ref: FakeDocRef, data) -> None:
+        self._ops.append(lambda: ref.update(data))
+
+    def delete(self, ref: FakeDocRef) -> None:
+        self._ops.append(ref.delete)
+
+    def commit(self) -> None:
+        for op in self._ops:
+            op()
+        self._ops = []
+
+
 class FakeFirestore:
     def __init__(self):
         self.docs: dict[tuple[str, ...], dict[str, Any]] = {}
@@ -239,6 +268,15 @@ class FakeFirestore:
 
     def batch(self) -> FakeBatch:
         return FakeBatch()
+
+    def run_transaction(self, fn):
+        txn = FakeTransaction(self)
+        result = fn(txn)
+        txn.commit()
+        return result
+
+    def get_all(self, refs):
+        return [ref.get() for ref in refs]
 
     # Test helpers -------------------------------------------------------
     def all(self, collection: str) -> dict[str, dict[str, Any]]:

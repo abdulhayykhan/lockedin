@@ -20,7 +20,7 @@ from app.models.flow_c import (
     PushSubscriptionRequest,
     ReportRequest,
 )
-from app.rate_limit import check_rate_limit, enforce_llm_rate_limit
+from app.rate_limit import check_rate_limit, enforce_llm_rate_limit, write_rate_limit
 from app.services import cr_claims, safety, web_push
 from app.services.vault_store import VAULT, load_profile
 
@@ -49,7 +49,12 @@ def _resolve_report_target(
 
     if target_type == "profile":
         data = _user_doc(db, target_id)
-        if not data or not data.get("onboarded"):
+        if not data or not data.get("onboarded") or data.get("deleted"):
+            raise not_found
+        # A profile the reporter cannot see cannot be reported by uid
+        # guessing; visible-content reports remain available.
+        vis = (data.get("privacy") or {}).get("profileVisibility", "public")
+        if vis == "private" or (vis == "university" and data.get("uniId") != uni_id):
             raise not_found
         return {"reportedUid": target_id, "uniId": data.get("uniId"), "excerpt": data.get("name") or ""}
     if target_type == "post":
@@ -106,10 +111,14 @@ def _resolve_report_target(
         if not data or data.get("uniId") != uni_id:
             raise not_found
         visibility = data.get("visibility", "private")
+        from app.agents.section_sync import reconciled_section_ids
+
         entitled = visibility in ("university", "public") or (
             visibility == "section"
-            and data.get("sectionId")
-            in (profile.get("sectionIds") or []) + (profile.get("archivedSectionIds") or [])
+            and (
+                data.get("sectionId") in reconciled_section_ids(db, profile, uid)
+                or data.get("sectionId") in (profile.get("archivedSectionIds") or [])
+            )
         )
         if not entitled:
             raise not_found
@@ -146,9 +155,13 @@ def _resolve_report_target(
         data = snap.to_dict() if snap.exists else None
         if not data or data.get("uniId") != uni_id:
             raise not_found
-        member = data.get("sectionId") in (profile.get("sectionIds") or []) or (
+        from app.agents.section_sync import reconciled_section_ids
+
+        reconciled = reconciled_section_ids(db, profile, uid)
+        member = data.get("sectionId") in reconciled or (
             data.get("audienceType") == "whole_section"
-            and data.get("cohortId") in user_cohorts(profile)
+            and data.get("cohortId")
+            in user_cohorts({**profile, "sectionIds": reconciled})
         )
         if not member:
             raise not_found
@@ -234,6 +247,7 @@ async def my_reports(
         {"id": s.id, **(s.to_dict() or {})}
         for s in db.collection(safety.REPORTS)
         .where(filter=FieldFilter("reporterUid", "==", user.uid))
+        .limit(100)
         .stream()
     ]
     reports.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
@@ -246,7 +260,7 @@ async def my_reports(
 # -------------------------------------------------------------------- blocks
 
 
-@router.post("/safety/blocks")
+@router.post("/safety/blocks", dependencies=[Depends(write_rate_limit("block", 30, 3600))])
 async def block_user(
     req: BlockRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -329,6 +343,7 @@ async def list_blocks(
     for snap in (
         db.collection(safety.BLOCKS)
         .where(filter=FieldFilter("blockerUid", "==", user.uid))
+        .limit(200)
         .stream()
     ):
         data = snap.to_dict() or {}
@@ -363,7 +378,7 @@ async def cr_status(
     return {"cohorts": cohorts}
 
 
-@router.post("/cr/claims")
+@router.post("/cr/claims", dependencies=[Depends(write_rate_limit("cr-claim", 30, 3600))])
 async def claim_cr(
     req: CrClaimRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -384,6 +399,19 @@ async def claim_cr(
     if existing.exists and (existing.to_dict() or {}).get("status") == "pending":
         claim = {"id": ref.id, **(existing.to_dict() or {})}
         return {"claim": cr_claims.public_claim(db, claim, user.uid), "alreadyClaimed": True}
+    if existing.exists:
+        # Cooldown: a withdrawn/rejected/superseded claim cannot be
+        # re-filed instantly to spam the whole cohort with notifications.
+        decided_raw = str((existing.to_dict() or {}).get("decidedAt") or "")
+        try:
+            decided = datetime.fromisoformat(decided_raw)
+        except ValueError:
+            decided = None
+        if decided is not None and decided > datetime.now(timezone.utc) - timedelta(hours=24):
+            raise HTTPException(
+                status_code=429,
+                detail="You recently had a CR claim decided or withdrawn. Try again tomorrow.",
+            )
     claim = {
         "id": ref.id,
         "uniId": profile["uniId"],
@@ -407,7 +435,7 @@ async def claim_cr(
     # Tell cohort members a claim is waiting for their approval.
     from app.services.tracker_service import create_direct_notification
 
-    for member_uid in cr_claims.cohort_members(sections):
+    for member_uid in cr_claims.cohort_members(sections)[:200]:
         if member_uid == user.uid:
             continue
         create_direct_notification(
@@ -426,7 +454,7 @@ async def claim_cr(
     return {"claim": cr_claims.public_claim(db, claim, user.uid)}
 
 
-@router.post("/cr/claims/{claim_id}/approve")
+@router.post("/cr/claims/{claim_id}/approve", dependencies=[Depends(write_rate_limit("cr-approve", 30, 3600))])
 async def approve_cr_claim(
     claim_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -444,11 +472,22 @@ async def approve_cr_claim(
         )
     cr_claims.assert_cohort_member(db, profile, user.uid, claim["cohortId"])
     safety.assert_not_blocked(db, user.uid, claim["claimantUid"])
+    # ArrayUnion so two classmates approving at once cannot overwrite
+    # each other's approval; re-read for the authoritative count.
+    if user.uid not in (claim.get("approvals") or []):
+        ref.update(
+            {"approvals": firestore.ArrayUnion([user.uid]), "updatedAt": utc_now()}
+        )
+    fresh = ref.get()
+    claim = {**claim, **(fresh.to_dict() or {})}
+    if claim.get("status") == "approved":
+        return {
+            "claim": cr_claims.public_claim(db, {"id": claim_id, **claim}, user.uid),
+            "isCrNow": True,
+        }
+    if claim.get("status") != "pending":
+        raise HTTPException(status_code=404, detail="CR claim not found.")
     approvals = list(claim.get("approvals") or [])
-    if user.uid not in approvals:
-        approvals.append(user.uid)
-        ref.update({"approvals": approvals, "updatedAt": utc_now()})
-        claim["approvals"] = approvals
     safety.audit(
         db,
         actor_uid=user.uid,
@@ -459,9 +498,21 @@ async def approve_cr_claim(
         details={"claimId": claim_id, "approvals": len(approvals)},
     )
     if len(approvals) >= cr_claims.APPROVALS_REQUIRED:
-        result = cr_claims.approve_claim(
-            db, {"id": claim_id, **claim}, actor_uid=user.uid, source="classmate_approvals"
-        )
+        try:
+            result = cr_claims.approve_claim(
+                db, {"id": claim_id, **claim}, actor_uid=user.uid, source="classmate_approvals"
+            )
+        except HTTPException:
+            fresh = ref.get()
+            fresh_claim = fresh.to_dict() if fresh.exists else {}
+            if (fresh_claim or {}).get("status") == "approved":
+                return {
+                    "claim": cr_claims.public_claim(
+                        db, {"id": claim_id, **(fresh_claim or {})}, user.uid
+                    ),
+                    "isCrNow": True,
+                }
+            raise
         from app.services.tracker_service import create_direct_notification
 
         create_direct_notification(
@@ -504,7 +555,7 @@ async def withdraw_cr_claim(
     return {"withdrawn": True}
 
 
-@router.post("/cr/transfer")
+@router.post("/cr/transfer", dependencies=[Depends(write_rate_limit("cr-transfer", 30, 3600))])
 async def transfer_cr(
     req: CrTransferRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -529,7 +580,7 @@ async def transfer_cr(
     return {"transferred": True, **result}
 
 
-@router.post("/cr/resign")
+@router.post("/cr/resign", dependencies=[Depends(write_rate_limit("cr-resign", 30, 3600))])
 async def resign_cr(
     req: CrClaimRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -575,6 +626,7 @@ async def list_threads(
     for snap in (
         db.collection("connections")
         .where(filter=FieldFilter("users", "array_contains", user.uid))
+        .limit(200)
         .stream()
     ):
         conn = snap.to_dict() or {}
@@ -590,6 +642,7 @@ async def list_threads(
             for s in db.collection("directThreads")
             .document(thread_id)
             .collection("messages")
+            .limit(500)
             .stream()
         ]
         unread = len(
@@ -631,6 +684,7 @@ async def list_messages(
         for s in db.collection("directThreads")
         .document(thread_id)
         .collection("messages")
+        .limit(500)
         .stream()
     ]
     messages.sort(key=lambda m: m.get("createdAt") or "")
@@ -704,12 +758,14 @@ async def send_message(
     ref.set(message)
     from app.services.tracker_service import create_direct_notification
 
+    # Generic notification: message text never rides in in-app/push
+    # previews where a lock screen or shared device could expose it.
     create_direct_notification(
         db,
         uid=other_uid,
         uni_id=other.get("uniId") or profile["uniId"],
-        title=f"Message from {profile.get('name') or 'a connection'}",
-        body=req.text.strip()[:160],
+        title="New message",
+        body="You have a new message from a connection.",
         urgency="medium",
         category="messages",
     )
@@ -723,12 +779,19 @@ async def mark_messages_read(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     load_profile(db, user.uid)
+    conn = _connection(db, user.uid, other_uid)
+    if not conn or conn.get("status") != "accepted":
+        raise HTTPException(
+            status_code=403,
+            detail="Direct messages are for accepted connections only.",
+        )
     thread_id = _thread_id(user.uid, other_uid)
     updated = 0
     for snap in (
         db.collection("directThreads")
         .document(thread_id)
         .collection("messages")
+        .limit(500)
         .stream()
     ):
         data = snap.to_dict() or {}
@@ -752,6 +815,7 @@ async def get_preferences(
         s.id
         for s in db.collection(safety.PUSH_SUBSCRIPTIONS)
         .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(10)
         .stream()
     ]
     return {
@@ -772,7 +836,7 @@ async def get_preferences(
     }
 
 
-@router.patch("/notifications/preferences")
+@router.patch("/notifications/preferences", dependencies=[Depends(write_rate_limit("notif-prefs", 60, 3600))])
 async def update_preferences(
     req: NotificationPreferencesRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -806,7 +870,7 @@ async def update_preferences(
     return {"preferences": prefs}
 
 
-@router.post("/notifications/push/subscribe")
+@router.post("/notifications/push/subscribe", dependencies=[Depends(write_rate_limit("push-subscribe", 60, 3600))])
 async def subscribe_push(
     req: PushSubscriptionRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -830,6 +894,24 @@ async def subscribe_push(
     import hashlib
 
     sub_id = hashlib.sha256(clean["endpoint"].encode("utf-8")).hexdigest()
+    existing = db.collection(safety.PUSH_SUBSCRIPTIONS).document(sub_id).get()
+    if existing.exists and (existing.to_dict() or {}).get("uid") != user.uid:
+        # An endpoint belongs to one account; never steal/overwrite it.
+        raise HTTPException(
+            status_code=409, detail="This device is subscribed under another account."
+        )
+    if not existing.exists:
+        mine = list(
+            db.collection(safety.PUSH_SUBSCRIPTIONS)
+            .where(filter=FieldFilter("uid", "==", user.uid))
+            .limit(6)
+            .stream()
+        )
+        if len(mine) >= 5:
+            raise HTTPException(
+                status_code=400,
+                detail="Too many subscribed devices. Unsubscribe an old device first.",
+            )
     db.collection(safety.PUSH_SUBSCRIPTIONS).document(sub_id).set(
         {
             "id": sub_id,

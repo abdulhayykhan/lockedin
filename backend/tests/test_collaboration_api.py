@@ -126,7 +126,12 @@ def test_group_workspace_split_update_and_nudge(client, db, collab_setup):
     )
     assert r_grp.status_code == 200
     gid = r_grp.json()["group"]["id"]
-    assert set(r_grp.json()["group"]["members"]) == {"alice", "bob"}
+    # Consent: bob is invited, not added, until he accepts.
+    assert set(r_grp.json()["group"]["members"]) == {"alice"}
+    assert r_grp.json()["group"]["pendingInvites"] == ["bob"]
+    accepted = client.post(f"/api/groups/{gid}/invite/accept", headers=auth("bob"))
+    assert accepted.status_code == 200
+    assert set(accepted.json()["group"]["members"]) == {"alice", "bob"}
 
     # Cross-uni invite blocked
     assert (

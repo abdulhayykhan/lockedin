@@ -20,9 +20,30 @@ from app.models.social import (
 )
 from app.services import safety
 from app.services.vault_store import load_profile
-from app.rate_limit import enforce_llm_rate_limit
+from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 
 router = APIRouter(prefix="/api", tags=["social"])
+
+CONNECTION_COOLDOWN_DAYS = 7
+MAX_ROOM_MEMBERS = 200
+
+
+def _public_room(room_id: str, room: dict[str, Any], viewer_uid: str) -> dict[str, Any]:
+    """Room shape for clients: member count, never the member uid list."""
+    members = room.get("members") or []
+    return {
+        "id": room_id,
+        "name": room.get("name"),
+        "topic": room.get("topic"),
+        "description": room.get("description"),
+        "agenda": room.get("agenda") or "",
+        "summary": room.get("summary") or "",
+        "archived": bool(room.get("archived")),
+        "createdAt": room.get("createdAt"),
+        "memberCount": len(members),
+        "isMember": viewer_uid in members,
+        "isCreator": room.get("createdBy") == viewer_uid,
+    }
 
 
 # Fields Study Buddy Match may read but other students never see.
@@ -102,7 +123,7 @@ async def get_my_profile(
     return {"profile": profile, "stats": {"vaultItems": vault_count, "posts": post_count}}
 
 
-@router.patch("/social/profile", dependencies=[Depends(enforce_llm_rate_limit)])
+@router.patch("/social/profile")
 async def update_my_profile(
     req: ProfileUpdateRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -120,6 +141,9 @@ async def update_my_profile(
         ]
     ).strip()
     if public_text:
+        # Only public text spends moderation (LLM) quota; privacy and
+        # email-toggle edits are deterministic and never charged.
+        await enforce_llm_rate_limit(user, db)
         await moderation.enforce_moderation(
             db,
             uid=user.uid,
@@ -132,9 +156,13 @@ async def update_my_profile(
     if req.name is not None:
         updates["name"] = req.name.strip()
     if req.skills is not None:
-        updates["skills"] = [s.strip() for s in req.skills if s.strip()]
+        updates["skills"] = list(dict.fromkeys(
+            " ".join(s.split())[:60] for s in req.skills if s.strip()
+        ))[:30]
     if req.interests is not None:
-        updates["interests"] = [i.strip() for i in req.interests if i.strip()]
+        updates["interests"] = list(dict.fromkeys(
+            " ".join(i.split())[:60] for i in req.interests if i.strip()
+        ))[:30]
     if req.goals is not None:
         updates["goals"] = req.goals.strip()
     if req.projects is not None:
@@ -206,7 +234,7 @@ async def get_study_buddy_suggestions(
                 continue
         candidates.append(card)
 
-    match_res = await study_buddy_match.run(profile, candidates, user.uid)
+    match_res = await study_buddy_match.run(profile, candidates[:50], user.uid)
     by_uid = {c["uid"]: _public_card(c) for c in candidates}
     suggestions = []
     for s in match_res.suggestions:
@@ -238,7 +266,7 @@ async def get_study_buddy_suggestions(
     return {"suggestions": suggestions, "peers": [_public_card(c) for c in candidates[:20]]}
 
 
-@router.post("/social/connections/request")
+@router.post("/social/connections/request", dependencies=[Depends(write_rate_limit("connection-request", 60, 3600))])
 async def send_connection_request(
     req: ConnectionRequestPayload,
     user: CurrentUser = Depends(get_current_user),
@@ -253,11 +281,37 @@ async def send_connection_request(
     if not target_data or not target_data.get("onboarded"):
         raise HTTPException(status_code=404, detail="Target student not found.")
     safety.assert_not_blocked(db, user.uid, req.targetUid)
+    # Privacy: a private profile, or a university-only profile from
+    # another university, cannot be connection-requested by uid guessing.
+    target_vis = (target_data.get("privacy") or {}).get("profileVisibility", "public")
+    if target_vis == "private" or (
+        target_vis == "university" and target_data.get("uniId") != profile["uniId"]
+    ):
+        raise HTTPException(status_code=404, detail="Target student not found.")
 
     pair_id = "__".join(sorted([user.uid, req.targetUid]))
     conn_ref = db.collection("connections").document(pair_id)
-    if conn_ref.get().exists:
-        return {"connection": conn_ref.get().to_dict()}
+    existing_snap = conn_ref.get()
+    if existing_snap.exists:
+        existing = existing_snap.to_dict() or {}
+        if existing.get("status") in ("pending", "accepted"):
+            return {"connection": existing}
+        # Declined/withdrawn tombstone: cooldown before re-requesting,
+        # so declining actually stops repeat requests.
+        from datetime import datetime, timedelta, timezone
+
+        decided_raw = str(existing.get("decidedAt") or existing.get("updatedAt") or "")
+        try:
+            decided = datetime.fromisoformat(decided_raw)
+        except ValueError:
+            decided = None
+        if decided is not None and decided > datetime.now(timezone.utc) - timedelta(
+            days=CONNECTION_COOLDOWN_DAYS
+        ):
+            raise HTTPException(
+                status_code=429,
+                detail="This connection was recently declined or withdrawn. Try again later.",
+            )
 
     now = utc_now()
     conn_doc = {
@@ -288,7 +342,7 @@ async def accept_connection(
     ref = db.collection("connections").document(conn_id)
     snap = ref.get()
     data = snap.to_dict() if snap.exists else None
-    if not data or data.get("toUid") != user.uid:
+    if not data or data.get("toUid") != user.uid or data.get("status") != "pending":
         raise HTTPException(status_code=404, detail="Connection request not found.")
     safety.assert_not_blocked(db, user.uid, data.get("fromUid"))
     now = utc_now()
@@ -311,7 +365,8 @@ async def decline_connection(
     data = snap.to_dict() if snap.exists else None
     if not data or data.get("toUid") != user.uid or data.get("status") != "pending":
         raise HTTPException(status_code=404, detail="Connection request not found.")
-    ref.delete()
+    now = utc_now()
+    ref.update({"status": "declined", "decidedAt": now, "updatedAt": now})
     return {"declined": True}
 
 
@@ -328,7 +383,8 @@ async def withdraw_connection(
     data = snap.to_dict() if snap.exists else None
     if not data or data.get("fromUid") != user.uid or data.get("status") != "pending":
         raise HTTPException(status_code=404, detail="Connection request not found.")
-    ref.delete()
+    now = utc_now()
+    ref.update({"status": "withdrawn", "decidedAt": now, "updatedAt": now})
     return {"withdrawn": True}
 
 
@@ -343,9 +399,10 @@ async def remove_connection(
     ref = db.collection("connections").document(conn_id)
     snap = ref.get()
     data = snap.to_dict() if snap.exists else None
-    if not data or user.uid not in (data.get("users") or []):
+    if not data or user.uid not in (data.get("users") or []) or data.get("status") != "accepted":
         raise HTTPException(status_code=404, detail="Connection not found.")
-    ref.delete()
+    now = utc_now()
+    ref.update({"status": "removed", "decidedAt": now, "updatedAt": now})
     return {"removed": True}
 
 
@@ -359,13 +416,15 @@ async def list_connections(
     snaps = (
         db.collection("connections")
         .where(filter=FieldFilter("users", "array_contains", user.uid))
+        .limit(200)
         .stream()
     )
     blocked = safety.blocked_uids(db, user.uid)
     items = [
         {"id": s.id, **(s.to_dict() or {})}
         for s in snaps
-        if not any(u in blocked for u in ((s.to_dict() or {}).get("users") or []))
+        if (s.to_dict() or {}).get("status") in ("pending", "accepted")
+        and not any(u in blocked for u in ((s.to_dict() or {}).get("users") or []))
     ]
     return {"connections": items}
 
@@ -470,7 +529,7 @@ async def list_posts(
     return {"posts": posts, "view": view, "order": order, "ordering": ordering}
 
 
-@router.post("/social/posts/{post_id}/like")
+@router.post("/social/posts/{post_id}/like", dependencies=[Depends(write_rate_limit("post-like", 240, 3600))])
 async def toggle_post_like(
     post_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -481,14 +540,15 @@ async def toggle_post_like(
     safety.assert_not_blocked(db, user.uid, data.get("uid"))
     likes = list(data.get("likes") or [])
     if user.uid in likes:
+        ref.update({"likes": firestore.ArrayRemove([user.uid])})
         likes.remove(user.uid)
     else:
+        ref.update({"likes": firestore.ArrayUnion([user.uid])})
         likes.append(user.uid)
-    ref.update({"likes": likes})
     return {"id": post_id, "likes": likes}
 
 
-@router.post("/social/posts/{post_id}/save")
+@router.post("/social/posts/{post_id}/save", dependencies=[Depends(write_rate_limit("post-save", 240, 3600))])
 async def toggle_post_save(
     post_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -499,10 +559,11 @@ async def toggle_post_save(
     safety.assert_not_blocked(db, user.uid, data.get("uid"))
     saves = list(data.get("saves") or [])
     if user.uid in saves:
+        ref.update({"saves": firestore.ArrayRemove([user.uid])})
         saves.remove(user.uid)
     else:
+        ref.update({"saves": firestore.ArrayUnion([user.uid])})
         saves.append(user.uid)
-    ref.update({"saves": saves})
     return {"id": post_id, "saves": saves}
 
 
@@ -551,7 +612,7 @@ async def delete_own_post(
     data = snap.to_dict() if snap.exists else None
     if not data or data.get("uid") != user.uid:
         raise HTTPException(status_code=404, detail="Post not found.")
-    for comment in ref.collection("comments").stream():
+    for comment in ref.collection("comments").limit(500).stream():
         comment.reference.delete()
     ref.delete()
     return {"deleted": True}
@@ -576,6 +637,9 @@ async def delete_own_comment(
     if not data or data.get("uid") != user.uid:
         raise HTTPException(status_code=404, detail="Comment not found.")
     ref.delete()
+    post_ref = db.collection("posts").document(post_id)
+    if post_ref.get().exists:
+        post_ref.update({"commentCount": firestore.Increment(-1)})
     return {"deleted": True}
 
 
@@ -592,7 +656,11 @@ async def list_rooms(
         .limit(100)
         .stream()
     )
-    rooms = [{"id": s.id, **(s.to_dict() or {})} for s in room_snaps]
+    rooms = [
+        _public_room(s.id, s.to_dict() or {}, user.uid)
+        for s in room_snaps
+        if not (s.to_dict() or {}).get("archived")
+    ]
     rooms.sort(key=lambda r: r.get("createdAt") or "", reverse=True)
     return {"rooms": rooms}
 
@@ -628,10 +696,10 @@ async def create_room(
         "createdAt": utc_now(),
     }
     ref.set(room_doc)
-    return {"room": room_doc}
+    return {"room": _public_room(ref.id, room_doc, user.uid)}
 
 
-@router.post("/social/rooms/{room_id}/join")
+@router.post("/social/rooms/{room_id}/join", dependencies=[Depends(write_rate_limit("room-join", 60, 3600))])
 async def join_room(
     room_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -645,12 +713,14 @@ async def join_room(
     if not data or data.get("archived"):
         raise HTTPException(status_code=404, detail="Study room not found.")
     safety.assert_not_blocked(db, user.uid, data.get("createdBy"))
-    ref.update({"members": firestore.ArrayUnion([user.uid])})
     members = list(data.get("members") or [])
+    if user.uid not in members and len(members) >= MAX_ROOM_MEMBERS:
+        raise HTTPException(status_code=400, detail="This room is full.")
+    ref.update({"members": firestore.ArrayUnion([user.uid])})
     if user.uid not in members:
         members.append(user.uid)
     data["members"] = members
-    return {"room": {"id": snap.id, **data}}
+    return {"room": _public_room(snap.id, data, user.uid)}
 
 
 @router.get("/social/rooms/{room_id}/messages")
@@ -682,7 +752,7 @@ async def list_room_messages(
     msgs.sort(key=lambda m: m.get("createdAt") or "")
     return {
         "messages": msgs,
-        "room": {"id": room_id, **room},
+        "room": _public_room(room_id, room, user.uid),
         "refresh": "Messages load when you open or refresh the room; there is no live push in rooms yet.",
     }
 
@@ -700,8 +770,11 @@ async def post_room_message(
     room = snap.to_dict() if snap.exists else None
     if not room or room.get("archived"):
         raise HTTPException(status_code=404, detail="Study room not found.")
-    # Posting is an explicit join (backcompat with shipped clients);
-    # reading chat still requires membership.
+    # No auto-join: posting requires membership, so a blocked or
+    # non-member student cannot insert themselves by posting.
+    if user.uid not in (room.get("members") or []):
+        raise HTTPException(status_code=403, detail="Join the room before posting.")
+    safety.assert_not_blocked(db, user.uid, room.get("createdBy"))
     await moderation.enforce_moderation(
         db,
         uid=user.uid,
@@ -711,8 +784,6 @@ async def post_room_message(
         trigger="social.room_message",
         item_id=room_id,
     )
-    if user.uid not in (room.get("members") or []):
-        ref.update({"members": firestore.ArrayUnion([user.uid])})
     m_ref = ref.collection("messages").document()
     msg_doc = {
         "id": m_ref.id,
@@ -757,7 +828,7 @@ async def delete_own_room_message(
     return {"deleted": True}
 
 
-@router.patch("/social/rooms/{room_id}/agenda", dependencies=[Depends(enforce_llm_rate_limit)])
+@router.patch("/social/rooms/{room_id}/agenda")
 async def update_room_agenda(
     room_id: str,
     req: RoomAgendaRequest,
@@ -775,6 +846,7 @@ async def update_room_agenda(
         raise HTTPException(status_code=403, detail="Only the room creator can set the agenda.")
     text = "\n".join(p for p in (req.agenda, req.summary or "") if p.strip())
     if text.strip():
+        await enforce_llm_rate_limit(user, db)
         await moderation.enforce_moderation(
             db,
             uid=user.uid,
@@ -789,7 +861,7 @@ async def update_room_agenda(
         updates["summary"] = req.summary.strip()
     ref.update(updates)
     room.update(updates)
-    return {"room": {"id": room_id, **room}}
+    return {"room": _public_room(room_id, room, user.uid)}
 
 
 @router.post("/social/rooms/{room_id}/summary")
@@ -805,7 +877,11 @@ async def room_summary(
     room = snap.to_dict() if snap.exists else None
     if not room or user.uid not in (room.get("members") or []):
         raise HTTPException(status_code=404, detail="Study room not found.")
-    messages = [s.to_dict() or {} for s in ref.collection("messages").stream()]
+    messages = [
+        s.to_dict() or {}
+        for s in ref.collection("messages").limit(500).stream()
+        if (s.to_dict() or {}).get("uid") not in safety.blocked_uids(db, user.uid)
+    ]
     participants = sorted({m.get("authorName") or "Student" for m in messages})
     import re
     from collections import Counter

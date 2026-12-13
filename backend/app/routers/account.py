@@ -30,7 +30,8 @@ RECENT_SIGN_IN_SECONDS = 600
 
 
 def _require_recent_sign_in(user: CurrentUser) -> None:
-    if user.auth_time and time.time() - user.auth_time > RECENT_SIGN_IN_SECONDS:
+    # Fail closed: a token without auth_time cannot prove recency.
+    if not user.auth_time or time.time() - user.auth_time > RECENT_SIGN_IN_SECONDS:
         raise HTTPException(
             status_code=401,
             detail=(
@@ -79,6 +80,10 @@ async def set_or_change_password(
     try:
         init_firebase()
         fb_auth.update_user(user.uid, password=req.newPassword)
+        # Revoke refresh tokens so other sessions must sign in again with
+        # the new password (or a fresh code); check_revoked then rejects
+        # their outstanding ID tokens too.
+        fb_auth.revoke_refresh_tokens(user.uid)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
             status_code=502,
@@ -147,6 +152,7 @@ async def rollover_preview(
         semester=req.semester,
         section_name=req.sectionName,
         course_ids=course_ids,
+        custom_codes={c.code.strip().upper() for c in req.customCourses},
     )
 
 
@@ -399,7 +405,16 @@ async def delete_my_account(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    profile = load_profile(db, user.uid)
+    try:
+        profile = load_profile(db, user.uid)
+    except HTTPException:
+        # Retry path: a previous deletion left a tombstone (auth user
+        # may still exist). Allow finishing it instead of stranding it.
+        snap = db.collection("users").document(user.uid).get()
+        tombstone = snap.to_dict() if snap.exists else None
+        if not tombstone or not tombstone.get("deleted"):
+            raise
+        profile = tombstone
     _require_recent_sign_in(user)
     if req.confirm.strip() != "DELETE":
         raise HTTPException(status_code=400, detail='Type DELETE to confirm account deletion.')

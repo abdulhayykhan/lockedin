@@ -18,6 +18,10 @@ def test_upload_defaults_private(client, db, stubs):
 def test_upload_section_shares_with_own_section(client, db, stubs):
     db.collection("users").document("alice").update({"sectionIds": ["BSCS-3A-CS2001"]})
     db.collection("users").document("bob").update({"sectionIds": ["BSCS-3A-CS2001"]})
+    db.collection("universities").document(UNI).collection("sections").document(
+        "BSCS-3A-CS2001"
+    ).set({"id": "BSCS-3A-CS2001", "uniId": UNI, "courseId": "CS2001",
+           "members": ["alice", "bob"]})
     body = _note(client, visibility="section", courseId="CS2001").json()
     assert body["sharingStatus"] == "shared"
     assert body["item"]["visibility"] == "section"
@@ -74,7 +78,7 @@ def test_large_pdf_uses_extracted_text_not_inline_bytes(monkeypatch):
     from app.models.vault import IngestRequest
     from app.services import storage, text_extract
 
-    data = b"%PDF" + b"x" * (27 * 1024 * 1024)
+    data = b"%PDF-1.7\n" + b"x" * (27 * 1024 * 1024)
     monkeypatch.setattr(storage, "read_bytes", lambda path, max_bytes: data)
     monkeypatch.setattr(text_extract, "extract_text", lambda d, m: "Statistics chapter text. " * 100)
     req = IngestRequest(kind="file", storagePath="tenants/u/users/a/vault/1/book.pdf",

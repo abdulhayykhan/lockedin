@@ -321,6 +321,9 @@ def _group(client):
     })
     assert res.status_code == 200, res.text
     gid = res.json()["group"]["id"]
+    # Consent: bob accepts his pending invite before the split assigns him work.
+    accepted = client.post(f"/api/groups/{gid}/invite/accept", headers=auth("bob"))
+    assert accepted.status_code == 200, accepted.text
     split = client.post(f"/api/groups/{gid}/split", headers=auth("alice"),
                         json={"briefText": "Build it."})
     assert split.status_code == 200, split.text

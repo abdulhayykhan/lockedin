@@ -30,6 +30,29 @@ def is_section_cr(section: dict[str, Any], uid: str, role: str) -> bool:
     return bool(cr_uid) and cr_uid == uid
 
 
+def reconciled_section_ids(db: Any, profile: dict[str, Any], uid: str) -> list[str]:
+    """Section ids where BOTH membership records agree.
+
+    Membership is stored twice: ``users/{uid}.sectionIds`` and each
+    section's ``members`` roster. Either copy can go stale (a partial
+    write, an admin edit, a removed member whose profile was not
+    updated). Authorization must use the intersection, never one copy
+    alone, so a stale profile cannot keep section access after removal
+    and a stale roster cannot grant access the profile never claimed.
+    """
+    uni_id = profile.get("uniId")
+    claimed = list(dict.fromkeys(profile.get("sectionIds") or []))
+    if not uni_id or not claimed:
+        return []
+    sections_ref = db.collection("universities").document(uni_id).collection("sections")
+    out = []
+    for section_id in claimed:
+        snap = sections_ref.document(section_id).get()
+        if snap.exists and uid in ((snap.to_dict() or {}).get("members") or []):
+            out.append(section_id)
+    return out
+
+
 def get_section_or_403(
     db: Any, uni_id: str, section_id: str, uid: str, *, require_cr: bool = False
 ) -> dict[str, Any]:
@@ -44,15 +67,20 @@ def get_section_or_403(
     user_data = user_snap.to_dict() if user_snap.exists else {}
     role = user_data.get("role", "student")
 
-    if uid not in members and role not in ADMIN_ROLES:
+    archived_for_user = section_id in (user_data.get("archivedSectionIds") or []) and (
+        section_id not in (user_data.get("sectionIds") or [])
+    )
+    # Reconciled membership: roster AND profile must agree (an archived
+    # section counts through archivedSectionIds, read-only). A deleted
+    # account's tombstone never authorizes anything.
+    claimed = section_id in (user_data.get("sectionIds") or []) or archived_for_user
+    if role not in ADMIN_ROLES and (
+        uid not in members or not claimed or user_data.get("deleted")
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this section.",
         )
-
-    archived_for_user = section_id in (user_data.get("archivedSectionIds") or []) and (
-        section_id not in (user_data.get("sectionIds") or [])
-    )
     if require_cr:
         if archived_for_user and role not in ADMIN_ROLES:
             raise HTTPException(
@@ -144,7 +172,14 @@ def sync_section_deadlines(
     actor_uid: str,
     is_cr_publish: bool,
 ) -> dict[str, Any]:
-    """Create deadlines for a section, flagging conflicts when dates disagree."""
+    """Create deadlines for a section, flagging conflicts when dates disagree.
+
+    Exact duplicates (same course, type, title and due day, still live)
+    never create a second document: a student re-proposing counts as a
+    confirmation, and a CR re-publishing promotes the existing deadline.
+    All writes land in one batch, so a failure cannot leave half a
+    publish (or a demoted conflict target) behind.
+    """
     section_id = section["id"]
     section_course = section.get("courseId")
     if section_course:
@@ -158,12 +193,17 @@ def sync_section_deadlines(
     existing_snaps = list(
         db.collection("deadlines")
         .where(filter=FieldFilter("sectionId", "==", section_id))
+        .limit(500)
         .stream()
     )
     existing = [{"id": s.id, **(s.to_dict() or {})} for s in existing_snaps]
+    live = [e for e in existing if e.get("status") != "superseded"]
 
     created: list[dict[str, Any]] = []
     conflicts: list[dict[str, Any]] = []
+    deduped: list[dict[str, Any]] = []
+    batch = db.batch()
+    batch_ops = 0
 
     for item in items:
         course_id = item["courseId"]
@@ -172,9 +212,43 @@ def sync_section_deadlines(
         due_at = item["dueAt"].strip()
         day = _due_day(due_at)
 
-        # Check for conflicting date on same section + course + type + similar title
+        duplicate = next(
+            (
+                ex
+                for ex in live
+                if ex.get("courseId") == course_id
+                and ex.get("type") == dtype
+                and _due_day(ex.get("dueAt", "")) == day
+                and ex.get("title", "").strip().lower() == title.lower()
+            ),
+            None,
+        )
+        if duplicate is not None:
+            updates: dict[str, Any] = {"updatedAt": now}
+            confirmations = list(duplicate.get("confirmations") or [])
+            if actor_uid not in confirmations:
+                confirmations.append(actor_uid)
+                updates["confirmations"] = confirmations
+            if is_cr_publish and duplicate.get("status") != "confirmed":
+                updates["status"] = "confirmed"
+                updates["confirmedByCr"] = True
+                updates["conflictWith"] = None
+            elif (
+                not is_cr_publish
+                and duplicate.get("status") == "unconfirmed"
+                and len(confirmations) >= CONFIRMATION_THRESHOLD
+            ):
+                updates["status"] = "confirmed"
+            if len(updates) > 1:
+                batch.update(db.collection("deadlines").document(duplicate["id"]), updates)
+                batch_ops += 1
+                duplicate.update(updates)
+            deduped.append(duplicate)
+            created.append(duplicate)
+            continue
+
         conflict_target = None
-        for ex in existing:
+        for ex in live:
             if (
                 ex.get("courseId") == course_id
                 and ex.get("type") == dtype
@@ -195,9 +269,11 @@ def sync_section_deadlines(
             # A student's different date is flagged for the CR, but it never demotes a
             # deadline the CR or the class already confirmed.
             if conflict_target.get("status") != "confirmed" and not conflict_target.get("confirmedByCr"):
-                db.collection("deadlines").document(conflict_target["id"]).update(
-                    {"status": "conflict", "updatedAt": now}
+                batch.update(
+                    db.collection("deadlines").document(conflict_target["id"]),
+                    {"status": "conflict", "updatedAt": now},
                 )
+                batch_ops += 1
                 conflict_target["status"] = "conflict"
 
         doc_ref = db.collection("deadlines").document()
@@ -223,11 +299,15 @@ def sync_section_deadlines(
             "createdAt": now,
             "updatedAt": now,
         }
-        doc_ref.set(dl_doc)
-        existing.append(dl_doc)
+        batch.set(doc_ref, dl_doc)
+        batch_ops += 1
+        live.append(dl_doc)
         created.append(dl_doc)
         if dl_status == "conflict":
             conflicts.append(dl_doc)
+
+    if batch_ops:
+        batch.commit()
 
     record_run(
         db,
@@ -243,7 +323,7 @@ def sync_section_deadlines(
         ),
     )
 
-    return {"created": created, "conflicts": conflicts}
+    return {"created": created, "conflicts": conflicts, "deduped": deduped}
 
 
 def confirm_deadline(
@@ -253,55 +333,80 @@ def confirm_deadline(
     uid: str,
     uni_id: str,
 ) -> dict[str, Any]:
-    """Add a student's confirmation; promote to confirmed at 3 confirmations or CR confirm."""
+    """Add a student's confirmation; promote to confirmed at 3 or CR confirm.
+
+    Transition guards: a superseded deadline stays superseded (confirming
+    it must not resurrect it), and a conflicted deadline is settled only
+    through CR resolution, never by piling confirmations onto one side.
+    The read-modify-write runs in a transaction so concurrent
+    confirmations cannot overwrite each other.
+    """
+    from app.services.firestore_txn import run_transaction
+
     ref = db.collection("deadlines").document(deadline_id)
     snap = ref.get()
     data = snap.to_dict() if snap.exists else None
     if not data or data.get("uniId") != uni_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deadline not found.")
+    if data.get("status") == "superseded":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This date was superseded by the official date and cannot be confirmed.",
+        )
+    if data.get("status") == "conflict":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Classmates disagree on this date. The CR resolves it in the conflict queue.",
+        )
 
     if data.get("audienceType") == "whole_section":
         section = get_cohort_or_403(db, uni_id, data.get("cohortId") or data["sectionId"], uid)
     else:
         section = get_section_or_403(db, uni_id, data["sectionId"], uid, require_cr=False)
+    if section.get("readOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This section is archived from a previous semester and is read-only.",
+        )
     user_snap = db.collection("users").document(uid).get()
     role = (user_snap.to_dict() or {}).get("role", "student") if user_snap.exists else "student"
     is_cr = is_section_cr(section, uid, role)
-
-    confirmations = list(data.get("confirmations") or [])
-    if uid not in confirmations:
-        confirmations.append(uid)
-
-    new_status = data.get("status", "unconfirmed")
-    confirmed_by_cr = bool(data.get("confirmedByCr")) or is_cr
-    if is_cr or len(confirmations) >= CONFIRMATION_THRESHOLD:
-        new_status = "confirmed"
-
     now = utc_now()
-    ref.update(
-        {
+
+    def _txn(txn: Any) -> dict[str, Any]:
+        fresh_snap = txn.get(ref)
+        fresh = fresh_snap.to_dict() if fresh_snap.exists else None
+        if not fresh or fresh.get("uniId") != uni_id:
+            raise HTTPException(status_code=404, detail="Deadline not found.")
+        if fresh.get("status") in ("superseded", "conflict"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This deadline changed state and cannot be confirmed now.",
+            )
+        confirmations = list(fresh.get("confirmations") or [])
+        if uid not in confirmations:
+            confirmations.append(uid)
+        new_status = fresh.get("status", "unconfirmed")
+        confirmed_by_cr = bool(fresh.get("confirmedByCr")) or is_cr
+        if is_cr or len(confirmations) >= CONFIRMATION_THRESHOLD:
+            new_status = "confirmed"
+        updates = {
             "confirmations": confirmations,
             "status": new_status,
             "confirmedByCr": confirmed_by_cr,
             "updatedAt": now,
         }
-    )
-    data.update(
-        {
-            "id": snap.id,
-            "confirmations": confirmations,
-            "status": new_status,
-            "confirmedByCr": confirmed_by_cr,
-            "updatedAt": now,
-        }
-    )
+        txn.update(ref, updates)
+        return {**fresh, "id": deadline_id, **updates}
+
+    updated = run_transaction(db, _txn)
     record_run(
         db,
         uid=uid,
         uni_id=uni_id,
         agent="Section Sync",
         trigger="deadline.confirm",
-        input_summary=f"Confirmed {data.get('title')}",
-        output_summary=f"Status: {new_status} ({len(confirmations)} confirmation(s))",
+        input_summary=f"Confirmed {updated.get('title')}",
+        output_summary=f"Status: {updated['status']} ({len(updated['confirmations'])} confirmation(s))",
     )
-    return data
+    return updated

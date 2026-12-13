@@ -167,11 +167,16 @@ def client(db, fake_storage, stubs):
             raise HTTPException(status_code=401, detail="Missing token")
         uid = authorization.removeprefix("Bearer ").strip()
         data = db.collection("users").document(uid).get().to_dict() or {}
+        import time
+
         return CurrentUser(
             uid=uid,
             email=data.get("email", f"{uid}@nu.edu.pk"),
             role=data.get("role", "student"),
             uni_id=data.get("uniId"),
+            # A real Firebase token always carries auth_time; tests that
+            # need a stale sign-in override it explicitly.
+            auth_time=int(data.get("authTime") or time.time()),
         )
 
     from app.rate_limit import reset_rate_limits

@@ -22,7 +22,7 @@ from app.models.tracker import (
 )
 from app.services import email_auth, flow_b, storage, text_extract, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
-from app.rate_limit import budget_status, enforce_llm_rate_limit
+from app.rate_limit import budget_status, enforce_llm_rate_limit, write_rate_limit
 from app.services.user_flow import activation_checklist
 
 router = APIRouter(prefix="/api", tags=["tracker"])
@@ -65,6 +65,10 @@ def _build_extract_parts(
     if path:
         data = storage.read_bytes(path, max_bytes)
         mime = (req.mimeType or "image/png").lower()
+        try:
+            text_extract.validate_file_magic(data, mime)
+        except text_extract.FileTypeMismatch as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
         if text_extract.gemini_reads_inline(mime):
             parts.append(types.Part.from_bytes(data=data, mime_type=mime))
         else:
@@ -233,10 +237,31 @@ async def _notify_cr_of_conflicts(
         return result
     import hashlib
 
+    # Claim markers before sending so concurrent proposes cannot email
+    # the CR twice about the same conflict; released on failure below.
+    from app.services.firestore_txn import run_transaction
+
     fresh = []
     for conflict in conflicts:
         marker = hashlib.sha256(f"{cr_uid}:{conflict['id']}".encode()).hexdigest()
-        if not db.collection("conflictEmailMarkers").document(marker).get().exists:
+        marker_ref = db.collection("conflictEmailMarkers").document(marker)
+
+        def _claim(txn: Any, ref: Any = marker_ref, conflict: dict[str, Any] = conflict) -> bool:
+            if txn.get(ref).exists:
+                return False
+            txn.set(
+                ref,
+                {
+                    "uid": cr_uid,
+                    "uniId": uni_id,
+                    "deadlineId": conflict["id"],
+                    "status": "sending",
+                    "claimedAt": utc_now(),
+                },
+            )
+            return True
+
+        if run_transaction(db, _claim):
             fresh.append((marker, conflict))
     if not fresh:
         return result
@@ -253,11 +278,12 @@ async def _notify_cr_of_conflicts(
         )
     except Exception:  # noqa: BLE001 - in-app alert already landed
         logger.exception("CR conflict email failed")
+        for marker, _conflict in fresh:
+            db.collection("conflictEmailMarkers").document(marker).delete()
         return result
     for marker, conflict in fresh:
-        db.collection("conflictEmailMarkers").document(marker).set(
-            {"uid": cr_uid, "uniId": uni_id, "deadlineId": conflict["id"],
-             "sentAt": utc_now()}
+        db.collection("conflictEmailMarkers").document(marker).update(
+            {"status": "sent", "sentAt": utc_now()}
         )
     result["email"] = True
     return result
@@ -425,7 +451,7 @@ async def propose_section_deadlines(
     }
 
 
-@router.post("/deadlines/{deadline_id}/confirm")
+@router.post("/deadlines/{deadline_id}/confirm", dependencies=[Depends(write_rate_limit("deadline-confirm", 60, 600))])
 async def confirm_section_deadline(
     deadline_id: str,
     user: CurrentUser = Depends(get_current_user),
@@ -447,7 +473,7 @@ async def confirm_section_deadline(
     return {"deadline": updated}
 
 
-@router.post("/deadlines/{deadline_id}/resolve")
+@router.post("/deadlines/{deadline_id}/resolve", dependencies=[Depends(write_rate_limit("deadline-resolve", 30, 600))])
 async def resolve_deadline_conflict(
     deadline_id: str,
     req: ResolveConflictRequest,
@@ -468,6 +494,19 @@ async def resolve_deadline_conflict(
     section = section_sync.get_audience_or_403(
         db, uni_id, ("whole:" + data["cohortId"]) if data.get("audienceType") == "whole_section" else data["sectionId"], user.uid, require_cr=True
     )
+    if data.get("status") != "conflict":
+        raise HTTPException(
+            status_code=409,
+            detail="Only a deadline with disagreeing dates can be resolved.",
+        )
+    if req.chosenTitle and req.chosenTitle.strip() != str(data.get("title") or "").strip():
+        # A renamed official title is new shared text: same Moderation
+        # gate as publishing, never a bypass around it.
+        await moderation.enforce_moderation(
+            db, uid=user.uid, uni_id=uni_id, text=req.chosenTitle.strip(),
+            context="deadline.resolve", trigger="deadline.resolve",
+            item_id=deadline_id,
+        )
     all_deadlines = tracker_service.list_user_deadlines(db, profile)
     target = {"id": snap.id, **data}
     competing = flow_b.competing_deadlines(all_deadlines, target)
@@ -495,19 +534,24 @@ async def resolve_deadline_conflict(
     }
     if req.chosenTitle:
         updates["title"] = req.chosenTitle.strip()
-    ref.update(updates)
+    # Atomic: official date + superseded rivals land together or not at
+    # all, capped so a pathological conflict group cannot fan out
+    # unbounded writes/notifications in one request.
+    competing = competing[:50]
+    batch = db.batch()
+    batch.update(ref, updates)
     data.update(updates)
-    # Competing dates are superseded, not deleted, so the decision is auditable
-    # and the queue actually clears.
     superseded = []
     for other in competing:
         if other.get("id") == snap.id:
             continue
-        db.collection("deadlines").document(other["id"]).update(
+        batch.update(
+            db.collection("deadlines").document(other["id"]),
             {"status": "superseded", "supersededBy": snap.id,
-             "resolvedBy": user.uid, "resolvedAt": now, "updatedAt": now}
+             "resolvedBy": user.uid, "resolvedAt": now, "updatedAt": now},
         )
         superseded.append(other["id"])
+    batch.commit()
     record_run(
         db, uid=user.uid, uni_id=uni_id, agent="Section Sync",
         trigger="deadline.conflict_resolved",
@@ -515,7 +559,7 @@ async def resolve_deadline_conflict(
         output_summary=f"Official date {updates['dueAt']}; {len(superseded)} competing date(s) superseded",
         item_id=snap.id,
     )
-    for member_uid in section.get("members") or []:
+    for member_uid in list(dict.fromkeys(section.get("members") or []))[:200]:
         if member_uid == user.uid:
             continue
         tracker_service.create_direct_notification(
@@ -523,6 +567,7 @@ async def resolve_deadline_conflict(
             title=f"Official date decided: {data.get('title')}",
             body=f"Your CR picked {updates['dueAt']} as the official date. Your plan has been updated.",
             deadline_id=snap.id, urgency="high", kind="deadline_resolved",
+            dedupe_key=f"deadline-resolved:{snap.id}:{updates['dueAt']}",
         )
     members_synced = await tracker_service.sync_section_plans_and_reminders(
         db, uni_id=uni_id, section=section, trigger="deadline.conflict_resolved"
@@ -567,7 +612,7 @@ async def rebuild_study_plan(
     )
 
 
-@router.patch("/tracker/plan/tasks/{task_id}")
+@router.patch("/tracker/plan/tasks/{task_id}", dependencies=[Depends(write_rate_limit("plan-toggle", 240, 600))])
 async def toggle_plan_task(
     task_id: str,
     req: TaskToggleRequest,

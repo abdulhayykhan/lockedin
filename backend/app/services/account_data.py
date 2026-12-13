@@ -44,6 +44,9 @@ _OWNED_COLLECTIONS = (
     "pushOutbox",
     "assistantConversations",
     "byokKeys",
+    "ingestRetryQueue",
+    "emailReminderMarkers",
+    "conflictEmailMarkers",
 )
 
 
@@ -56,9 +59,22 @@ def _docs(db: Any, collection: str, field: str, value: Any) -> list[dict[str, An
     ]
 
 
-def _strip_secrets(data: dict[str, Any]) -> dict[str, Any]:
-    blocked = {"password", "codeHash", "salt", "keys", "endpoint"}
-    return {k: v for k, v in data.items() if k not in blocked}
+_SECRET_KEYS = {
+    "password", "codeHash", "salt", "keys", "endpoint", "ciphertext",
+    "nonce", "encryptedKey", "apiKey", "token", "secret", "auth",
+    "p256dh", "embedding", "storagePath", "privateKey", "refreshToken",
+}
+
+
+def _strip_secrets(data: Any) -> Any:
+    """Recursively remove secret/internal fields at any depth."""
+    if isinstance(data, dict):
+        return {
+            k: _strip_secrets(v) for k, v in data.items() if k not in _SECRET_KEYS
+        }
+    if isinstance(data, list):
+        return [_strip_secrets(v) for v in data]
+    return data
 
 
 def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
@@ -79,7 +95,10 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
 
     posts = _docs(db, "posts", "uid", uid)
     comments = []
-    for post in _docs(db, "posts", "uniId", profile.get("uniId")):
+    for post in [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("posts").limit(1000).stream()
+    ]:
         for snap in (
             db.collection("posts")
             .document(post["id"])
@@ -103,9 +122,9 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
             .collection("messages")
             .stream()
         ):
-            messages.append(
-                {"threadId": thread["id"], "id": snap.id, **(snap.to_dict() or {})}
-            )
+            data = snap.to_dict() or {}
+            if data.get("uid") == uid:  # own messages only, not the other side's
+                messages.append({"threadId": thread["id"], "id": snap.id, **data})
 
     room_messages = []
     for room in [s for s in db.collection("rooms").stream()]:
@@ -130,12 +149,40 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
         .where(filter=FieldFilter("members", "array_contains", uid))
         .stream()
     ]
+    from app.agents.section_sync import user_cohorts
+
+    cohorts = user_cohorts(profile)
     deadlines = [
         d
         for d in _docs(db, "deadlines", "uniId", profile.get("uniId"))
         if d.get("sectionId") in (profile.get("sectionIds") or [])
         or d.get("sectionId") in (profile.get("archivedSectionIds") or [])
         or d.get("createdBy") == uid
+        or (d.get("audienceType") == "whole_section" and d.get("cohortId") in cohorts)
+    ]
+    group_tasks = []
+    for group in groups:
+        for snap in (
+            db.collection("groups").document(group["id"]).collection("tasks").limit(200).stream()
+        ):
+            group_tasks.append(
+                {"groupId": group["id"], "id": snap.id, **(snap.to_dict() or {})}
+            )
+    pending_group_invites = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("groups")
+        .where(filter=FieldFilter("pendingInvites", "array_contains", uid))
+        .limit(100)
+        .stream()
+    ]
+    plan_snap = db.collection("plans").document(uid).get()
+    cr_claims_mine = _docs(db, "crClaims", "claimantUid", uid)
+    communities = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in db.collection("communities")
+        .where(filter=FieldFilter("members", "array_contains", uid))
+        .limit(50)
+        .stream()
     ]
 
     byok_doc = {}
@@ -152,10 +199,10 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
             "connectedAt": raw_byok.get("createdAt"),
         }
 
-    return {
+    return _strip_secrets({
         "exportedAt": utc_now(),
         "format": "lockedin-account-export/v1",
-        "profile": _strip_secrets(dict(profile)),
+        "profile": dict(profile),
         "vaultItems": vault_items,
         "vaultExtractedText": chunks,
         "deadlines": deadlines,
@@ -176,6 +223,12 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
         "semesterRollovers": _docs(db, "semesterRollovers", "uid", uid),
         "semesterReports": _docs(db, "semesterReports", "uid", uid),
         "assistantConversations": _docs(db, "assistantConversations", "uid", uid),
+        "groupTasks": group_tasks,
+        "pendingGroupInvites": pending_group_invites,
+        "studyPlan": (plan_snap.to_dict() or {}) if plan_snap.exists else None,
+        "crClaims": cr_claims_mine,
+        "communities": communities,
+        "pushSubscriptionCount": len(_docs(db, "pushSubscriptions", "uid", uid)),
         "personalAiKey": byok_doc,
         "notes": (
             "Uploaded files themselves stay downloadable from your Vault "
@@ -183,7 +236,7 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
             "and extracted text. Push subscription keys, sign-in codes and "
             "your connected personal AI key are never exported."
         ),
-    }
+    })
 
 
 def _delete_owned(db: Any, collection: str, field: str, uid: str) -> int:
@@ -209,6 +262,23 @@ def delete_account(
     uni_id = profile.get("uniId")
     summary: dict[str, Any] = {"sharedContributionRule": SHARED_CONTRIBUTION_RULE}
     failures: list[str] = []
+
+    # Tombstone FIRST: from this moment the account cannot sign in,
+    # onboard again, or write new data while deletion runs, and a
+    # failure partway leaves a retryable tombstone instead of a
+    # half-deleted live account that can resurrect itself.
+    user_ref = db.collection("users").document(uid)
+    user_ref.set(
+        {
+            "uid": uid,
+            "uniId": uni_id,
+            "email": profile.get("email"),
+            "deleted": True,
+            "onboarded": False,
+            "deletedAt": utc_now(),
+        },
+        merge=False,
+    )
 
     # Vault: every item (private and shared) plus chunks and blob refs.
     vault_deleted = 0
@@ -243,6 +313,19 @@ def delete_account(
             comment.reference.delete()
             comments_deleted += 1
     summary["feedCommentsDeleted"] = comments_deleted
+    for snap in db.collection("posts").limit(1000).stream():
+        data = snap.to_dict() or {}
+        updates = {}
+        if uid in (data.get("likes") or []):
+            updates["likes"] = firestore.ArrayRemove([uid])
+        if uid in (data.get("saves") or []):
+            updates["saves"] = firestore.ArrayRemove([uid])
+        if updates:
+            snap.reference.update(updates)
+    for snap in db.collection("notesHub").limit(1000).stream():
+        data = snap.to_dict() or {}
+        if uid in (data.get("upvotes") or []):
+            snap.reference.update({"upvotes": firestore.ArrayRemove([uid])})
 
     # Room messages deleted; room membership removed.
     room_messages_deleted = 0
@@ -255,8 +338,14 @@ def delete_account(
         ):
             message.reference.delete()
             room_messages_deleted += 1
+        room_updates: dict[str, Any] = {}
         if uid in (data.get("members") or []):
-            snap.reference.update({"members": firestore.ArrayRemove([uid])})
+            room_updates["members"] = firestore.ArrayRemove([uid])
+        if data.get("createdBy") == uid:
+            room_updates["createdBy"] = None
+            room_updates["createdByName"] = "Former student"
+        if room_updates:
+            snap.reference.update(room_updates)
     summary["roomMessagesDeleted"] = room_messages_deleted
 
     # Direct messages deleted; threads removed.
@@ -278,6 +367,9 @@ def delete_account(
         if deadline.get("createdBy") == uid:
             updates["createdBy"] = None
             updates["createdByName"] = "Former student"
+            updates["sourceText"] = ""
+        if deadline.get("resolvedBy") == uid:
+            updates["resolvedBy"] = None
         if uid in (deadline.get("confirmations") or []):
             updates["confirmations"] = [
                 c for c in deadline["confirmations"] if c != uid
@@ -286,12 +378,30 @@ def delete_account(
             db.collection("deadlines").document(deadline["id"]).update(updates)
 
     # Groups: membership removed, tasks anonymized, invites revoked.
-    for snap in (
+    group_snaps = list(
         db.collection("groups")
         .where(filter=FieldFilter("members", "array_contains", uid))
         .stream()
-    ):
-        snap.reference.update({"members": firestore.ArrayRemove([uid])})
+    ) + list(
+        db.collection("groups")
+        .where(filter=FieldFilter("pendingInvites", "array_contains", uid))
+        .stream()
+    )
+    seen_groups: set[str] = set()
+    for snap in group_snaps:
+        if snap.id in seen_groups:
+            continue
+        seen_groups.add(snap.id)
+        data = snap.to_dict() or {}
+        updates: dict[str, Any] = {
+            "members": firestore.ArrayRemove([uid]),
+            "pendingInvites": firestore.ArrayRemove([uid]),
+            "archivedMemberUids": firestore.ArrayRemove([uid]),
+        }
+        if data.get("createdBy") == uid:
+            updates["createdBy"] = None
+            updates["createdByName"] = "Former student"
+        snap.reference.update(updates)
         for task in snap.reference.collection("tasks").stream():
             data = task.to_dict() or {}
             if data.get("ownerUid") == uid:
@@ -317,15 +427,18 @@ def delete_account(
             updates = {}
             if uid in (data.get("members") or []):
                 updates["members"] = firestore.ArrayRemove([uid])
+            if uid in (data.get("archivedMemberUids") or []):
+                updates["archivedMemberUids"] = firestore.ArrayRemove([uid])
             if data.get("crUid") == uid:
                 updates["crUid"] = None
             if updates:
                 snap.reference.update(updates)
-    community_id = profile.get("communityId")
-    if community_id:
-        ref = db.collection("communities").document(community_id)
-        if ref.get().exists:
-            ref.update({"members": firestore.ArrayRemove([uid])})
+    for snap in (
+        db.collection("communities")
+        .where(filter=FieldFilter("members", "array_contains", uid))
+        .stream()
+    ):
+        snap.reference.update({"members": firestore.ArrayRemove([uid])})
 
     # Social graph and safety records.
     for snap in (
@@ -348,29 +461,37 @@ def delete_account(
         .stream()
     ):
         snap.reference.update({"reportedUid": None, "reportedName": "Former student"})
+    for snap in db.collection("crClaims").limit(1000).stream():
+        data = snap.to_dict() or {}
+        updates = {}
+        if data.get("claimantUid") == uid:
+            updates["claimantUid"] = None
+            updates["claimantName"] = "Former student"
+            if data.get("status") == "pending":
+                updates["status"] = "withdrawn"
+                updates["decidedAt"] = utc_now()
+        if uid in (data.get("approvals") or []):
+            updates["approvals"] = [a for a in data["approvals"] if a != uid]
+        if updates:
+            snap.reference.update(updates)
+    # Audit entries stay for safety, anonymized.
     for snap in (
-        db.collection("crClaims")
-        .where(filter=FieldFilter("claimantUid", "==", uid))
+        db.collection(safety.AUDIT_LOG)
+        .where(filter=FieldFilter("actorUid", "==", uid))
+        .limit(500)
         .stream()
     ):
-        data = snap.to_dict() or {}
-        if data.get("status") == "pending":
-            snap.reference.update({"status": "withdrawn", "decidedAt": utc_now()})
+        snap.reference.update({"actorUid": None, "actorName": "Former student"})
 
     for collection in _OWNED_COLLECTIONS:
         _delete_owned(db, collection, "uid", uid)
     plan_ref = db.collection("plans").document(uid)
     if plan_ref.get().exists:
         plan_ref.delete()
+    byok_ref = db.collection("byokKeys").document(uid)
+    if byok_ref.get().exists:
+        byok_ref.delete()
 
-    # Tombstone first so the account stops working even if auth deletion
-    # needs a retry, then delete the profile and the auth user.
-    user_ref = db.collection("users").document(uid)
-    if user_ref.get().exists:
-        user_ref.set(
-            {"uid": uid, "deleted": True, "onboarded": False, "deletedAt": utc_now()},
-            merge=False,
-        )
     safety.audit(
         db,
         actor_uid=uid,

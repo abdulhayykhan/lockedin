@@ -1,7 +1,7 @@
 """Pydantic schemas for Phase 6 Social (profiles, connections, feed, Study Buddy Match, study rooms)."""
 
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class ProjectItem(BaseModel):
@@ -11,6 +11,16 @@ class ProjectItem(BaseModel):
     description: str = Field(default="", max_length=300)
     agenda: str = Field(default="", max_length=1000)
     link: Optional[str] = Field(default=None, max_length=300)
+
+    @field_validator("link")
+    @classmethod
+    def _https_link(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        clean = v.strip()
+        if not clean.lower().startswith(("https://", "http://")) or " " in clean:
+            raise ValueError("Project link must be an http(s) URL.")
+        return clean
 
 
 class PrivacySettings(BaseModel):
@@ -25,10 +35,10 @@ class ProfileUpdateRequest(BaseModel):
     """Update student profile details, skills, projects, and privacy."""
 
     name: Optional[str] = Field(default=None, min_length=2, max_length=100)
-    skills: Optional[list[str]] = None
-    interests: Optional[list[str]] = None
+    skills: Optional[list[str]] = Field(default=None, max_length=30)
+    interests: Optional[list[str]] = Field(default=None, max_length=30)
     goals: Optional[str] = Field(default=None, max_length=500)
-    projects: Optional[list[ProjectItem]] = None
+    projects: Optional[list[ProjectItem]] = Field(default=None, max_length=20)
     privacy: Optional[PrivacySettings] = None
     # Opt-in only; absent/False means no deadline reminder emails are sent.
     emailDeadlineReminders: Optional[bool] = None
@@ -47,7 +57,7 @@ class BuddySuggestion(BaseModel):
 
     uid: str
     reason: str = Field(..., min_length=2, max_length=240)
-    sharedFocus: list[str] = Field(default_factory=list)
+    sharedFocus: list[str] = Field(default_factory=list, max_length=10)
     score: int = Field(default=80, ge=1, le=100)
 
 
@@ -64,7 +74,7 @@ class CreatePostRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=140)
     content: str = Field(..., min_length=2, max_length=4000)
     visibility: Literal["public", "university"] = "public"
-    tags: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list, max_length=10)
 
 
 class CommentRequest(BaseModel):
