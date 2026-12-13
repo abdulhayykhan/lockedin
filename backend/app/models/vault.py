@@ -145,6 +145,8 @@ class IngestRequest(BaseModel):
     title: Optional[str] = Field(default=None, max_length=120)
     text: Optional[str] = Field(default=None, max_length=MAX_NOTE_CHARS)
     courseId: Optional[str] = Field(default=None, max_length=60, description="Folder the student uploaded into, if any.")
+    visibility: Literal["private", "section", "public"] = "private"
+    sectionId: Optional[str] = Field(default=None, max_length=120)
     week: Optional[int] = Field(default=None, ge=1, le=MAX_WEEK)
 
     @model_validator(mode="after")

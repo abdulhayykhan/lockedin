@@ -70,7 +70,7 @@ This safe harbor does not cover accessing other students' private material, disr
 | Verified identity | University email plus one-time code; codes stored hashed, single-use, short-lived, with attempt and resend limits |
 | Tenant isolation | Every record carries its university identity; sections, vault items, and communities never leak across campuses |
 | No direct client writes | The browser cannot write application data; every change passes through the backend with authentication, role, and membership checks |
-| File storage | Uploads go to a private Supabase Storage bucket through short-lived signed URLs issued only after backend auth and tenant checks, capped at 5 MB, restricted by file type, and cannot overwrite existing files. Downloads use signed URLs issued only to viewers the sharing level allows |
+| File storage | Uploads go to a private Supabase Storage bucket through short-lived signed URLs issued only after backend auth and tenant checks, capped at 30 MB, restricted by file type, and cannot overwrite existing files. Downloads use signed URLs issued only to viewers the sharing level allows |
 | Fail-closed moderation | Shared content is checked before it appears; if the check cannot run, sharing stops |
 | Abuse limits | Per-student AI rate limits (30 requests per 10 minutes) and an explicit CORS allowlist with no wildcard |
 | Traceability | Every agent action is logged in the Activity log, and reversible actions can be undone |

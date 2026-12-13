@@ -128,10 +128,18 @@
           <label><input type="radio" name="add-kind" value="note" /> <span>Write note</span></label>
         </fieldset>
 
+        <fieldset class="segmented" aria-describedby="visibility-hint">
+          <legend class="sr-only">Who can see new items</legend>
+          <label><input type="radio" name="add-visibility" value="private" checked /> <span>Private</span></label>
+          <label><input type="radio" name="add-visibility" value="section" /> <span>Section</span></label>
+          <label><input type="radio" name="add-visibility" value="public" /> <span>Public (university)</span></label>
+        </fieldset>
+        <p id="visibility-hint" class="status-text">Private keeps new items only for you. Section shares with your section for that course. Public (university) shares with verified students at your university. Shared items pass a safety check first.</p>
+
         <form id="file-form" class="stack add-panel" data-kind="file">
           <label id="drop-zone" class="drop-zone" for="file-input">
             <strong>Drop files here or choose files</strong>
-            <span class="status-text">PDF, slides (PPTX), Word (DOCX), images or text, up to 5 MB each</span>
+            <span class="status-text">PDF, slides (PPTX), Word (DOCX), images or text, up to 30 MB each</span>
             <input id="file-input" type="file" multiple
               accept=".pdf,.pptx,.docx,.txt,.md,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
           </label>

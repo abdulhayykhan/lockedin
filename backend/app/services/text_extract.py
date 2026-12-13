@@ -41,10 +41,14 @@ def _pdf_text(data: bytes) -> str:
 
     reader = PdfReader(io.BytesIO(data))
     pages = []
+    total = 0
     for index, page in enumerate(reader.pages, start=1):
         page_text = page.extract_text() or ""
         if page_text.strip():
             pages.append(f"[Page {index}]\n{page_text}")
+            total += len(page_text)
+            if total >= MAX_EXTRACTED_CHARS:
+                break
     return "\n\n".join(pages)
 
 

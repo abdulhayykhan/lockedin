@@ -307,10 +307,15 @@ function announceFiled(result) {
   upsertItem(result.item);
   render();
   const failed = result.item.status === "needs_review";
-  const message = failed
-    ? `Saved to ${result.filedIn}, but the agents could not read it. Open it to check where it is filed.`
-    : `Filed in ${result.filedIn}.`;
-  showToast(message, failed ? "error" : "success", result.undoRunId
+  const shared = result.sharingStatus === "shared"
+    ? ` Shared as ${result.item.visibility === "section" ? "Section" : "Public (university)"}.`
+    : "";
+  const message = result.sharingMessage
+    ? `Filed in ${result.filedIn}. ${result.sharingMessage}`
+    : failed
+      ? `Saved to ${result.filedIn}, but the agents could not read it. Open it to check where it is filed.`
+      : `Filed in ${result.filedIn}.${shared}`;
+  showToast(message, failed || result.sharingMessage ? "error" : "success", result.undoRunId
     ? { action: { label: "Undo", onClick: () => undoFiling(result.undoRunId) } }
     : {});
 }
@@ -318,7 +323,11 @@ function announceFiled(result) {
 async function ingest(payload) {
   return apiFetch("/api/vault/ingest", {
     method: "POST",
-    body: JSON.stringify({ ...payload, ...uploadTarget() }),
+    body: JSON.stringify({
+      ...payload,
+      ...uploadTarget(),
+      visibility: document.querySelector('input[name="add-visibility"]:checked')?.value || "private",
+    }),
   });
 }
 
@@ -329,7 +338,7 @@ async function uploadFile(file) {
     return;
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    showToast(`${file.name} is larger than 5 MB.`, "error");
+    showToast(`${file.name} is larger than 30 MB.`, "error");
     return;
   }
 

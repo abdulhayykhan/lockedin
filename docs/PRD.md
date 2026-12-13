@@ -130,7 +130,7 @@ Status uses the conventions in Document control. Roadmap features are listed so 
 
 | Feature | Description | Status |
 | :--- | :--- | :--- |
-| Multi-format upload | PDFs, slides, documents, links, and typed notes, up to 5 MB per file, uploaded directly from the browser to storage | Live |
+| Multi-format upload | PDFs, slides, documents, links, and typed notes, up to 30 MB per file, uploaded directly from the browser to storage | Live |
 | Auto-filing | Each item is filed into course, week, category, and tags by the Organizer agent, with Move or rename and Undo | Live |
 | AI enrichment | Summary, key points, and flashcards per item; course outlines read into structured weekly topics | Live |
 | Sharing levels | Private (default), Section, or University, chosen per item and changeable later | Live |

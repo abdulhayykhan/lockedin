@@ -24,6 +24,14 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Added
+
+- Upload sharing choice in the Vault: Private (default), Section, or Public (university), applied to files, links, and notes at add time. Shared items pass moderation first and stay private if the check cannot approve them.
+
+### Changed
+
+- Per-file upload cap raised from 5 MB to 30 MB end to end, so full textbooks fit. Large PDFs are read from extracted text instead of inline bytes, with search indexing capped at 200 chunks per item.
+
 ### Fixed
 
 - Vault uploads work again. Firebase Cloud Storage now requires the Blaze plan, so uploaded files moved to a private Supabase Storage bucket with signed upload and download URLs issued by the backend after auth and tenant checks. The per-file cap is now 5 MB, identical files are stored once by content hash, and extracted text and search chunks remain in Firestore.

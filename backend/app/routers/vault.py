@@ -18,6 +18,7 @@ from app.services.vault_store import (
     delete_item_chunks,
     filed_in_label,
     get_owned_item,
+    item_chunk_refs,
     item_share_text,
     load_profile,
     load_user_courses,
@@ -210,6 +211,8 @@ async def update_visibility(
         updates["sectionId"] = section_id
     ref.update(updates)
     data.update(updates)
+    for chunk_ref in item_chunk_refs(db, user.uid, item_id):
+        chunk_ref.update({"visibility": payload.visibility, "sectionId": section_id})
 
     run_id = record_run(
         db,

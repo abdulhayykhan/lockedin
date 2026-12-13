@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     embed_dimensions: int = 768
 
     # Largest vault upload accepted (signed direct upload to Supabase Storage).
-    max_upload_mb: int = 5
+    max_upload_mb: int = 30
 
     # Supabase Storage holds uploaded files in a private bucket, because
     # Firebase Cloud Storage now requires the Blaze plan. Server-side only.

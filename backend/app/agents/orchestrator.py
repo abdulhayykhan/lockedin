@@ -18,7 +18,7 @@ from google.adk.sessions import InMemorySessionService
 from google.cloud.firestore_v1.vector import Vector
 from google.genai import types
 
-from app.agents import lecture_digest, organizer, outline_parser
+from app.agents import lecture_digest, moderation, organizer, outline_parser
 from app.agents.runs import new_run_id, record_run, utc_now
 from app.auth import CurrentUser
 from app.config import get_settings
@@ -140,7 +140,9 @@ def _load_content(req: IngestRequest, max_bytes: int, storage_path: str = "") ->
     data = storage.read_bytes(storage_path or req.storagePath or "", max_bytes)
     mime = (req.mimeType or "").lower()
     text = text_extract.extract_text(data, mime)
-    if text_extract.gemini_reads_inline(mime):
+    # Gemini inline requests cap out near 20 MB; large books go as extracted
+    # text (prompt-capped) instead of raw bytes.
+    if text_extract.gemini_reads_inline(mime) and len(data) <= 15 * 1024 * 1024:
         parts = [types.Part.from_bytes(data=data, mime_type=mime)]
     elif text:
         parts = [types.Part(text=f"File text ({req.fileName}):\n{text[:MAX_PROMPT_TEXT_CHARS]}")]
@@ -189,6 +191,7 @@ async def _index_chunks(
                     "week": item.get("week"),
                     "semester": item.get("semester"),
                     "visibility": item.get("visibility", "private"),
+                    "sectionId": item.get("sectionId"),
                     "index": index,
                     "text": pieces[index],
                     "embedding": Vector(vectors[index]),
@@ -249,6 +252,7 @@ async def ingest_vault_item(
         "url": str(req.url) if req.url else None,
         "text": req.text if req.kind == "note" else None,
         "visibility": "private",
+        "sectionId": None,
         "status": "processing",
         "filedBy": "user" if req.courseId else None,
         "chunkCount": 0,
@@ -417,7 +421,50 @@ async def ingest_vault_item(
                 )
             )
 
-    # 3. Chunk and embed for search (falls back to the digest when the file has no text).
+    # 3. Apply the sharing choice made at upload. Anything beyond Private
+    # runs Moderation first and fails closed: on block, escalate, or an
+    # unavailable safety check the item simply stays Private.
+    sharing_status = "private"
+    sharing_message = None
+    if req.visibility != "private":
+        section_id = None
+        if req.visibility == "section":
+            own_sections = profile.get("sectionIds") or []
+            if req.sectionId and req.sectionId in own_sections:
+                section_id = req.sectionId
+            elif item.get("courseId"):
+                section_id = next(
+                    (s for s in own_sections if s.endswith("-" + item["courseId"])), None
+                )
+            if not section_id:
+                sharing_status = "needs_section"
+                sharing_message = "Kept private: no section of yours matches this course yet."
+        if sharing_status != "needs_section":
+            share_text = "\n".join(
+                p for p in (
+                    item.get("title") or "",
+                    item.get("summary") or "",
+                    " ".join(item.get("keyPoints") or []),
+                    text or "",
+                ) if p
+            ).strip()[:30000]
+            try:
+                await moderation.enforce_moderation(
+                    db, uid=user.uid, uni_id=uni_id,
+                    text=share_text or (item.get("title") or "Shared vault item"),
+                    context=f"vault.upload ({req.visibility})",
+                    trigger="vault.ingest.visibility", item_id=item_id,
+                )
+                updates = {"visibility": req.visibility, "sectionId": section_id,
+                           "updatedAt": utc_now()}
+                item.update(updates); item_ref.update(updates)
+                sharing_status = "shared"
+                chain.append("Moderation")
+            except HTTPException as exc:
+                sharing_status = "held_private"
+                sharing_message = f"Kept private: {exc.detail}"
+
+    # 4. Chunk and embed for search (falls back to the digest when the file has no text).
     index_text = text or "\n".join(
         [item.get("summary") or "", *(item.get("keyPoints") or [])]
     ).strip()
@@ -460,4 +507,6 @@ async def ingest_vault_item(
         "orchestratorRunId": orchestrator_run_id,
         "agents": chain,
         "runIds": run_ids,
+        "sharingStatus": sharing_status,
+        "sharingMessage": sharing_message,
     }

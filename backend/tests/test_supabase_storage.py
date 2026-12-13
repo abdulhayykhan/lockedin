@@ -31,7 +31,7 @@ def test_upload_url_issues_tenant_scoped_signed_url(client):
 
 def test_upload_url_rejects_oversize_and_bad_type(client):
     big = client.post("/api/vault/upload-url", headers=auth("alice"), json={
-        "fileName": "big.pdf", "mimeType": "application/pdf", "sizeBytes": 6 * 1024 * 1024})
+        "fileName": "big.pdf", "mimeType": "application/pdf", "sizeBytes": 31 * 1024 * 1024})
     assert big.status_code == 413
     bad = client.post("/api/vault/upload-url", headers=auth("alice"), json={
         "fileName": "x.exe", "mimeType": "application/x-msdownload", "sizeBytes": 10})

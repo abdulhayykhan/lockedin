@@ -162,7 +162,7 @@ flowchart TB
         AUTH["Auth<br/>verified university email + OTP"]
         FS[("Firestore<br/>tenant-isolated data")]
         VEC["Vector search<br/>768-dim find_nearest"]
-        ST["Supabase Storage<br/>signed uploads, 5 MB"]
+        ST["Supabase Storage<br/>signed uploads, 30 MB"]
     end
 
     subgraph AI["🧠 AI providers, free tier"]

@@ -125,12 +125,12 @@ def test_embeddings_retries_on_transient_429(monkeypatch):
     assert vecs == [[0.1, 0.2]]
 
 
-def test_chunk_text_caps_at_50_chunks():
+def test_chunk_text_caps_at_200_chunks():
     from app.services import chunking
 
     long_text = ("Paragraph of lecture notes about distributed databases. " * 2000).strip()
     chunks = chunking.chunk_text(long_text)
-    assert len(chunks) <= 50
+    assert len(chunks) <= 200
 
 
 def test_jobs_accepts_vercel_cron_bearer_secret(client, tracker_setup, monkeypatch):

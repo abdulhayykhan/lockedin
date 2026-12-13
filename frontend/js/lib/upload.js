@@ -1,6 +1,6 @@
 import { apiFetch } from "./api.js";
 
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 
 async function sha256Hex(file) {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
@@ -14,7 +14,7 @@ async function sha256Hex(file) {
  */
 export async function uploadStudyFile(file, mimeType) {
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error(`${file.name} is larger than 5 MB.`);
+    throw new Error(`${file.name} is larger than 30 MB.`);
   }
   const contentHash = await sha256Hex(file);
   const grant = await apiFetch("/api/vault/upload-url", {
