@@ -311,6 +311,17 @@ def queue_push(db, *, uid, uni_id, category, title, body):
     )
     if not has_subscription:
         return False
+    queued_count = len(
+        list(
+            db.collection(PUSH_OUTBOX)
+            .where(filter=FieldFilter("uid", "==", uid))
+            .where(filter=FieldFilter("status", "==", "queued"))
+            .limit(50)
+            .stream()
+        )
+    )
+    if queued_count >= 50:
+        return False  # outbox cap: never grow unbounded per user
     deliver_after = None
     if in_quiet_hours(prefs):
         deliver_after = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
@@ -321,8 +332,8 @@ def queue_push(db, *, uid, uni_id, category, title, body):
             "uid": uid,
             "uniId": uni_id,
             "category": category,
-            "title": title,
-            "body": body,
+            "title": str(title)[:120],
+            "body": str(body)[:300],
             "status": "queued",
             "deliverAfter": deliver_after,
             "createdAt": utc_now(),
@@ -332,18 +343,28 @@ def queue_push(db, *, uid, uni_id, category, title, body):
 
 
 def process_push_outbox(db, *, limit=50):
-    """Deliver queued pushes with per-user daily caps. Scheduler-driven."""
+    """Deliver queued pushes with per-user daily caps. Scheduler-driven.
+
+    Each item is claimed in a transaction (queued -> sending) before any
+    send, so two scheduler runs cannot deliver the same push twice.
+    Consent and quiet hours are rechecked at delivery time, not only at
+    queue time: turning a category off or entering quiet hours after
+    queueing still stops/defer the push. A claim older than 15 minutes
+    is reclaimable (crashed worker).
+    """
     from app.services import web_push
+    from app.services.firestore_txn import run_transaction
 
     if not web_push.push_configured():
         return {"sent": 0, "skipped": 0, "reason": "push_not_configured"}
     settings = get_settings()
+    limit = max(1, min(int(limit), 200))
     today = datetime.now(timezone.utc).date().isoformat()
     sent = skipped = 0
     queued = [
         {"id": s.id, "ref": s.reference, **(s.to_dict() or {})}
         for s in db.collection(PUSH_OUTBOX)
-        .where(filter=FieldFilter("status", "==", "queued"))
+        .where(filter=FieldFilter("status", "in", ["queued", "sending"]))
         .limit(limit)
         .stream()
     ]
@@ -351,12 +372,69 @@ def process_push_outbox(db, *, limit=50):
         if item.get("deliverAfter") and item["deliverAfter"] > utc_now():
             skipped += 1
             continue
+
+        def _claim(txn: Any, item: dict[str, Any] = item) -> bool:
+            snap = txn.get(item["ref"])
+            data = snap.to_dict() if snap.exists else None
+            if not data:
+                return False
+            if data.get("status") == "sending":
+                claimed_raw = str(data.get("claimedAt") or "")
+                try:
+                    claimed = datetime.fromisoformat(claimed_raw)
+                except ValueError:
+                    claimed = None
+                if claimed is not None and claimed > datetime.now(
+                    timezone.utc
+                ) - timedelta(minutes=15):
+                    return False
+            elif data.get("status") != "queued":
+                return False
+            txn.update(
+                item["ref"],
+                {
+                    "status": "sending",
+                    "claimedAt": utc_now(),
+                    "attempts": int(data.get("attempts") or 0) + 1,
+                },
+            )
+            return True
+
+        if not run_transaction(db, _claim):
+            skipped += 1
+            continue
+
+        # Recheck consent + quiet hours at delivery.
+        user_snap = db.collection("users").document(item["uid"]).get()
+        profile = user_snap.to_dict() if user_snap.exists else None
+        if not profile or profile.get("deleted"):
+            item["ref"].update({"status": "dropped_no_user"})
+            skipped += 1
+            continue
+        prefs = default_notification_preferences(profile)
+        if not prefs["categories"].get(item.get("category"), {}).get("push"):
+            item["ref"].update({"status": "dropped_opted_out"})
+            skipped += 1
+            continue
+        if in_quiet_hours(prefs):
+            item["ref"].update(
+                {
+                    "status": "queued",
+                    "deliverAfter": (
+                        datetime.now(timezone.utc) + timedelta(hours=1)
+                    ).isoformat(),
+                }
+            )
+            skipped += 1
+            continue
+
         sent_today = len(
             [
                 s
                 for s in db.collection(PUSH_OUTBOX)
                 .where(filter=FieldFilter("uid", "==", item["uid"]))
                 .where(filter=FieldFilter("status", "==", "sent"))
+                .limit(settings.push_max_per_user_per_day + 1)
                 .stream()
                 if str((s.to_dict() or {}).get("sentAt") or "").startswith(today)
             ]
@@ -369,6 +447,7 @@ def process_push_outbox(db, *, limit=50):
         for snap in (
             db.collection(PUSH_SUBSCRIPTIONS)
             .where(filter=FieldFilter("uid", "==", item["uid"]))
+            .limit(5)
             .stream()
         ):
             sub = snap.to_dict() or {}

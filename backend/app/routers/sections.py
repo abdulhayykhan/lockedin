@@ -28,7 +28,7 @@ async def list_my_sections(
     uni_id = profile["uniId"]
     sec_ref = db.collection("universities").document(uni_id).collection("sections")
     sections = []
-    for sec_id in profile.get("sectionIds") or []:
+    for sec_id in section_sync.reconciled_section_ids(db, profile, user.uid):
         snap = sec_ref.document(sec_id).get()
         if snap.exists:
             data = snap.to_dict() or {}

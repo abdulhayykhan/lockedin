@@ -25,7 +25,7 @@ class CreateGroupRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     sectionId: str = Field(..., min_length=2, max_length=80)
     courseId: Optional[str] = Field(default=None, max_length=40)
-    memberEmails: list[str] = Field(default_factory=list)
+    memberEmails: list[str] = Field(default_factory=list, max_length=49)
     dueAt: Optional[str] = Field(default=None, max_length=64)
 
 

@@ -72,10 +72,10 @@ class CustomCourseInput(BaseModel):
 class RolloverRequest(BaseModel):
     semester: int = Field(..., ge=1, le=12)
     sectionName: str = Field(..., min_length=1, max_length=20)
-    courseIds: list[str] = Field(default_factory=list)
-    customCourses: list[CustomCourseInput] = Field(default_factory=list)
+    courseIds: list[str] = Field(default_factory=list, max_length=40)
+    customCourses: list[CustomCourseInput] = Field(default_factory=list, max_length=40)
     confirm: bool = False
-    conflictHandovers: list[dict[str, Any]] = Field(default_factory=list)
+    conflictHandovers: list[dict[str, Any]] = Field(default_factory=list, max_length=50)
 
 
 class SnoozeRequest(BaseModel):

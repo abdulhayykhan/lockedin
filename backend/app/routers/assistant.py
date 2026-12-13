@@ -24,6 +24,12 @@ from app.services.vault_store import load_profile, load_user_courses
 
 router = APIRouter(prefix="/api/assistant", tags=["assistant"])
 
+
+def _reconciled(db, profile, uid):
+    from app.agents.section_sync import reconciled_section_ids
+
+    return reconciled_section_ids(db, profile, uid)
+
 MAX_STORED_MESSAGES = 50
 
 
@@ -281,7 +287,7 @@ async def assistant_chat(
         db,
         uid=user.uid,
         uni_id=uni_id,
-        section_ids=list(profile.get("sectionIds") or []),
+        section_ids=_reconciled(db, profile, user.uid),
         course_id=req.courseId,
         query=message,
         limit=8,

@@ -89,7 +89,11 @@ def list_cohorts(db: Any, uni_id: str) -> list[dict[str, Any]]:
     the number a student cares about before joining. Uids stay server-side.
     """
     sections = (
-        db.collection("universities").document(uni_id).collection("sections").stream()
+        db.collection("universities")
+        .document(uni_id)
+        .collection("sections")
+        .limit(1000)
+        .stream()
     )
     cohorts: dict[tuple[str, int, str], dict[str, Any]] = {}
     for snap in sections:
@@ -234,6 +238,13 @@ def resolve_enrollment(
     enrolled: list[str] = []
     for cid in course_ids or []:
         clean = str(cid).strip()
+        # Course ids become Firestore document ids and section-id suffixes;
+        # anything outside a safe slug is rejected, never path-joined.
+        if clean and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}", clean):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Course ids may only contain letters, numbers, hyphens and underscores.",
+            )
         if clean and clean not in enrolled:
             enrolled.append(clean)
     if len(enrolled) + len(custom_courses or []) > MAX_COURSES:
@@ -302,6 +313,11 @@ def resolve_enrollment(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Select at least one course or add a custom course.",
+        )
+    if len(enrolled) > MAX_COURSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Choose at most {MAX_COURSES} courses.",
         )
 
     cohorts = list_cohorts(db, uni_id)
@@ -413,3 +429,85 @@ def queue_leave_sections(
             cr_left.append(section_id)
         batch.update(ref, updates)
     return cr_left
+
+
+def apply_enrollment_change(
+    db: Any,
+    *,
+    uni_id: str,
+    uid: str,
+    enrollment: Enrollment,
+    leave_ids: Optional[list[str]] = None,
+    extra_writes: Any = None,
+) -> list[str]:
+    """Join/leave sections and create custom courses in ONE transaction.
+
+    The batch version read section existence outside the batch, so two
+    students creating the same new section concurrently could overwrite
+    each other's roster (and CR), and a custom course created in the
+    race window could be overwritten by student-supplied fields. Here
+    every read happens inside the transaction before any write, custom
+    courses are created only when still absent, and joining an existing
+    section is a roster union that preserves its CR. ``extra_writes``
+    is called with the transaction for the caller's profile/community
+    writes so the whole enrollment lands or none of it does.
+    Returns section ids where the student was CR and left.
+    """
+    from app.services.firestore_txn import run_transaction
+
+    uni_ref = db.collection("universities").document(uni_id)
+    leave_ids = list(leave_ids or [])
+
+    def _txn(txn: Any) -> list[str]:
+        leave_snaps = {
+            sid: txn.get(uni_ref.collection("sections").document(sid))
+            for sid in leave_ids
+        }
+        course_snaps = {
+            cid: txn.get(uni_ref.collection("courses").document(cid))
+            for cid in enrollment.new_custom_courses
+        }
+        join_snaps = {
+            sid: txn.get(uni_ref.collection("sections").document(sid))
+            for sid in enrollment.section_ids
+        }
+        cr_left: list[str] = []
+        for section_id, snap in leave_snaps.items():
+            if not snap.exists:
+                continue
+            data = snap.to_dict() or {}
+            updates: dict[str, Any] = {"members": firestore.ArrayRemove([uid])}
+            if data.get("crUid") == uid:
+                updates["crUid"] = None
+                cr_left.append(section_id)
+            txn.update(uni_ref.collection("sections").document(section_id), updates)
+        for course_id, doc in enrollment.new_custom_courses.items():
+            if not course_snaps[course_id].exists:
+                txn.set(uni_ref.collection("courses").document(course_id), doc)
+        for course_id, section_id in zip(enrollment.course_ids, enrollment.section_ids):
+            ref = uni_ref.collection("sections").document(section_id)
+            if join_snaps[section_id].exists:
+                txn.update(ref, {"members": firestore.ArrayUnion([uid])})
+            else:
+                course = enrollment.courses[course_id]
+                txn.set(
+                    ref,
+                    {
+                        "id": section_id,
+                        "uniId": uni_id,
+                        "name": enrollment.cohort,
+                        "sectionCode": enrollment.section_code,
+                        "degree": enrollment.degree,
+                        "semester": enrollment.semester,
+                        "courseId": course_id,
+                        "courseCode": course["code"],
+                        "courseTitle": course["title"],
+                        "crUid": None,
+                        "members": [uid],
+                    },
+                )
+        if extra_writes is not None:
+            extra_writes(txn)
+        return cr_left
+
+    return run_transaction(db, _txn)

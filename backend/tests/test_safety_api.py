@@ -44,6 +44,10 @@ def test_moderation_escalates_borderline_to_reports(client, db, stubs):
 
 def test_vault_share_runs_moderation_and_supports_undo(client, db, stubs):
     db.collection("users").document("bob").update({"sectionIds": ["CS2001-A"]})
+    # Reconciled membership: the section roster must agree with the profile.
+    db.collection("universities").document(UNI).collection("sections").document(
+        "CS2001-A"
+    ).set({"id": "CS2001-A", "uniId": UNI, "courseId": "CS2001", "members": ["bob"]})
     db.collection("vaultItems").document("v-share").set(
         {
             "uid": "bob",

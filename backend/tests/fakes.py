@@ -273,6 +273,10 @@ class FakeTransaction:
     def _rollback(self):
         self._writes = []
 
+    def commit(self):
+        # Lifecycle fake seam (run_transaction) commits explicitly.
+        self._commit()
+
     def get(self, ref: FakeDocRef) -> FakeSnapshot:
         docs = copy.deepcopy(self._db.docs)
         self._apply(docs)
@@ -302,6 +306,19 @@ class FakeFirestore:
 
     def transaction(self) -> FakeTransaction:
         return FakeTransaction(self)
+
+    def run_transaction(self, fn):
+        txn = FakeTransaction(self)
+        try:
+            result = fn(txn)
+        except Exception:
+            txn._rollback()
+            raise
+        txn.commit()
+        return result
+
+    def get_all(self, refs):
+        return [ref.get() for ref in refs]
 
     # Test helpers -------------------------------------------------------
     def all(self, collection: str) -> dict[str, dict[str, Any]]:

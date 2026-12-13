@@ -30,7 +30,7 @@ def test_auth_requires_verified_email(db, monkeypatch, claims, expected):
 
     monkeypatch.setattr(auth_module, "init_firebase", lambda: None)
     monkeypatch.setattr(auth_module, "get_db", lambda: db)
-    monkeypatch.setattr(auth_module.fb_auth, "verify_id_token", lambda token: dict(claims))
+    monkeypatch.setattr(auth_module.fb_auth, "verify_id_token", lambda token, check_revoked=False: dict(claims))
 
     if expected is None:
         user = auth_module.get_current_user("Bearer token")
@@ -78,6 +78,11 @@ def test_room_create_and_messages_are_moderated(client, db, stubs):
         "/api/social/rooms", headers=auth("alice"), json={"name": "DSA room", "topic": "Graphs"}
     ).json()["room"]["id"]
 
+    # Posting requires membership (no auto-join).
+    assert client.post(
+        f"/api/social/rooms/{room_id}/messages", headers=auth("bob"), json={"text": "hi"}
+    ).status_code == 403
+    assert client.post(f"/api/social/rooms/{room_id}/join", headers=auth("bob")).status_code == 200
     stubs.moderation = ESCALATE
     r = client.post(f"/api/social/rooms/{room_id}/messages", headers=auth("bob"), json={"text": "hmm"})
     assert r.status_code == 409
@@ -121,6 +126,9 @@ def test_vault_share_moderates_full_content_and_checks_section(client, db, stubs
     from app.agents import moderation
 
     db.collection("users").document("bob").update({"sectionIds": ["CS2001-A"]})
+    db.collection("universities").document(UNI).collection("sections").document(
+        "CS2001-A"
+    ).set({"id": "CS2001-A", "uniId": UNI, "courseId": "CS2001", "members": ["bob"]})
     db.collection("vaultItems").document("v1").set(
         {"uid": "bob", "uniId": UNI, "courseId": "CS2001", "title": "Graphs", "visibility": "private"}
     )

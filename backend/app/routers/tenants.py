@@ -18,6 +18,7 @@ from app.models.tenant import (
     domain_candidates,
     email_domain,
 )
+from app.rate_limit import write_rate_limit
 from app.services import academic
 from app.services.vault_store import load_profile
 
@@ -61,7 +62,7 @@ async def list_universities(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """Return all listed v1.0 universities and their allowed domains."""
-    docs = db.collection("universities").stream()
+    docs = db.collection("universities").limit(100).stream()
     items = []
     for doc in docs:
         data = doc.to_dict() or {}
@@ -70,9 +71,9 @@ async def list_universities(
                 "id": doc.id,
                 "name": data.get("name", ""),
                 "shortName": data.get("shortName", ""),
-                "domains": data.get("domains", []),
-                "degrees": data.get("degrees", []),
-                "departments": data.get("departments", []),
+                "domains": (data.get("domains") or [])[:20],
+                "degrees": (data.get("degrees") or [])[:50],
+                "departments": (data.get("departments") or [])[:50],
                 "demoSeeded": data.get("demoSeeded", False),
                 "pilotStatus": data.get("pilotStatus") or "opening_soon",
             }
@@ -122,12 +123,12 @@ async def get_university_catalog(
 
     courses = [
         {"id": doc.id, **(doc.to_dict() or {})}
-        for doc in uni_ref.collection("courses").stream()
+        for doc in uni_ref.collection("courses").limit(500).stream()
     ]
     # Sections are summarized without member uids or the CR uid: a student
     # picking a section at onboarding needs the member count, not the roster.
     sections = []
-    for doc in uni_ref.collection("sections").stream():
+    for doc in uni_ref.collection("sections").limit(500).stream():
         data = doc.to_dict() or {}
         sections.append(
             {
@@ -150,7 +151,7 @@ async def get_university_catalog(
     }
 
 
-@router.post("/onboarding/complete", response_model=OnboardingCompleteResponse)
+@router.post("/onboarding/complete", response_model=OnboardingCompleteResponse, dependencies=[Depends(write_rate_limit("onboarding", 20, 3600))])
 async def complete_onboarding(
     payload: OnboardingCompleteRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -181,6 +182,11 @@ async def complete_onboarding(
     # Preserve elevated role if already assigned, otherwise default to student
     user_ref = db.collection("users").document(user.uid)
     existing_user = user_ref.get()
+    if existing_user.exists and (existing_user.to_dict() or {}).get("deleted"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has been deleted.",
+        )
     existing_role = (
         (existing_user.to_dict() or {}).get("role", "student")
         if existing_user.exists
@@ -218,24 +224,25 @@ async def complete_onboarding(
     if not existing_user.exists:
         user_doc["createdAt"] = now
 
-    # One batch: custom courses, section memberships, community, profile.
-    # Either the student is fully enrolled or nothing is written.
-    batch = db.batch()
-    academic.queue_join_sections(
-        batch, db, uni_id=uni_id, uid=user.uid, enrollment=enrollment
+    # One transaction: custom courses, section memberships, community,
+    # profile. Either the student is fully enrolled or nothing is
+    # written, and a concurrent first-join cannot overwrite the roster.
+    def _extra(txn: Any) -> None:
+        txn.set(
+            db.collection("communities").document(community_id),
+            {
+                "uniId": uni_id,
+                "type": "university",
+                "name": f"{uni.get('shortName', uni['name'])} Community",
+                "members": firestore.ArrayUnion([user.uid]),
+            },
+            merge=True,
+        )
+        txn.set(user_ref, user_doc, merge=True)
+
+    academic.apply_enrollment_change(
+        db, uni_id=uni_id, uid=user.uid, enrollment=enrollment, extra_writes=_extra
     )
-    batch.set(
-        db.collection("communities").document(community_id),
-        {
-            "uniId": uni_id,
-            "type": "university",
-            "name": f"{uni.get('shortName', uni['name'])} Community",
-            "members": firestore.ArrayUnion([user.uid]),
-        },
-        merge=True,
-    )
-    batch.set(user_ref, user_doc, merge=True)
-    batch.commit()
 
     # Record onboarding event in agentRuns
     db.collection("agentRuns").add(
@@ -270,7 +277,7 @@ async def complete_onboarding(
     )
 
 
-@router.patch("/profile/academic", response_model=AcademicUpdateResponse)
+@router.patch("/profile/academic", response_model=AcademicUpdateResponse, dependencies=[Depends(write_rate_limit("academic-update", 30, 3600))])
 async def update_academic_profile(
     payload: AcademicUpdateRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -345,13 +352,6 @@ async def update_academic_profile(
 
     role = profile.get("role", "student")
     now = datetime.now(timezone.utc).isoformat()
-    batch = db.batch()
-    cr_left = academic.queue_leave_sections(
-        batch, db, uni_id=uni_id, uid=user.uid, section_ids=leave_ids
-    )
-    academic.queue_join_sections(
-        batch, db, uni_id=uni_id, uid=user.uid, enrollment=enrollment
-    )
     updates: dict[str, Any] = {
         "degree": enrollment.degree,
         "semester": enrollment.semester,
@@ -373,8 +373,17 @@ async def update_academic_profile(
         if not still_cr:
             role = "student"
             updates["role"] = role
-    batch.update(db.collection("users").document(user.uid), updates)
-    batch.commit()
+    def _extra(txn: Any) -> None:
+        txn.update(db.collection("users").document(user.uid), updates)
+
+    cr_left = academic.apply_enrollment_change(
+        db,
+        uni_id=uni_id,
+        uid=user.uid,
+        enrollment=enrollment,
+        leave_ids=leave_ids,
+        extra_writes=_extra,
+    )
 
     db.collection("agentRuns").add(
         {

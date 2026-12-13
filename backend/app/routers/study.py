@@ -11,10 +11,16 @@ from app.auth import CurrentUser, get_current_user, get_db
 from app.models.study import AskRequest, ExamPrepRequest, QuizRequest, RevisionDayToggleRequest
 from app.services import flow_b, retrieval, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
-from app.rate_limit import enforce_llm_rate_limit
+from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 from app.services.user_flow import contributor_name_for, study_coverage
 
 router = APIRouter(prefix="/api/study", tags=["study"])
+
+
+def _reconciled(db, profile, uid):
+    from app.agents.section_sync import reconciled_section_ids
+
+    return reconciled_section_ids(db, profile, uid)
 
 
 @router.post("/ask", dependencies=[Depends(enforce_llm_rate_limit)])
@@ -30,7 +36,7 @@ async def ask_study_tutor(
         db,
         uid=user.uid,
         uni_id=uni_id,
-        section_ids=list(profile.get("sectionIds") or []),
+        section_ids=_reconciled(db, profile, user.uid),
         course_id=req.courseId,
         week=req.week,
         query=req.question,
@@ -85,7 +91,7 @@ async def ask_study_tutor(
     }
 
 
-@router.post("/quiz", dependencies=[Depends(enforce_llm_rate_limit)])
+@router.post("/quiz", dependencies=[Depends(write_rate_limit("quiz", 240, 3600))])
 async def handle_quiz(
     req: QuizRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -173,7 +179,9 @@ async def handle_quiz(
         )
         return {"attempt": attempt_doc}
 
-    # mode == "generate"
+    # mode == "generate" (scoring above is deterministic and never
+    # charges the AI budget; only generation does)
+    await enforce_llm_rate_limit(user, db)
     courses = load_user_courses(db, profile)
     course = next((c for c in courses if c["id"] == req.courseId), None) if req.courseId else None
     course_label = f"{course['code']} {course['title']}" if course else "Enrolled Courses"
@@ -182,7 +190,7 @@ async def handle_quiz(
         db,
         uid=user.uid,
         uni_id=uni_id,
-        section_ids=list(profile.get("sectionIds") or []),
+        section_ids=_reconciled(db, profile, user.uid),
         course_id=req.courseId,
         week=req.week,
         query=req.topic or course_label,
@@ -340,7 +348,7 @@ async def start_exam_prep(
         db,
         uid=user.uid,
         uni_id=uni_id,
-        section_ids=list(profile.get("sectionIds") or []),
+        section_ids=_reconciled(db, profile, user.uid),
         course_id=req.courseId,
         query=req.examTitle,
         limit=10,

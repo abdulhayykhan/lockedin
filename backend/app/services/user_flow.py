@@ -20,7 +20,9 @@ def accessible_vault_items(
 ) -> list[dict[str, Any]]:
     """Vault items the student may actually see, newest data as stored."""
     uni_id = profile["uniId"]
-    member_sections = set(profile.get("sectionIds") or [])
+    from app.agents.section_sync import reconciled_section_ids
+
+    member_sections = set(reconciled_section_ids(db, profile, uid))
     items: list[dict[str, Any]] = []
     snaps = (
         db.collection(VAULT)

@@ -17,6 +17,11 @@ def study_setup(db, monkeypatch):
     """Seed vault items + chunks (own + shared section) and stub study agents."""
     db.collection("users").document("alice").update({"sectionIds": ["BSCS-3A-CS2001"]})
     db.collection("users").document("bob").update({"sectionIds": ["BSCS-3A-CS2001"]})
+    # Reconciled membership: roster agrees with both profiles.
+    db.collection("universities").document(UNI).collection("sections").document(
+        "BSCS-3A-CS2001"
+    ).set({"id": "BSCS-3A-CS2001", "uniId": UNI, "courseId": "CS2001",
+           "members": ["alice", "bob"]})
 
     # Shared section lecture uploaded by alice
     db.collection("vaultItems").document("item-avl").set(

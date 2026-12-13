@@ -37,9 +37,14 @@ def setup_cohort(db, members=("alice", "bob"), cr_uid=None):
                 "crUid": cr_uid,
             }
         )
-    db.collection("universities").document(UNI).collection("courses").document("AI-3202").set(
-        {"code": "AI-3202", "title": "Machine Learning"}
-    )
+    for course_id, title in (
+        ("AI-3202", "Machine Learning"),
+        ("CS-3110", "Database Systems"),
+        ("AI-4201", "Deep Learning"),
+    ):
+        db.collection("universities").document(UNI).collection("courses").document(course_id).set(
+            {"code": course_id, "title": title}
+        )
 
 
 def add_member(db, uid, email=None):
@@ -461,10 +466,13 @@ def test_password_change_and_recent_signin(client, db, monkeypatch):
                         lambda uid: type("U", (), {"provider_data": []})())
     monkeypatch.setattr(account_router.fb_auth, "update_user",
                         lambda uid, password: calls.update(uid=uid, password=password))
+    monkeypatch.setattr(account_router.fb_auth, "revoke_refresh_tokens",
+                        lambda uid: calls.update(revoked=uid))
     res = client.post("/api/auth/password", headers=auth("alice"),
                       json={"newPassword": "longenough1"})
     assert res.status_code == 200, res.text
     assert calls["uid"] == "alice"
+    assert calls["revoked"] == "alice"  # other sessions are signed out
     assert client.post("/api/auth/password", headers=auth("alice"),
                        json={"newPassword": "short"}).status_code == 422
 

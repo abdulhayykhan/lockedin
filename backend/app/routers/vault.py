@@ -4,7 +4,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from google.cloud.firestore_v1.base_query import FieldFilter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agents import moderation, orchestrator
 from app.agents.runs import record_run, utc_now
@@ -26,21 +26,22 @@ from app.services.vault_store import (
     update_chunk_placement,
     update_chunk_visibility,
 )
-from app.rate_limit import enforce_llm_rate_limit
+from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 from app.services import safety
+from app.agents.section_sync import reconciled_section_ids
 from app.services.user_flow import with_contributor_names
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
 
 
 class UploadUrlRequest(BaseModel):
-    fileName: str
-    mimeType: str
-    sizeBytes: int
-    contentHash: Optional[str] = None
+    fileName: str = Field(..., min_length=1, max_length=255)
+    mimeType: str = Field(..., min_length=3, max_length=150)
+    sizeBytes: int = Field(..., ge=1)
+    contentHash: Optional[str] = Field(default=None, max_length=64)
 
 
-@router.post("/upload-url")
+@router.post("/upload-url", dependencies=[Depends(write_rate_limit("vault-upload-url", 60, 3600))])
 async def upload_url(
     payload: UploadUrlRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -113,7 +114,7 @@ async def download_url(
         data.get("uniId") == profile["uniId"]
         and (
             visibility in ("university", "public")
-            or (visibility == "section" and data.get("sectionId") in (profile.get("sectionIds") or []))
+            or (visibility == "section" and data.get("sectionId") in reconciled_section_ids(db, profile, user.uid))
         )
     )
     if not allowed:
@@ -195,7 +196,7 @@ async def list_items(
     sections_ref = (
         db.collection("universities").document(profile["uniId"]).collection("sections")
     )
-    section_ids = list(profile.get("sectionIds") or [])
+    section_ids = reconciled_section_ids(db, profile, user.uid)
     sections = []
     for snap in batch_get(db, [sections_ref.document(s) for s in section_ids]):
         if not snap.exists:
@@ -221,7 +222,7 @@ async def list_items(
     }
 
 
-@router.patch("/items/{item_id}")
+@router.patch("/items/{item_id}", dependencies=[Depends(write_rate_limit("vault-move", 120, 3600))])
 async def move_item(
     item_id: str,
     payload: MoveRequest,
@@ -318,7 +319,7 @@ async def update_visibility(
 
     section_id: Optional[str] = None
     if visibility == "section":
-        own_sections = list(profile.get("sectionIds") or [])
+        own_sections = reconciled_section_ids(db, profile, user.uid)
         section_id = payload.sectionId
         if not section_id and previous_vis == "section":
             section_id = previous_section
@@ -398,7 +399,7 @@ async def update_visibility(
     return {"item": item, "runId": run_id, "visibility": visibility, "moderated": widening}
 
 
-@router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(write_rate_limit("vault-delete", 120, 3600))])
 async def delete_item(
     item_id: str,
     user: CurrentUser = Depends(get_current_user),

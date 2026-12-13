@@ -21,10 +21,10 @@ def today_iso() -> str:
 def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
     """Return all deadlines for sections the user belongs to (tenant-scoped)."""
     uni_id = profile["uniId"]
-    from app.agents.section_sync import user_cohorts
+    from app.agents.section_sync import reconciled_section_ids, user_cohorts
 
-    section_ids = set(profile.get("sectionIds") or [])
-    cohorts = user_cohorts(profile)
+    section_ids = set(reconciled_section_ids(db, profile, profile.get("uid") or ""))
+    cohorts = user_cohorts({**profile, "sectionIds": sorted(section_ids)})
     if not section_ids:
         return []
     snaps = (
@@ -78,6 +78,26 @@ async def rebuild_plan_for_user(
     plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
     now = utc_now()
     tasks = [t.model_dump() for t in plan_result.tasks]
+    # Preserve done state across rebuilds: a plan refresh must never
+    # resurrect work the student already finished.
+    existing_snap = db.collection("plans").document(uid).get()
+    existing_tasks = (
+        (existing_snap.to_dict() or {}).get("tasks") or [] if existing_snap.exists else []
+    )
+    done_ids = {t.get("id") for t in existing_tasks if t.get("done")}
+    done_deadlines = {
+        t.get("deadlineId") for t in existing_tasks if t.get("done") and t.get("deadlineId")
+    }
+    done_titles = {
+        str(t.get("title") or "").strip().lower() for t in existing_tasks if t.get("done")
+    }
+    for task in tasks:
+        if (
+            task.get("id") in done_ids
+            or (task.get("deadlineId") and task["deadlineId"] in done_deadlines)
+            or str(task.get("title") or "").strip().lower() in done_titles
+        ):
+            task["done"] = True
     planned_ids = {t.get("deadlineId") for t in tasks}
     for t in group_tasks:
         marker = f"group:{t['groupId']}:{t['id']}"
@@ -101,7 +121,7 @@ async def rebuild_plan_for_user(
                 "deadlineId": marker,
                 "durationMins": min(240, max(15, int((t.get("estimatedHours") or 1) * 60))),
                 "priority": "high" if due_day <= today else "medium",
-                "done": False,
+                "done": marker in done_ids or marker in done_deadlines,
                 "source": "group",
                 "groupId": t["groupId"],
                 "groupTaskId": t["id"],
@@ -173,12 +193,31 @@ async def sync_section_plans_and_reminders(
     section: dict[str, Any],
     trigger: str,
 ) -> int:
-    """Update plans and reminders for every member of ``section``."""
+    """Update plans and reminders for every member of ``section``.
+
+    Quota guard: each rebuild spends shared LLM quota, so the fan-out is
+    capped, deduplicated, skips archived/deleted members, and charges
+    each member's own AI budget (a member over budget keeps their old
+    plan instead of burning platform quota on someone else's publish).
+    """
+    from app.config import get_settings
+    from app.rate_limit import check_rate_limit
+
+    settings = get_settings()
     updated = 0
-    for member_uid in section.get("members") or []:
+    members = list(dict.fromkeys(section.get("members") or []))[:60]
+    for member_uid in members:
         snap = db.collection("users").document(member_uid).get()
         profile = snap.to_dict() if snap.exists else None
-        if not profile or profile.get("uniId") != uni_id:
+        if not profile or profile.get("uniId") != uni_id or profile.get("deleted"):
+            continue
+        if member_uid in (section.get("archivedMemberUids") or []):
+            continue
+        if check_rate_limit(
+            member_uid,
+            settings.llm_rate_limit_requests,
+            settings.llm_rate_limit_window_seconds,
+        ) is not None:
             continue
         try:
             await rebuild_plan_for_user(
@@ -201,6 +240,7 @@ def create_direct_notification(
     urgency: str = "medium",
     kind: Optional[str] = None,
     category: str = "deadlines",
+    dedupe_key: Optional[str] = None,
 ) -> dict[str, Any]:
     """Write a notification honoring per-category consent, and queue push.
 
@@ -216,7 +256,16 @@ def create_direct_notification(
         profile, category, "inApp", respect_quiet=False
     ):
         return {"skipped": True, "reason": "in_app_opted_out", "category": category}
-    ref = db.collection("notifications").document()
+    if dedupe_key:
+        import hashlib
+
+        ref = db.collection("notifications").document(
+            hashlib.sha256(f"{uid}:{dedupe_key}".encode("utf-8")).hexdigest()
+        )
+        if ref.get().exists:
+            return {"skipped": True, "reason": "duplicate", "category": category}
+    else:
+        ref = db.collection("notifications").document()
     doc = {
         "id": ref.id,
         "uid": uid,
@@ -305,30 +354,65 @@ async def send_email_deadline_reminders(
         if start <= due_day <= end:
             due_soon.append(deadline)
 
-    fresh = [
-        deadline
-        for deadline in due_soon
-        if not db.collection(EMAIL_REMINDER_MARKERS)
-        .document(_email_marker_id(uid, deadline))
-        .get()
-        .exists
-    ]
+    # Claim markers BEFORE sending (transaction per marker), so two
+    # scheduler runs cannot email the same digest twice. A failed send
+    # releases its claims so the next run retries.
+    from app.services.firestore_txn import run_transaction
+
+    fresh = []
+    for deadline in due_soon:
+        marker_ref = db.collection(EMAIL_REMINDER_MARKERS).document(
+            _email_marker_id(uid, deadline)
+        )
+
+        def _claim(txn: Any, ref: Any = marker_ref, deadline: dict[str, Any] = deadline) -> bool:
+            snap = txn.get(ref)
+            if snap.exists:
+                data = snap.to_dict() or {}
+                if data.get("status") == "sending":
+                    claimed_raw = str(data.get("claimedAt") or "")
+                    try:
+                        from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+
+                        claimed = _dt.fromisoformat(claimed_raw)
+                    except ValueError:
+                        claimed = None
+                    if claimed is not None and claimed > _dt.now(_tz.utc) - _td(minutes=15):
+                        return False
+                else:
+                    return False
+            txn.set(
+                ref,
+                {
+                    "uid": uid,
+                    "uniId": profile.get("uniId"),
+                    "deadlineId": deadline.get("id"),
+                    "dueAt": deadline.get("dueAt"),
+                    "status": "sending",
+                    "claimedAt": utc_now(),
+                },
+            )
+            return True
+
+        if run_transaction(db, _claim):
+            fresh.append(deadline)
     if not fresh:
         return {"sent": False, "reason": "nothing_new", "deadlineIds": []}
 
     send = mailer or email_auth.send_deadline_reminder_email
-    await send(settings, recipient, profile.get("name") or "", fresh)
+    try:
+        await send(settings, recipient, profile.get("name") or "", fresh)
+    except Exception:
+        for deadline in fresh:
+            db.collection(EMAIL_REMINDER_MARKERS).document(
+                _email_marker_id(uid, deadline)
+            ).delete()
+        raise
 
     now = utc_now()
     for deadline in fresh:
-        db.collection(EMAIL_REMINDER_MARKERS).document(_email_marker_id(uid, deadline)).set(
-            {
-                "uid": uid,
-                "uniId": profile.get("uniId"),
-                "deadlineId": deadline.get("id"),
-                "dueAt": deadline.get("dueAt"),
-                "sentAt": now,
-            }
+        db.collection(EMAIL_REMINDER_MARKERS).document(_email_marker_id(uid, deadline)).update(
+            {"status": "sent", "sentAt": now}
         )
     return {"sent": True, "reason": "sent", "deadlineIds": [d["id"] for d in fresh]}
 
