@@ -35,6 +35,7 @@ const state = {
   profile: null,
   items: [],
   courses: [],
+  sections: [],
   semester: null,
   // Selected folder: { semester, courseId } where courseId "" = Unsorted, null = whole semester / all.
   selected: { semester: null, courseId: null, week: null },
@@ -283,6 +284,7 @@ async function loadItems() {
   const data = await apiFetch("/api/vault/items");
   state.items = data.items || [];
   state.courses = data.courses || [];
+  state.sections = data.sections || [];
   state.semester = data.semester ?? state.profile?.semester ?? null;
   if (state.selected.semester === null && state.selected.courseId === null) {
     // Start in the current semester when there is one.
@@ -562,6 +564,65 @@ function fillMoveForm(item) {
   el.moveTitle.value = item.title || "";
 }
 
+
+const VISIBILITY_LABELS = {
+  private: "Private, only you",
+  section: "Shared with section",
+  public: "Shared with university",
+  university: "Shared with university",
+};
+
+function visibilityLabel(item) {
+  return VISIBILITY_LABELS[item.visibility] || "Private, only you";
+}
+
+function sectionOptionLabel(section) {
+  const course = section.courseCode || section.courseId || "";
+  const members = section.memberCount != null ? `, ${section.memberCount} member${section.memberCount === 1 ? "" : "s"}` : "";
+  return `${section.name || section.id}${course ? ` (${course})` : ""}${members}`;
+}
+
+function fillVisibilityForm(item) {
+  const current = item.visibility === "university" ? "public" : item.visibility || "private";
+  document.querySelectorAll('input[name="item-visibility"]').forEach((radio) => {
+    radio.checked = radio.value === current;
+  });
+  const sectionSelect = document.getElementById("visibility-section");
+  const matching = state.sections.filter((s) => !item.courseId || s.courseId === item.courseId);
+  const options = matching.length ? matching : state.sections;
+  sectionSelect.innerHTML = options
+    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(sectionOptionLabel(s))}</option>`)
+    .join("");
+  if (item.sectionId && options.some((s) => s.id === item.sectionId)) {
+    sectionSelect.value = item.sectionId;
+  }
+  const audience = document.getElementById("visibility-audience");
+  const sectionField = document.getElementById("visibility-section-field");
+  const updateAudience = () => {
+    const chosen = document.querySelector('input[name="item-visibility"]:checked')?.value || "private";
+    sectionField.hidden = chosen !== "section";
+    if (chosen === "private") {
+      audience.textContent = "Only you can see this item. Classmates lose access as soon as you save.";
+    } else if (chosen === "section") {
+      const section = options.find((s) => s.id === sectionSelect.value);
+      audience.textContent = section
+        ? `Members of ${sectionOptionLabel(section)} can open and download this item, and study answers can use it for them.`
+        : "You have no section for this course yet, so this item cannot be shared with a section.";
+    } else {
+      audience.textContent =
+        "Every verified student at your university can open and download this item, and study answers can use it for them.";
+    }
+  };
+  document.querySelectorAll('input[name="item-visibility"]').forEach((radio) => {
+    radio.onchange = updateAudience;
+  });
+  sectionSelect.onchange = updateAudience;
+  document.getElementById("visibility-current").textContent =
+    `Now: ${visibilityLabel(item)}${item.visibility === "section" && item.sectionId ? ` (${item.sectionId})` : ""}.`;
+  document.getElementById("download-btn").hidden = item.kind !== "file";
+  updateAudience();
+}
+
 function openItem(itemId) {
   const item = state.items.find((i) => i.id === itemId);
   if (!item) return;
@@ -572,6 +633,7 @@ function openItem(itemId) {
     CATEGORY_LABELS[item.category] || "Other",
     formatDate(item.createdAt),
     item.pinned ? "Pinned by CR" : "",
+    visibilityLabel(item),
     item.contributorName
       ? `${item.visibility === "private" ? "Added by" : "Shared by"} ${item.contributorName}`
       : "",
@@ -579,6 +641,7 @@ function openItem(itemId) {
   if (item.status === "needs_review") bits.push("needs review");
   el.dialogMeta.textContent = bits.filter(Boolean).join(" · ");
   el.dialogDigest.innerHTML = renderDigest(item);
+  fillVisibilityForm(item);
   fillMoveForm(item);
   el.dialog.showModal();
   renderPreview(item);
@@ -588,6 +651,65 @@ document.getElementById("dialog-close").addEventListener("click", () => el.dialo
 el.dialog.addEventListener("close", () => {
   state.openItemId = null;
   el.dialogPreview.innerHTML = "";
+});
+
+
+document.getElementById("visibility-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const itemId = state.openItemId;
+  const item = state.items.find((i) => i.id === itemId);
+  if (!item) return;
+  const visibility = document.querySelector('input[name="item-visibility"]:checked')?.value || "private";
+  const sectionId =
+    visibility === "section" ? document.getElementById("visibility-section").value || null : null;
+  if (visibility === "section" && !sectionId) {
+    showToast("You have no section for this course yet. Join one from Profile first.", "error");
+    return;
+  }
+  const submit = event.target.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const res = await apiFetch(`/api/vault/items/${encodeURIComponent(itemId)}/visibility`, {
+      method: "PATCH",
+      body: JSON.stringify({ visibility, sectionId }),
+    });
+    upsertItem(res.item);
+    render();
+    const updated = state.items.find((i) => i.id === itemId);
+    fillVisibilityForm(updated);
+    showToast(
+      res.visibility === "private"
+        ? "Now private. Only you can see this item."
+        : res.visibility === "section"
+          ? "Shared with your section. Classmates can open it in Section Space."
+          : "Shared with your university.",
+      "success"
+    );
+  } catch (err) {
+    // Moderation fails closed: the item keeps its previous visibility.
+    showToast(`Visibility unchanged: ${err.message}`, "error");
+    fillVisibilityForm(item);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.getElementById("download-btn").addEventListener("click", async () => {
+  const itemId = state.openItemId;
+  if (!itemId) return;
+  try {
+    const { url } = await apiFetch(
+      `/api/vault/items/${encodeURIComponent(itemId)}/download-url?download=true`
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (err) {
+    showToast(`Download unavailable: ${err.message}`, "error");
+  }
 });
 
 el.moveForm.addEventListener("submit", async (event) => {
@@ -607,7 +729,12 @@ el.moveForm.addEventListener("submit", async (event) => {
     upsertItem(res.item);
     el.dialog.close();
     render();
-    showToast(`Moved to ${res.filedIn}.`, "success");
+    showToast(
+      res.sharingRetracted
+        ? `Moved to ${res.filedIn}. Section sharing was removed because the course changed. Share it again from Who can see this item.`
+        : `Moved to ${res.filedIn}.`,
+      "success"
+    );
   } catch (err) {
     showToast(err.message, "error");
   } finally {

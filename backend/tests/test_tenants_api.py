@@ -30,7 +30,7 @@ def test_onboarding_creates_sections_and_keeps_role(client, db):
     db.collection("users").document("erin").set({"uid": "erin", "email": "erin@nu.edu.pk", "role": "cr"})
     res = client.post(
         "/api/onboarding/complete",
-        json={"name": "Erin", "degree": "BSCS", "semester": 3, "sectionName": "a", "courseIds": ["CS2001"]},
+        json={"name": "Erin", "degree": "BSCS", "semester": 3, "sectionName": "a", "confirmNewSection": True, "courseIds": ["CS2001"]},
         headers=auth("erin"),
     )
     assert res.status_code == 200, res.text

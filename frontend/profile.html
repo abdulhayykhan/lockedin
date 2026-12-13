@@ -147,6 +147,55 @@
         <button class="btn btn-primary" type="submit" style="width:fit-content;">Save changes</button>
       </form>
     </section>
+
+    <section class="card stack">
+      <h2>Academic details</h2>
+      <p class="status-text">Fix a degree, semester, section, or course mistake from setup. Your section decides which shared deadlines and material reach you.</p>
+      <form id="academic-form" class="stack">
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="a-degree">Degree</label>
+            <select id="a-degree" class="select" required></select>
+          </div>
+          <div class="form-field">
+            <label for="a-semester">Semester</label>
+            <select id="a-semester" class="select" required>
+              <option value="1">Semester 1</option>
+              <option value="2">Semester 2</option>
+              <option value="3">Semester 3</option>
+              <option value="4">Semester 4</option>
+              <option value="5">Semester 5</option>
+              <option value="6">Semester 6</option>
+              <option value="7">Semester 7</option>
+              <option value="8">Semester 8</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <span id="a-section-label"><strong>Your section</strong></span>
+          <div id="a-section-picker" aria-labelledby="a-section-label"></div>
+        </div>
+        <div class="form-field">
+          <span id="a-courses-label"><strong>This semester's courses</strong></span>
+          <div id="a-courses-list" class="grid-2" role="group" aria-labelledby="a-courses-label"></div>
+          <details>
+            <summary class="card-link">A course is missing</summary>
+            <div class="custom-course">
+              <input id="a-custom-code" class="input" type="text" placeholder="Code, e.g. CS3005" aria-label="Course code" />
+              <input id="a-custom-title" class="input" type="text" placeholder="Course title" aria-label="Course title" />
+              <button id="a-add-course-btn" class="btn btn-secondary" type="button">Add course</button>
+            </div>
+            <div id="a-custom-courses-list" class="pill-list"></div>
+          </details>
+        </div>
+        <div class="card stack" style="background: var(--bg);">
+          <h3>Before you save</h3>
+          <ul id="a-consequences"></ul>
+        </div>
+        <button id="a-save-btn" class="btn btn-primary" type="submit" style="width:fit-content;">Save academic details</button>
+        <p id="a-status" class="status-text" aria-live="polite"></p>
+      </form>
+    </section>
   </main>
 
   <script type="module" src="js/pages/profile.js"></script>

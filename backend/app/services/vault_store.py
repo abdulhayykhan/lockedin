@@ -106,6 +106,21 @@ def update_chunk_placement(db: Any, uid: str, item_id: str, placement: dict[str,
         batch.commit()
 
 
+def update_chunk_visibility(
+    db: Any, uid: str, item_id: str, visibility: str, section_id: Optional[str]
+) -> int:
+    """Keep chunk visibility in step with the item so retrieval never leaks
+    material the owner has narrowed or retracted."""
+    refs = item_chunk_refs(db, uid, item_id)
+    fields = {"visibility": visibility, "sectionId": section_id}
+    for start in range(0, len(refs), 400):
+        batch = db.batch()
+        for ref in refs[start : start + 400]:
+            batch.update(ref, fields)
+        batch.commit()
+    return len(refs)
+
+
 def delete_item_chunks(db: Any, uid: str, item_id: str) -> int:
     refs = item_chunk_refs(db, uid, item_id)
     for start in range(0, len(refs), 400):

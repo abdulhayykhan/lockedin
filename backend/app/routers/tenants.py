@@ -1,6 +1,5 @@
 """Tenant resolution, email domain verification, catalog, and onboarding routes."""
 
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -10,6 +9,8 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.tenant import (
+    AcademicUpdateRequest,
+    AcademicUpdateResponse,
     EmailValidateRequest,
     EmailValidateResponse,
     OnboardingCompleteRequest,
@@ -17,12 +18,10 @@ from app.models.tenant import (
     domain_candidates,
     email_domain,
 )
+from app.services import academic
+from app.services.vault_store import load_profile
 
 router = APIRouter(prefix="/api", tags=["tenants", "onboarding"])
-
-
-def _slugify(value: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_-]+", "-", value.strip()).strip("-").upper()
 
 
 def resolve_university_by_email(db: firestore.Client, email: str) -> dict[str, Any]:
@@ -124,14 +123,29 @@ async def get_university_catalog(
         {"id": doc.id, **(doc.to_dict() or {})}
         for doc in uni_ref.collection("courses").stream()
     ]
-    sections = [
-        {"id": doc.id, **(doc.to_dict() or {})}
-        for doc in uni_ref.collection("sections").stream()
-    ]
+    # Sections are summarized without member uids or the CR uid: a student
+    # picking a section at onboarding needs the member count, not the roster.
+    sections = []
+    for doc in uni_ref.collection("sections").stream():
+        data = doc.to_dict() or {}
+        sections.append(
+            {
+                "id": doc.id,
+                "name": data.get("name"),
+                "sectionCode": data.get("sectionCode"),
+                "degree": data.get("degree"),
+                "semester": data.get("semester"),
+                "courseId": data.get("courseId"),
+                "courseCode": data.get("courseCode"),
+                "courseTitle": data.get("courseTitle"),
+                "memberCount": len(data.get("members") or []),
+            }
+        )
     return {
         "university": {"id": uni_snap.id, **(uni_snap.to_dict() or {})},
         "courses": courses,
         "sections": sections,
+        "sectionCohorts": academic.list_cohorts(db, uni_id),
     }
 
 
@@ -150,85 +164,17 @@ async def complete_onboarding(
 
     uni = resolve_university_by_email(db, user.email)
     uni_id = uni["id"]
-    uni_ref = db.collection("universities").document(uni_id)
 
-    enrolled_course_ids: list[str] = []
-    for cid in payload.courseIds:
-        clean_cid = cid.strip()
-        if clean_cid and clean_cid not in enrolled_course_ids:
-            enrolled_course_ids.append(clean_cid)
-
-    # Create any missing custom courses under this university tenant
-    for custom in payload.customCourses:
-        course_id = _slugify(custom.code)
-        if not course_id:
-            continue
-        uni_ref.collection("courses").document(course_id).set(
-            {
-                "id": course_id,
-                "code": custom.code.strip().upper(),
-                "title": custom.title.strip(),
-                "department": custom.department.strip(),
-                "creditHours": custom.creditHours,
-                "semester": payload.semester,
-                "uniId": uni_id,
-                "addedBy": user.uid,
-            },
-            merge=True,
-        )
-        if course_id not in enrolled_course_ids:
-            enrolled_course_ids.append(course_id)
-
-    if not enrolled_course_ids:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Select at least one course or add a custom course.",
-        )
-
-    # Join the user to a Section Space for each enrolled course
-    section_ids: list[str] = []
-    clean_section = _slugify(payload.sectionName)
-    clean_degree = _slugify(payload.degree)
-
-    for course_id in enrolled_course_ids:
-        course_snap = uni_ref.collection("courses").document(course_id).get()
-        course_data = course_snap.to_dict() if course_snap.exists else {}
-        course_code = course_data.get("code", course_id)
-        course_title = course_data.get("title", course_id)
-
-        section_id = f"{clean_degree}-{payload.semester}{clean_section}-{course_id}"
-        sec_ref = uni_ref.collection("sections").document(section_id)
-        if sec_ref.get().exists:
-            sec_ref.update({"members": firestore.ArrayUnion([user.uid])})
-        else:
-            sec_ref.set(
-                {
-                    "id": section_id,
-                    "uniId": uni_id,
-                    "name": f"{clean_degree}-{payload.semester}{clean_section}",
-                    "sectionCode": clean_section,
-                    "degree": payload.degree.strip(),
-                    "semester": payload.semester,
-                    "courseId": course_id,
-                    "courseCode": course_code,
-                    "courseTitle": course_title,
-                    "crUid": None,
-                    "members": [user.uid],
-                }
-            )
-        section_ids.append(section_id)
-
-    # Join university community
-    community_id = f"uni-{uni_id}"
-    comm_ref = db.collection("communities").document(community_id)
-    comm_ref.set(
-        {
-            "uniId": uni_id,
-            "type": "university",
-            "name": f"{uni.get('shortName', uni['name'])} Community",
-            "members": firestore.ArrayUnion([user.uid]),
-        },
-        merge=True,
+    enrollment = academic.resolve_enrollment(
+        db,
+        uni=uni,
+        uid=user.uid,
+        degree=payload.degree,
+        semester=payload.semester,
+        section_name=payload.sectionName,
+        course_ids=payload.courseIds,
+        custom_courses=payload.customCourses,
+        confirm_new_section=payload.confirmNewSection,
     )
 
     # Preserve elevated role if already assigned, otherwise default to student
@@ -240,6 +186,7 @@ async def complete_onboarding(
         else "student"
     )
 
+    community_id = f"uni-{uni_id}"
     now = datetime.now(timezone.utc).isoformat()
     user_doc = {
         "uid": user.uid,
@@ -248,11 +195,11 @@ async def complete_onboarding(
         "uniId": uni_id,
         "uniName": uni["name"],
         "role": existing_role,
-        "degree": payload.degree.strip(),
-        "semester": payload.semester,
-        "sectionName": payload.sectionName.strip().upper(),
-        "courses": enrolled_course_ids,
-        "sectionIds": section_ids,
+        "degree": enrollment.degree,
+        "semester": enrollment.semester,
+        "sectionName": enrollment.section_code,
+        "courses": enrollment.course_ids,
+        "sectionIds": enrollment.section_ids,
         "communityId": community_id,
         "skills": [s.strip() for s in payload.skills if s.strip()],
         "interests": [i.strip() for i in payload.interests if i.strip()],
@@ -269,7 +216,24 @@ async def complete_onboarding(
     if not existing_user.exists:
         user_doc["createdAt"] = now
 
-    user_ref.set(user_doc, merge=True)
+    # One batch: custom courses, section memberships, community, profile.
+    # Either the student is fully enrolled or nothing is written.
+    batch = db.batch()
+    academic.queue_join_sections(
+        batch, db, uni_id=uni_id, uid=user.uid, enrollment=enrollment
+    )
+    batch.set(
+        db.collection("communities").document(community_id),
+        {
+            "uniId": uni_id,
+            "type": "university",
+            "name": f"{uni.get('shortName', uni['name'])} Community",
+            "members": firestore.ArrayUnion([user.uid]),
+        },
+        merge=True,
+    )
+    batch.set(user_ref, user_doc, merge=True)
+    batch.commit()
 
     # Record onboarding event in agentRuns
     db.collection("agentRuns").add(
@@ -278,8 +242,8 @@ async def complete_onboarding(
             "uniId": uni_id,
             "agent": "Orchestrator",
             "trigger": "onboarding.complete",
-            "inputSummary": f"{payload.degree} Sem {payload.semester} Sec {payload.sectionName} ({len(enrolled_course_ids)} courses)",
-            "outputSummary": f"Enrolled in {len(section_ids)} Section Spaces and {community_id}",
+            "inputSummary": f"{enrollment.cohort} ({len(enrollment.course_ids)} courses)",
+            "outputSummary": f"Enrolled in {len(enrollment.section_ids)} Section Spaces and {community_id}",
             "status": "completed",
             "undoable": False,
             "createdAt": now,
@@ -291,11 +255,152 @@ async def complete_onboarding(
         uniId=uni_id,
         uniName=uni["name"],
         role=existing_role,
-        degree=user_doc["degree"],
-        semester=user_doc["semester"],
-        sectionName=user_doc["sectionName"],
-        courses=enrolled_course_ids,
-        sectionIds=section_ids,
+        degree=enrollment.degree,
+        semester=enrollment.semester,
+        sectionName=enrollment.section_code,
+        courses=enrollment.course_ids,
+        sectionIds=enrollment.section_ids,
         communityId=community_id,
         onboarded=True,
+        cohortName=enrollment.cohort,
+        sectionMemberCount=enrollment.member_count,
+        createdNewSection=not enrollment.cohort_exists,
+    )
+
+
+@router.patch("/profile/academic", response_model=AcademicUpdateResponse)
+async def update_academic_profile(
+    payload: AcademicUpdateRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> AcademicUpdateResponse:
+    """Correct degree, semester, section, and courses after onboarding.
+
+    Memberships move in one batch with the profile update: the student
+    leaves the old course sections, joins the new ones, and is cleared as
+    CR of any section they leave. Vault items stay theirs; items already
+    shared with the old section stay shared there until the owner changes
+    their visibility in the Vault, so a correction never silently exposes
+    material to a new audience or retracts it from classmates.
+    """
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    uni_snap = db.collection("universities").document(uni_id).get()
+    if not uni_snap.exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="University not found")
+    uni = {"id": uni_id, **(uni_snap.to_dict() or {})}
+
+    enrollment = academic.resolve_enrollment(
+        db,
+        uni=uni,
+        uid=user.uid,
+        degree=payload.degree,
+        semester=payload.semester,
+        section_name=payload.sectionName,
+        course_ids=payload.courseIds,
+        custom_courses=payload.customCourses,
+        confirm_new_section=payload.confirmNewSection,
+    )
+
+    old_section_ids = list(profile.get("sectionIds") or [])
+    old_courses = list(profile.get("courses") or [])
+    # Sections the old academic identity derives. Legacy memberships that do
+    # not derive from it are kept when the cohort is unchanged, so a course
+    # edit never silently drops a membership this code does not understand.
+    try:
+        old_code = academic.normalize_section_code(
+            str(profile.get("sectionName") or ""),
+            str(profile.get("degree") or ""),
+            int(profile.get("semester") or enrollment.semester),
+        )
+        old_derived = {
+            academic.section_id_for(
+                str(profile.get("degree") or ""),
+                int(profile.get("semester") or enrollment.semester),
+                old_code,
+                cid,
+            )
+            for cid in old_courses
+        }
+        old_cohort = academic.cohort_name(
+            str(profile.get("degree") or ""),
+            int(profile.get("semester") or enrollment.semester),
+            old_code,
+        )
+    except HTTPException:
+        old_derived = set()
+        old_cohort = None
+
+    new_section_ids = list(enrollment.section_ids)
+    if old_cohort == enrollment.cohort:
+        retained = [s for s in old_section_ids if s not in old_derived]
+        leave_ids = [s for s in old_section_ids if s in old_derived and s not in new_section_ids]
+    else:
+        retained = []
+        leave_ids = [s for s in old_section_ids if s not in new_section_ids]
+    final_section_ids = retained + [s for s in new_section_ids if s not in retained]
+    joined_ids = [s for s in new_section_ids if s not in old_section_ids]
+
+    role = profile.get("role", "student")
+    now = datetime.now(timezone.utc).isoformat()
+    batch = db.batch()
+    cr_left = academic.queue_leave_sections(
+        batch, db, uni_id=uni_id, uid=user.uid, section_ids=leave_ids
+    )
+    academic.queue_join_sections(
+        batch, db, uni_id=uni_id, uid=user.uid, enrollment=enrollment
+    )
+    updates: dict[str, Any] = {
+        "degree": enrollment.degree,
+        "semester": enrollment.semester,
+        "sectionName": enrollment.section_code,
+        "courses": enrollment.course_ids,
+        "sectionIds": final_section_ids,
+        "updatedAt": now,
+    }
+    if role == "cr" and old_cohort != enrollment.cohort:
+        # CR authority belongs to the old cohort and does not carry over.
+        # Keep it only if the student still leads a section they remain in.
+        still_cr = False
+        sections_ref = db.collection("universities").document(uni_id).collection("sections")
+        for section_id in final_section_ids:
+            snap = sections_ref.document(section_id).get()
+            if snap.exists and (snap.to_dict() or {}).get("crUid") == user.uid:
+                still_cr = True
+                break
+        if not still_cr:
+            role = "student"
+            updates["role"] = role
+    batch.update(db.collection("users").document(user.uid), updates)
+    batch.commit()
+
+    db.collection("agentRuns").add(
+        {
+            "uid": user.uid,
+            "uniId": uni_id,
+            "agent": "Orchestrator",
+            "trigger": "profile.academic.update",
+            "inputSummary": f"{old_cohort or 'unknown'} to {enrollment.cohort}",
+            "outputSummary": (
+                f"Joined {len(joined_ids)} section(s), left {len(leave_ids)} section(s)"
+            ),
+            "status": "completed",
+            "undoable": False,
+            "createdAt": now,
+        }
+    )
+
+    return AcademicUpdateResponse(
+        degree=enrollment.degree,
+        semester=enrollment.semester,
+        sectionName=enrollment.section_code,
+        cohortName=enrollment.cohort,
+        courses=enrollment.course_ids,
+        sectionIds=final_section_ids,
+        joinedSectionIds=joined_ids,
+        leftSectionIds=leave_ids,
+        crSectionsLeft=cr_left,
+        role=role,
+        sectionMemberCount=enrollment.member_count,
+        createdNewSection=not enrollment.cohort_exists,
     )
