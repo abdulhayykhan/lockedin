@@ -163,7 +163,12 @@ async function init() {
   // Sensible default: whole section until the announcement names one course.
   if (cohorts.length) sectionSelect.value = `whole:${cohorts[0]}`;
 
-  const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
+  let isCr = ["university_admin", "platform_admin"].includes(ctx.profile.role);
+  try {
+    const crStatus = await apiFetch("/api/cr/status");
+    isCr = isCr || (crStatus.cohorts || []).some((c) => c.isCr);
+  } catch { /* role label alone never grants CR */ }
+  ctx.isCr = isCr;
   publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
   const updateAudienceHelp = () => {
     const value = sectionSelect.value || "";
@@ -237,7 +242,7 @@ publishBtn?.addEventListener("click", async () => {
   const sectionId = sectionSelect.value;
   if (!sectionId || !pendingDeadlines.length) return;
   const fallbackCourse = ctx.profile.courses?.[0] || "GENERAL";
-  const isCr = ["cr", "university_admin", "platform_admin"].includes(ctx.profile.role);
+  const isCr = ctx.isCr === true;
   const endpoint = isCr
     ? `/api/sections/${encodeURIComponent(sectionId)}/deadlines/publish`
     : `/api/sections/${encodeURIComponent(sectionId)}/deadlines/propose`;

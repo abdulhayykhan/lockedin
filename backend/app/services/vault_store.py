@@ -15,6 +15,7 @@ PUBLIC_ITEM_FIELDS = (
     "url", "text", "summary", "keyPoints", "flashcards", "outline",
     "visibility", "sectionId", "status", "chunkCount", "filedBy", "confidence", "createdAt", "updatedAt",
     "pinned", "contributorName",
+    "linkStatus", "linkSummary", "fetchedAt", "finalUrl", "version", "duplicateOf",
 )
 
 

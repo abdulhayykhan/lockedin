@@ -192,6 +192,8 @@ async def retrieve_study_context(
     week: Optional[int] = None,
     query: str = "",
     limit: int = 8,
+    current_semester: Optional[int] = None,
+    include_archive: bool = False,
 ) -> list[dict[str, Any]]:
     """Return top matching passages with item metadata from user's + section's vault."""
     # Push course/week filters down to Firestore to avoid scanning all university docs at 100+ users.
@@ -202,6 +204,9 @@ async def retrieve_study_context(
         vault_query = vault_query.where(filter=FieldFilter("week", "==", week))
 
     vault_snaps = list(vault_query.limit(200).stream())
+    from app.services.safety import blocked_uids
+
+    blocked = blocked_uids(db, uid)
     member_sections = set(section_ids)
     accessible_items: dict[str, dict[str, Any]] = {}
     prioritized_ids: list[tuple[int, str]] = []
@@ -212,6 +217,19 @@ async def retrieve_study_context(
         is_section_shared = vis == "section" and data.get("sectionId") in member_sections
         is_uni_shared = vis in ("university", "public")
         if not (is_owner or is_section_shared or is_uni_shared):
+            continue
+        if not is_owner and data.get("uid") in blocked:
+            continue
+        if data.get("mergedInto"):
+            continue
+        # Study scope defaults to the current semester; archived material
+        # joins only on an explicit include-archive choice.
+        if (
+            not include_archive
+            and isinstance(current_semester, int)
+            and isinstance(data.get("semester"), int)
+            and data["semester"] < current_semester
+        ):
             continue
         accessible_items[snap.id] = {"id": snap.id, **data}
         # Own and section items take precedence if a large campus has >60 accessible items.

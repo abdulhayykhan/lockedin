@@ -21,6 +21,11 @@ class SendCodeResponse(BaseModel):
     uniId: str
     uniName: str
     expiresInSeconds: int
+    resendAfterSeconds: int = 45
+    guidance: str = (
+        "Codes expire quickly and only the newest code works. Check spam "
+        "or junk, and give your university inbox a minute before resending."
+    )
 
 
 class VerifyCodeRequest(EmailValidateRequest):

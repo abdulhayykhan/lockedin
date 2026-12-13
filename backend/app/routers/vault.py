@@ -26,6 +26,7 @@ from app.services.vault_store import (
     update_chunk_placement,
 )
 from app.rate_limit import enforce_llm_rate_limit
+from app.services import safety
 from app.services.user_flow import with_contributor_names
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
@@ -98,6 +99,8 @@ async def download_url(
     )
     if not allowed:
         raise HTTPException(status_code=404, detail="Item not found.")
+    if data.get("uid") != user.uid:
+        safety.assert_not_blocked(db, user.uid, data.get("uid"))
     try:
         return {"url": storage.create_signed_download_url(data["storagePath"])}
     except storage.StorageNotConfigured as exc:
@@ -131,7 +134,13 @@ async def list_items(
         .limit(MAX_LIST_ITEMS)
     )
     items = with_contributor_names(
-        db, [public_item(s.id, s.to_dict() or {}) for s in query.stream()], viewer_uid=user.uid
+        db,
+        [
+            public_item(s.id, s.to_dict() or {})
+            for s in query.stream()
+            if not (s.to_dict() or {}).get("mergedInto")
+        ],
+        viewer_uid=user.uid,
     )
     items.sort(key=lambda i: i.get("createdAt") or "", reverse=True)
     return {

@@ -1,0 +1,396 @@
+"""Safety primitives: blocks, reports, admin scope, audit, notification prefs.
+
+Tenant rules: a university admin only ever sees or acts on their own
+university; a platform admin sees every tenant. Admin scope comes from the
+existing Firestore role (``platform_admin`` / ``university_admin``) or from
+the operator-managed email allowlists in the deployment environment
+(``PLATFORM_ADMIN_EMAILS`` / ``UNIVERSITY_ADMIN_EMAILS``). Students cannot
+grant themselves either: onboarding preserves an existing role and profile
+updates cannot set one.
+"""
+
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
+
+from fastapi import HTTPException, status
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+from app.agents.runs import utc_now
+from app.config import get_settings
+
+BLOCKS = "blocks"
+REPORTS = "reports"
+AUDIT_LOG = "adminAuditLog"
+PUSH_SUBSCRIPTIONS = "pushSubscriptions"
+PUSH_OUTBOX = "pushOutbox"
+
+REPORT_CATEGORIES = (
+    "harassment",
+    "hate",
+    "spam",
+    "scam",
+    "sexual",
+    "violence",
+    "personal_data",
+    "academic_integrity",
+    "other",
+)
+URGENT_CATEGORIES = {"harassment", "hate", "sexual", "violence", "personal_data"}
+
+NOTIFICATION_CATEGORIES = (
+    "deadlines",
+    "messages",
+    "connections",
+    "section",
+    "groups",
+    "moderation",
+    "semester",
+)
+
+
+def response_expectation(urgent: bool = False) -> str:
+    settings = get_settings()
+    hours = (
+        settings.moderation_urgent_response_hours
+        if urgent
+        else settings.moderation_response_hours
+    )
+    return (
+        f"A moderator aims to review {'urgent ' if urgent else ''}reports "
+        f"within {hours} hours. Blocking takes effect immediately, so you do "
+        "not have to wait for review to stop contact."
+    )
+
+
+def response_due_at(urgent: bool = False) -> str:
+    settings = get_settings()
+    hours = (
+        settings.moderation_urgent_response_hours
+        if urgent
+        else settings.moderation_response_hours
+    )
+    return (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()
+
+
+# --------------------------------------------------------------------- admin
+
+
+def _allowlist(env_name: str, settings_value: str) -> set[str]:
+    raw = os.environ.get(env_name)
+    if raw is None:
+        raw = settings_value or ""
+    return {part.strip().lower() for part in raw.split(",") if part.strip()}
+
+
+def admin_scope(db: Any, user: Any) -> Optional[dict[str, Any]]:
+    """Return {'scope': 'platform'|'university', 'uniId': ...} or None."""
+    settings = get_settings()
+    email = (getattr(user, "email", None) or "").strip().lower()
+    role = getattr(user, "role", "student") or "student"
+    uni_id = getattr(user, "uni_id", None)
+    if not uni_id:
+        snap = db.collection("users").document(user.uid).get()
+        data = snap.to_dict() if snap.exists else {}
+        uni_id = (data or {}).get("uniId")
+        role = (data or {}).get("role", role)
+    if role == "platform_admin" or (
+        email and email in _allowlist("PLATFORM_ADMIN_EMAILS", settings.platform_admin_emails)
+    ):
+        return {"scope": "platform", "uniId": uni_id}
+    if role == "university_admin" or (
+        email
+        and email in _allowlist("UNIVERSITY_ADMIN_EMAILS", settings.university_admin_emails)
+    ):
+        if not uni_id:
+            return None
+        return {"scope": "university", "uniId": uni_id}
+    return None
+
+
+def require_admin(
+    db: Any, user: Any, uni_id: Optional[str] = None
+) -> dict[str, Any]:
+    """Require admin scope, optionally for one tenant. 403 for everyone else."""
+    scope = admin_scope(db, user)
+    if scope is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This surface is for authorized lockedin admins only.",
+        )
+    if uni_id and scope["scope"] == "university" and scope["uniId"] != uni_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="University admins can only act on their own university.",
+        )
+    return scope
+
+
+def audit(
+    db: Any,
+    *,
+    actor_uid: str,
+    action: str,
+    uni_id: Optional[str] = None,
+    target_type: Optional[str] = None,
+    target_id: Optional[str] = None,
+    details: Optional[dict[str, Any]] = None,
+) -> str:
+    """Append one immutable audit entry and return its id."""
+    ref = db.collection(AUDIT_LOG).document()
+    ref.set(
+        {
+            "id": ref.id,
+            "actorUid": actor_uid,
+            "action": action,
+            "uniId": uni_id,
+            "targetType": target_type,
+            "targetId": target_id,
+            "details": details or {},
+            "createdAt": utc_now(),
+        }
+    )
+    return ref.id
+
+
+# -------------------------------------------------------------------- blocks
+
+
+def block_doc_id(blocker_uid: str, blocked_uid: str) -> str:
+    return f"{blocker_uid}__{blocked_uid}"
+
+
+def blocked_uids(db: Any, uid: str) -> set[str]:
+    """Everyone in a block relationship with ``uid``, in either direction.
+
+    Blocking is mutual for interaction purposes: if either student blocked
+    the other, neither can message, connect with, or interact with the
+    other, and each stops seeing the other's shared social content.
+    """
+    out: set[str] = set()
+    for field, other in (("blockerUid", "blockedUid"), ("blockedUid", "blockerUid")):
+        snaps = (
+            db.collection(BLOCKS)
+            .where(filter=FieldFilter(field, "==", uid))
+            .stream()
+        )
+        for snap in snaps:
+            data = snap.to_dict() or {}
+            if data.get(other):
+                out.add(data[other])
+    return out
+
+
+def is_blocked_either(db: Any, uid_a: str, uid_b: str) -> bool:
+    if not uid_a or not uid_b or uid_a == uid_b:
+        return False
+    for blocker, blocked in ((uid_a, uid_b), (uid_b, uid_a)):
+        snap = db.collection(BLOCKS).document(block_doc_id(blocker, blocked)).get()
+        if snap.exists:
+            return True
+    return False
+
+
+def assert_not_blocked(db: Any, uid_a: str, uid_b: str) -> None:
+    if is_blocked_either(db, uid_a, uid_b):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot interact with this student.",
+        )
+
+
+def sharing_restricted(db: Any, uid: str) -> bool:
+    snap = db.collection("users").document(uid).get()
+    data = snap.to_dict() if snap.exists else {}
+    return bool((data or {}).get("sharingRestricted"))
+
+
+# ------------------------------------------------------- notification prefs
+
+
+def default_notification_preferences(profile: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Per-category channel consent plus quiet hours.
+
+    In-app defaults on, email defaults off (deadline email keeps its own
+    long-standing opt-in as a second gate), push defaults off until the
+    student subscribes a device and turns a category on.
+    """
+    stored = (profile or {}).get("notificationPreferences") or {}
+    categories: dict[str, dict[str, bool]] = {}
+    for category in NOTIFICATION_CATEGORIES:
+        saved = (stored.get("categories") or {}).get(category) or {}
+        categories[category] = {
+            "inApp": bool(saved.get("inApp", True)),
+            "email": bool(saved.get("email", False)),
+            "push": bool(saved.get("push", False)),
+        }
+    quiet = stored.get("quietHours") or {}
+    return {
+        "categories": categories,
+        "quietHours": {
+            "enabled": bool(quiet.get("enabled", False)),
+            "start": quiet.get("start") or "22:00",
+            "end": quiet.get("end") or "07:00",
+            "timezone": quiet.get("timezone") or "Asia/Karachi",
+        },
+    }
+
+
+def _minutes(hhmm: str) -> Optional[int]:
+    try:
+        hours, minutes = str(hhmm).split(":")
+        value = int(hours) * 60 + int(minutes)
+    except (ValueError, AttributeError):
+        return None
+    return value if 0 <= value < 24 * 60 else None
+
+
+def in_quiet_hours(prefs: dict[str, Any], now: Optional[datetime] = None) -> bool:
+    quiet = prefs.get("quietHours") or {}
+    if not quiet.get("enabled"):
+        return False
+    start = _minutes(quiet.get("start") or "")
+    end = _minutes(quiet.get("end") or "")
+    if start is None or end is None or start == end:
+        return False
+    moment = now or datetime.now(timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+
+        moment = moment.astimezone(ZoneInfo(quiet.get("timezone") or "Asia/Karachi"))
+    except Exception:  # noqa: BLE001 - unknown zone: fall back to UTC clock
+        pass
+    current = moment.hour * 60 + moment.minute
+    if start < end:
+        return start <= current < end
+    return current >= start or current < end
+
+
+def channel_allowed(
+    profile: Optional[dict[str, Any]],
+    category: str,
+    channel: str,
+    *,
+    now: Optional[datetime] = None,
+    respect_quiet: bool = True,
+) -> bool:
+    prefs = default_notification_preferences(profile)
+    cat = prefs["categories"].get(category)
+    if cat is None or not cat.get(channel):
+        return False
+    # Quiet hours pause interruptive channels (push and email), never the
+    # in-app list the student opens on purpose.
+    if respect_quiet and channel in ("push", "email") and in_quiet_hours(prefs, now):
+        return False
+    return True
+
+
+def queue_push(db, *, uid, uni_id, category, title, body):
+    """Queue a push when consent, subscription, and quiet rules allow it.
+
+    Quiet hours hold the push instead of dropping it. Delivery itself is
+    scheduler-driven (process_push_outbox) with a per-user daily cap.
+    """
+    from app.services import web_push
+
+    if not web_push.push_configured():
+        return False
+    snap = db.collection("users").document(uid).get()
+    profile = snap.to_dict() if snap.exists else None
+    if not profile:
+        return False
+    prefs = default_notification_preferences(profile)
+    if not prefs["categories"].get(category, {}).get("push"):
+        return False
+    has_subscription = any(
+        True
+        for _ in db.collection(PUSH_SUBSCRIPTIONS)
+        .where(filter=FieldFilter("uid", "==", uid))
+        .limit(1)
+        .stream()
+    )
+    if not has_subscription:
+        return False
+    deliver_after = None
+    if in_quiet_hours(prefs):
+        deliver_after = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    ref = db.collection(PUSH_OUTBOX).document()
+    ref.set(
+        {
+            "id": ref.id,
+            "uid": uid,
+            "uniId": uni_id,
+            "category": category,
+            "title": title,
+            "body": body,
+            "status": "queued",
+            "deliverAfter": deliver_after,
+            "createdAt": utc_now(),
+        }
+    )
+    return True
+
+
+def process_push_outbox(db, *, limit=50):
+    """Deliver queued pushes with per-user daily caps. Scheduler-driven."""
+    from app.services import web_push
+
+    if not web_push.push_configured():
+        return {"sent": 0, "skipped": 0, "reason": "push_not_configured"}
+    settings = get_settings()
+    today = datetime.now(timezone.utc).date().isoformat()
+    sent = skipped = 0
+    queued = [
+        {"id": s.id, "ref": s.reference, **(s.to_dict() or {})}
+        for s in db.collection(PUSH_OUTBOX)
+        .where(filter=FieldFilter("status", "==", "queued"))
+        .limit(limit)
+        .stream()
+    ]
+    for item in queued:
+        if item.get("deliverAfter") and item["deliverAfter"] > utc_now():
+            skipped += 1
+            continue
+        sent_today = len(
+            [
+                s
+                for s in db.collection(PUSH_OUTBOX)
+                .where(filter=FieldFilter("uid", "==", item["uid"]))
+                .where(filter=FieldFilter("status", "==", "sent"))
+                .stream()
+                if str((s.to_dict() or {}).get("sentAt") or "").startswith(today)
+            ]
+        )
+        if sent_today >= settings.push_max_per_user_per_day:
+            item["ref"].update({"status": "dropped_rate_cap"})
+            skipped += 1
+            continue
+        delivered = False
+        for snap in (
+            db.collection(PUSH_SUBSCRIPTIONS)
+            .where(filter=FieldFilter("uid", "==", item["uid"]))
+            .stream()
+        ):
+            sub = snap.to_dict() or {}
+            try:
+                status_code = web_push.send_push(
+                    {"endpoint": sub.get("endpoint"), "keys": sub.get("keys") or {}},
+                    {"title": item.get("title"), "body": item.get("body")},
+                )
+            except Exception:
+                continue
+            if status_code in (404, 410):
+                snap.reference.delete()
+            elif 200 <= status_code < 300:
+                delivered = True
+        item["ref"].update(
+            {
+                "status": "sent" if delivered else "failed",
+                "sentAt": utc_now() if delivered else None,
+            }
+        )
+        if delivered:
+            sent += 1
+        else:
+            skipped += 1
+    return {"sent": sent, "skipped": skipped}

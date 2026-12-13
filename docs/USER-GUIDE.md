@@ -12,7 +12,7 @@ lockedin keeps your notes, deadlines, section, and study help in one place, so y
 
 | Guide version | Last updated | Applies to |
 | :--- | :--- | :--- |
-| 1.1 | 2026-12-11 | DUET phase-1 pilot, and config-ready Karachi universities as their pilots start |
+| 1.2 | 2026-12-13 | DUET phase-1 pilot, and config-ready Karachi universities as their pilots start |
 
 ## 📑 Contents
 
@@ -81,6 +81,10 @@ Before adding, choose who can see new items: **Private** (only you), **Section**
 
 After upload, lockedin reads the material, files it into the right **Course** and week, and writes a summary, key points, and flashcards. Course outlines are read into structured weekly topics.
 
+### Search and links
+
+**Search all your material** in the Vault searches across semesters, including archived terms if you ask. Duplicate versions are grouped with the newest first, and every contributor is credited. When you add a link, lockedin safely reads the page and summarizes it so the tutor can use it. If a page cannot be read safely, the link stays **reference only** and is labeled that way; it is never silently treated as read.
+
 ### Sharing levels
 
 Every item has a sharing level. You choose it, and you can change it later:
@@ -119,6 +123,8 @@ Your **Plan** is a prioritized 7-day study plan built around your deadlines and 
 
 ## 🎓 Study Studio
 
+Study uses your **current semester** by default. Tick **Include archived semesters** when you want revision material from past terms in the tutor, quiz, or exam prep.
+
 Study Studio answers from your own material, not from the open internet.
 
 ### Ask the tutor
@@ -147,6 +153,18 @@ Your **Section Space** is your class home:
 
 Share your own notes with **Share with section**. Everything shared here is moderation-checked first.
 
+### Your section CR
+
+Section Space and your Profile show who your CR is. Nobody becomes CR by declaring it:
+
+1. If your section has no CR, any member of the section can **Claim CR role** in Section Space or Profile. The claim is visible to your section members and gives no powers by itself.
+2. The claimant becomes CR only after **3 classmates approve** the claim, or a university or platform admin approves it. You cannot approve your own claim.
+3. There is one CR per cohort, and the same CR covers all your course sections.
+4. A CR can **transfer** the role to a classmate or **resign**. An admin can also assign or revoke a CR, for example after verifying with the department.
+5. Every claim, approval, transfer, and admin change is written to an audit log.
+
+Only the recorded CR can pin material and share deadlines as confirmed. A profile label alone never grants CR powers.
+
 ---
 
 ## 🧩 Groups
@@ -163,7 +181,9 @@ For group assignments, open **Groups** and choose **Create group**.
 
 - **People:** Use **Find study buddies** to see **Suggested for you** matches across Karachi universities, based on courses, skills, interests, goals, and weak topics. Send a connection request, and manage **Connections** from the same page.
 - **Feed:** Post a **Question**, **Resource**, **Event**, or **Achievement**. Choose **Everyone** or **My university only**. Posts and comments are moderation-checked before they appear.
-- **Rooms:** **Create room** for a topic, for example "DSA prep night", or join an existing study room and use the **Chat** with students from other campuses too.
+- **Rooms:** **Create room** for a topic, for example "DSA prep night", or join an existing study room and use the **Chat** with students from other campuses too. Rooms can carry an **agenda**, the creator can save a session summary, and anyone can generate a deterministic summary of agenda, participants, and top terms. You can leave a room and delete your own messages.
+- **Feed views:** Switch between **All** and **Saved**, and order by **Newest first** or **Most liked and saved**. The ordering is stated on the page; there is no hidden ranking. You can delete your own posts and comments.
+- **Direct messages:** Messages are for **accepted connections only**. Set **Who can message me** in Profile to narrow that further, including **Nobody**. Messages are moderation-checked, and blocking someone stops messages immediately.
 
 ---
 
@@ -176,6 +196,13 @@ Under **Profile** and **Edit profile** you can update your name, skills, interes
 | **Everyone** | Verified students across universities |
 | **My university only** | Students at your university |
 | **Only me** | Nobody else |
+
+In Profile you can also:
+
+- **Set or change your password** (at least 8 characters). For safety this works within 10 minutes of signing in; sign in again with a code if it asks.
+- **Choose notifications per category** (deadlines, messages, connections, section, groups, moderation, semester) across in-app, email, and push, and set **quiet hours**. In-app is on by default; email and push are opt-in. Push only works after it is switched on for the deployment and you enable it on your device; Profile says honestly when it is not available yet.
+- **Start a new semester** with a preview of what will be archived, an undo window, and a semester report you can publish highlights from only if you opt in.
+- **Download your data** as JSON, or **delete your account**. Private data is deleted, shared contributions are removed from shared surfaces, and deadlines or group tasks your section still needs stay anonymized so they no longer name you.
 
 Your email address, weak topics, and section memberships are never shown on your public profile. Your private vault items stay private, and nothing from your section or university leaks to another campus. Every account belongs to a verified student, so there are no anonymous strangers.
 
@@ -191,6 +218,11 @@ Your email address, weak topics, and section memberships are never shown on your
 
 Everything you share beyond private, including vault shares, section notes, feed posts, comments, rooms, and messages, passes a safety check before it is published. If the check cannot run, sharing pauses instead of publishing unchecked content. Keep shared material respectful and your own work.
 
+Every shared surface has **Report** and **Block**:
+
+- **Report** sends the item to a moderation queue. A moderator aims to review urgent reports (harassment, hate, sexual content, violence, personal data) within **24 hours** and other reports within **72 hours**. Your reports and their status are listed in Profile.
+- **Block** takes effect immediately: a blocked student cannot message you, connect with you, or interact with your posts, notes, and shared material, and you stop seeing theirs. Blocking also removes any connection. You can unblock anytime in Profile.
+
 ---
 
 ## ⚖️ Limits, honestly
@@ -204,7 +236,7 @@ Everything you share beyond private, including vault shares, section notes, feed
 ## ❓ FAQ and troubleshooting
 
 **My sign-in code never arrived.**
-Check spam or junk, confirm you typed your university email correctly, wait a minute for the university mail server, then choose **Resend code**. Use only the newest code.
+Codes expire after 10 minutes, and the sign-in page shows a countdown plus how long to wait before resending. Check spam or junk, confirm you typed your university email correctly, wait a minute for the university mail server, then choose **Resend code**. Use only the newest code. A password is optional: you can set or change one later in **Profile**, and a 6-digit code always works as recovery.
 
 **My university email is rejected.**
 lockedin accepts verified email domains from 13 Karachi universities. Make sure you are using your official student address, not a personal one. DUET is the phase-1 pilot, so other campuses may have an empty catalog until their pilot starts.
@@ -248,7 +280,7 @@ Still stuck? Ask your CR first for section questions, like a wrong deadline or a
 | Version | Date | Change |
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-11 | First student user guide: sign-in, vault, calendar, study, section, groups, social, privacy, limits, and FAQ |
-| 1.1 | 2026-12-11 | Added guide version, contents, and help links. Content checked against the live DUET pilot: one-time code sign-in, Private/Section/University sharing, 10 MB uploads |
+| 1.2 | 2026-12-13 | Added guide version, contents, and help links. Content checked against the live DUET pilot: one-time code sign-in, Private/Section/University sharing, 10 MB uploads |
 
 ---
 

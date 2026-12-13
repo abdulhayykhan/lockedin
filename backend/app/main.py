@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth import init_firebase
 from app.config import get_settings
-from app.routers import agents, auth, groups, sections, social, study, tenants, tracker, vault
+from app.routers import account, admin, agents, auth, groups, safety, sections, social, study, tenants, tracker, vault
 
 settings = get_settings()
 init_firebase()
@@ -49,6 +49,9 @@ app.include_router(sections.router)
 app.include_router(groups.router)
 app.include_router(social.router)
 app.include_router(agents.router)
+app.include_router(safety.router)
+app.include_router(admin.router)
+app.include_router(account.router)
 
 
 @app.get("/api/health")

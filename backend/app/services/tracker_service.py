@@ -94,6 +94,7 @@ async def rebuild_plan_for_user(
                     "body": item.body,
                     "deadlineId": item.deadlineId,
                     "urgency": item.urgency,
+                    "category": "deadlines",
                     "read": False,
                     "createdAt": now,
                 }
@@ -147,8 +148,22 @@ def create_direct_notification(
     body: str,
     deadline_id: Optional[str] = None,
     urgency: str = "medium",
+    category: str = "deadlines",
 ) -> dict[str, Any]:
-    """Write a single notification document."""
+    """Write a notification honoring per-category consent, and queue push.
+
+    In-app delivery follows the student's preference center (default on).
+    Moderation notices always land in-app. Push is queued only with
+    per-category consent, a subscribed device, and quiet-hours rules.
+    """
+    from app.services import safety
+
+    snap = db.collection("users").document(uid).get()
+    profile = snap.to_dict() if snap.exists else None
+    if category != "moderation" and not safety.channel_allowed(
+        profile, category, "inApp", respect_quiet=False
+    ):
+        return {"skipped": True, "reason": "in_app_opted_out", "category": category}
     ref = db.collection("notifications").document()
     doc = {
         "id": ref.id,
@@ -158,10 +173,17 @@ def create_direct_notification(
         "body": body,
         "deadlineId": deadline_id,
         "urgency": urgency,
+        "category": category,
         "read": False,
         "createdAt": utc_now(),
     }
     ref.set(doc)
+    try:
+        safety.queue_push(
+            db, uid=uid, uni_id=uni_id, category=category, title=title, body=body
+        )
+    except Exception:  # noqa: BLE001 - push must never break in-app delivery
+        logger.warning("Push queue failed for %s", uid)
     return doc
 
 
@@ -197,6 +219,16 @@ async def send_email_deadline_reminders(
 
     if profile.get("emailDeadlineReminders") is not True:
         return {"sent": False, "reason": "not_opted_in", "deadlineIds": []}
+    from app.services import safety as _safety
+
+    prefs = _safety.default_notification_preferences(profile)
+    # The preference center can only narrow the long-standing opt-in:
+    # an explicit email-off or quiet hours pause the digest.
+    stored = (profile.get("notificationPreferences") or {}).get("categories") or {}
+    if (stored.get("deadlines") or {}).get("email") is False:
+        return {"sent": False, "reason": "preference_center_off", "deadlineIds": []}
+    if _safety.in_quiet_hours(prefs):
+        return {"sent": False, "reason": "quiet_hours", "deadlineIds": []}
     recipient = str(profile.get("email") or "").strip()
     if not recipient:
         return {"sent": False, "reason": "no_email", "deadlineIds": []}

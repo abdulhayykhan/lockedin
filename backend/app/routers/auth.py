@@ -75,6 +75,7 @@ async def send_verification_code(
         uniId=uni["id"],
         uniName=uni["name"],
         expiresInSeconds=ttl,
+        resendAfterSeconds=settings.otp_resend_cooldown_seconds,
     )
 
 

@@ -202,6 +202,7 @@ tutorForm?.addEventListener("submit", async (e) => {
         question: q,
         courseId: courseSelect.value || null,
         week: weekInput.value ? Number(weekInput.value) : null,
+        includeArchive: document.getElementById("include-archive")?.checked === true,
       }),
     });
     tutorResponse.classList.remove("hidden");
@@ -234,6 +235,7 @@ genQuizBtn?.addEventListener("click", async () => {
         week: weekInput.value ? Number(weekInput.value) : null,
         numQuestions: Number(quizCountInput.value) || 10,
         topic: quizTopic.value.trim() || null,
+        includeArchive: document.getElementById("include-archive")?.checked === true,
       }),
     });
     renderQuiz(res.quiz);
@@ -260,6 +262,7 @@ examForm?.addEventListener("submit", async (e) => {
         courseId,
         examTitle: examTitle.value.trim(),
         examDate: examDate.value,
+        includeArchive: document.getElementById("include-archive")?.checked === true,
       }),
     });
     showToast("Your revision plan is ready", "success");

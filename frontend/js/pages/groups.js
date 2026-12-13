@@ -2,6 +2,7 @@ import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js";
+import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
 
 initTheme();
 bindTopbarActions();
@@ -48,7 +49,16 @@ async function openGroup(groupId) {
     <small style="color:var(--muted)">
       Members: ${members.map((m) => escapeHtml(m.name)).join(", ")}
       ${group.riskReason ? `<br />Risk note: ${escapeHtml(group.riskReason)}` : ""}
+      ${group.archived ? `<br />Archived from a previous semester. This workspace is read-only.` : ""}
     </small>
+    <div class="nav-actions">${safetyButtons({ targetType: "group", targetId: group.id, authorUid: group.createdBy, authorName: "group creator" })}</div>
+    <div class="stack">
+      ${members.filter((m) => m.uid !== ctx?.profile?.uid).map((m) => `
+        <div class="nav-actions" style="justify-content:space-between;">
+          <span>${escapeHtml(m.name)}</span>
+          ${safetyButtons({ targetType: "profile", targetId: m.uid, authorUid: m.uid, authorName: m.name })}
+        </div>`).join("")}
+    </div>
 
     <form id="invite-form" class="nav-actions">
       <input id="invite-email" class="input" type="email" placeholder="Invite classmate email" style="flex:1" required />
@@ -96,6 +106,7 @@ async function openGroup(groupId) {
       }
     </div>
   `;
+  bindSafetyActions(detailEl, () => loadGroups());
 
   document.getElementById("invite-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();

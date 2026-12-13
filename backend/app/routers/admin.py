@@ -1,0 +1,685 @@
+"""Admin surface: moderation queue, catalog, sections, CR, campus launch.
+
+Every route requires authorized admin scope (existing platform_admin /
+university_admin role, or the operator email allowlists). University
+admins are confined to their own tenant on every read and write. Every
+mutation writes an audit entry.
+"""
+
+import re
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from firebase_admin import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+from app.agents.runs import utc_now
+from app.agents.section_sync import cohort_id_of
+from app.auth import CurrentUser, get_current_user, get_db
+from app.models.flow_c import (
+    AdminCrRequest,
+    CourseUpsertRequest,
+    LaunchChecklistRequest,
+    ResolveReportRequest,
+    SectionUpsertRequest,
+)
+from app.services import cr_claims, safety
+from app.services.vault_store import VAULT
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+PENDING_STATUSES = ("pending", "pending_university_admin")
+
+
+def _slugify(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", value.strip()).strip("-").upper()
+
+
+def _scope_allows(scope: dict[str, Any], uni_id: Optional[str]) -> bool:
+    return scope["scope"] == "platform" or scope["uniId"] == uni_id
+
+
+def _normalize_report(report_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    """One queue shape for student reports and moderation escalations."""
+    status_value = data.get("status") or "pending"
+    return {
+        "id": report_id,
+        "source": data.get("source") or "moderation_escalation",
+        "status": "pending" if status_value in PENDING_STATUSES else status_value,
+        "reporterUid": data.get("reporterUid"),
+        "reportedUid": data.get("reportedUid") or data.get("uid"),
+        "uniId": data.get("uniId"),
+        "targetType": data.get("targetType") or "vault_item",
+        "targetId": data.get("targetId") or data.get("itemId"),
+        "parentId": data.get("parentId"),
+        "category": data.get("category") or "other",
+        "details": data.get("details") or data.get("reason") or "",
+        "excerpt": data.get("excerpt") or "",
+        "context": data.get("context"),
+        "priority": data.get("priority") or "normal",
+        "responseDueAt": data.get("responseDueAt"),
+        "createdAt": data.get("createdAt"),
+        "resolution": data.get("resolution"),
+    }
+
+
+@router.get("/overview")
+async def admin_overview(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    universities = []
+    for snap in db.collection("universities").stream():
+        if not _scope_allows(scope, snap.id):
+            continue
+        data = snap.to_dict() or {}
+        universities.append(
+            {
+                "id": snap.id,
+                "name": data.get("name"),
+                "shortName": data.get("shortName"),
+                "pilotStatus": data.get("pilotStatus") or "opening_soon",
+                "launchChecklist": _launch_checklist(db, snap.id, data),
+            }
+        )
+    pending = [
+        _normalize_report(s.id, s.to_dict() or {})
+        for s in db.collection(safety.REPORTS).stream()
+        if (s.to_dict() or {}).get("status") in PENDING_STATUSES
+        and _scope_allows(scope, (s.to_dict() or {}).get("uniId"))
+    ]
+    return {
+        "scope": scope,
+        "universities": universities,
+        "pendingReports": len(pending),
+        "responseExpectation": safety.response_expectation(),
+        "urgentResponseExpectation": safety.response_expectation(urgent=True),
+    }
+
+
+def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[str, Any]:
+    uni_ref = db.collection("universities").document(uni_id)
+    courses = list(uni_ref.collection("courses").stream())
+    sections = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in uni_ref.collection("sections").stream()
+    ]
+    manual = uni_data.get("launchChecklist") or {}
+    computed = {
+        "catalogSeeded": len(courses) > 0,
+        "sectionsSeeded": len(sections) > 0,
+        "crAssigned": any(s.get("crUid") for s in sections),
+        "moderationOwnerNamed": bool(uni_data.get("moderationOwner")),
+        "supportContactNamed": bool(uni_data.get("supportContact")),
+    }
+    items = {
+        **computed,
+        "quotaWatch": bool(manual.get("quotaWatch")),
+        "seedMaterial": bool(manual.get("seedMaterial")),
+        "privacyTermsReviewed": bool(manual.get("privacyTermsReviewed")),
+    }
+    return {
+        "items": items,
+        "complete": all(items.values()),
+        "courseCount": len(courses),
+        "sectionCount": len(sections),
+        "sectionsWithCr": len([s for s in sections if s.get("crUid")]),
+        "supportContact": uni_data.get("supportContact"),
+        "moderationOwner": uni_data.get("moderationOwner"),
+        "notes": uni_data.get("launchNotes"),
+    }
+
+
+@router.get("/universities/{uni_id}/launch-checklist")
+async def get_launch_checklist(
+    uni_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    safety.require_admin(db, user, uni_id)
+    snap = db.collection("universities").document(uni_id).get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    data = snap.to_dict() or {}
+    return {
+        "uniId": uni_id,
+        "pilotStatus": data.get("pilotStatus") or "opening_soon",
+        "checklist": _launch_checklist(db, uni_id, data),
+    }
+
+
+@router.patch("/universities/{uni_id}/launch-checklist")
+async def update_launch_checklist(
+    uni_id: str,
+    req: LaunchChecklistRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user, uni_id)
+    ref = db.collection("universities").document(uni_id)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    data = snap.to_dict() or {}
+    updates: dict[str, Any] = {"updatedAt": utc_now()}
+    if req.pilotStatus is not None:
+        if req.pilotStatus == "live" and scope["scope"] != "platform":
+            # Opening a campus is a platform decision.
+            raise HTTPException(
+                status_code=403,
+                detail="Only a platform admin can mark a campus live.",
+            )
+        updates["pilotStatus"] = req.pilotStatus
+    if req.checklist:
+        manual = dict(data.get("launchChecklist") or {})
+        for key, value in req.checklist.items():
+            if key in ("quotaWatch", "seedMaterial", "privacyTermsReviewed"):
+                manual[key] = bool(value)
+        updates["launchChecklist"] = manual
+    if req.supportContact is not None:
+        updates["supportContact"] = req.supportContact.strip()
+    if req.moderationOwner is not None:
+        updates["moderationOwner"] = req.moderationOwner.strip()
+    if req.notes is not None:
+        updates["launchNotes"] = req.notes.strip()
+    ref.update(updates)
+    safety.audit(
+        db,
+        actor_uid=user.uid,
+        action="admin.launch_checklist",
+        uni_id=uni_id,
+        target_type="university",
+        target_id=uni_id,
+        details={"fields": sorted(updates.keys())},
+    )
+    data.update(updates)
+    return {
+        "uniId": uni_id,
+        "pilotStatus": data.get("pilotStatus") or "opening_soon",
+        "checklist": _launch_checklist(db, uni_id, data),
+    }
+
+
+# ------------------------------------------------------------- catalog/sections
+
+
+@router.get("/universities/{uni_id}/catalog")
+async def admin_catalog(
+    uni_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    safety.require_admin(db, user, uni_id)
+    uni_ref = db.collection("universities").document(uni_id)
+    if not uni_ref.get().exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    courses = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in uni_ref.collection("courses").stream()
+    ]
+    sections = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in uni_ref.collection("sections").stream()
+    ]
+    for section in sections:
+        section["cohortId"] = cohort_id_of(section["id"], section.get("courseId"))
+        section["memberCount"] = len(section.get("members") or [])
+        section["crName"] = cr_claims.user_name(db, section.get("crUid"))
+    courses.sort(key=lambda c: c.get("code") or c["id"])
+    sections.sort(key=lambda s: s["id"])
+    return {"courses": courses, "sections": sections}
+
+
+@router.post("/universities/{uni_id}/courses")
+async def upsert_course(
+    uni_id: str,
+    req: CourseUpsertRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    safety.require_admin(db, user, uni_id)
+    uni_ref = db.collection("universities").document(uni_id)
+    if not uni_ref.get().exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    course_id = _slugify(req.code)
+    doc = {
+        "id": course_id,
+        "code": req.code.strip().upper(),
+        "title": req.title.strip(),
+        "department": req.department.strip(),
+        "creditHours": req.creditHours,
+        "semester": req.semester,
+        "uniId": uni_id,
+        "active": req.active,
+        "updatedAt": utc_now(),
+        "updatedBy": user.uid,
+    }
+    uni_ref.collection("courses").document(course_id).set(doc, merge=True)
+    safety.audit(
+        db,
+        actor_uid=user.uid,
+        action="admin.course_upsert",
+        uni_id=uni_id,
+        target_type="course",
+        target_id=course_id,
+    )
+    return {"course": doc}
+
+
+@router.post("/universities/{uni_id}/sections")
+async def upsert_section(
+    uni_id: str,
+    req: SectionUpsertRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    safety.require_admin(db, user, uni_id)
+    uni_ref = db.collection("universities").document(uni_id)
+    if not uni_ref.get().exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    course_snap = uni_ref.collection("courses").document(req.courseId).get()
+    if not course_snap.exists:
+        raise HTTPException(status_code=400, detail="Course not found in this catalog.")
+    course = course_snap.to_dict() or {}
+    section_id = f"{_slugify(req.name)}-{req.courseId}"
+    ref = uni_ref.collection("sections").document(section_id)
+    existing = ref.get()
+    doc: dict[str, Any] = {
+        "id": section_id,
+        "uniId": uni_id,
+        "name": req.name.strip().upper(),
+        "sectionCode": (req.sectionCode or req.name).strip().upper(),
+        "degree": req.degree.strip(),
+        "semester": req.semester,
+        "courseId": req.courseId,
+        "courseCode": course.get("code", req.courseId),
+        "courseTitle": course.get("title", req.courseId),
+        "archived": req.archived,
+        "updatedAt": utc_now(),
+        "updatedBy": user.uid,
+    }
+    if not existing.exists:
+        doc["crUid"] = None
+        doc["members"] = []
+    ref.set(doc, merge=True)
+    safety.audit(
+        db,
+        actor_uid=user.uid,
+        action="admin.section_upsert",
+        uni_id=uni_id,
+        target_type="section",
+        target_id=section_id,
+    )
+    return {"section": doc}
+
+
+# ------------------------------------------------------------------ CR admin
+
+
+@router.post("/cr")
+async def admin_set_cr(
+    req: AdminCrRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Admin override: assign or revoke a cohort CR, audited."""
+    safety.require_admin(db, user, req.uniId)
+    sections = cr_claims.cohort_sections(db, req.uniId, req.cohortId)
+    if not sections:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    if req.crUid is not None and req.crUid not in cr_claims.cohort_members(sections):
+        raise HTTPException(
+            status_code=400, detail="The CR must be a member of this section."
+        )
+    result = cr_claims.set_cohort_cr(
+        db,
+        uni_id=req.uniId,
+        cohort_id=req.cohortId,
+        cr_uid=req.crUid,
+        actor_uid=user.uid,
+        action="cr.admin_override" if req.crUid else "cr.admin_revoke",
+        details={"reason": req.reason},
+    )
+    return {"updated": True, **result}
+
+
+@router.get("/cr/claims")
+async def admin_cr_claims(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user, uni_id)
+    claims = []
+    for snap in (
+        db.collection(cr_claims.CR_CLAIMS)
+        .where(filter=FieldFilter("status", "==", "pending"))
+        .stream()
+    ):
+        data = snap.to_dict() or {}
+        if uni_id and data.get("uniId") != uni_id:
+            continue
+        if not _scope_allows(scope, data.get("uniId")):
+            continue
+        claims.append(cr_claims.public_claim(db, {"id": snap.id, **data}, user.uid))
+    claims.sort(key=lambda c: c.get("createdAt") or "")
+    return {"claims": claims}
+
+
+@router.post("/cr/claims/{claim_id}/approve")
+async def admin_approve_cr_claim(
+    claim_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    ref = db.collection(cr_claims.CR_CLAIMS).document(claim_id)
+    snap = ref.get()
+    claim = snap.to_dict() if snap.exists else None
+    if not claim or claim.get("status") != "pending":
+        raise HTTPException(status_code=404, detail="CR claim not found.")
+    safety.require_admin(db, user, claim.get("uniId"))
+    result = cr_claims.approve_claim(
+        db, {"id": claim_id, **claim}, actor_uid=user.uid, source="admin_approval"
+    )
+    return {"claim": cr_claims.public_claim(db, result["claim"], user.uid)}
+
+
+@router.post("/cr/claims/{claim_id}/reject")
+async def admin_reject_cr_claim(
+    claim_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    ref = db.collection(cr_claims.CR_CLAIMS).document(claim_id)
+    snap = ref.get()
+    claim = snap.to_dict() if snap.exists else None
+    if not claim or claim.get("status") != "pending":
+        raise HTTPException(status_code=404, detail="CR claim not found.")
+    safety.require_admin(db, user, claim.get("uniId"))
+    ref.update(
+        {"status": "rejected", "decidedAt": utc_now(), "decisionSource": "admin_rejection"}
+    )
+    safety.audit(
+        db,
+        actor_uid=user.uid,
+        action="cr.claim_rejected",
+        uni_id=claim.get("uniId"),
+        target_type="cohort",
+        target_id=claim.get("cohortId"),
+        details={"claimId": claim_id},
+    )
+    return {"rejected": True}
+
+
+@router.get("/cr/stale")
+async def stale_cr_review(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """CR assignments that look stale and need a human decision."""
+    scope = safety.require_admin(db, user, uni_id)
+    stale = []
+    uni_ids = [uni_id] if uni_id else [
+        s.id for s in db.collection("universities").stream() if _scope_allows(scope, s.id)
+    ]
+    for current_uni in uni_ids:
+        sections = cr_claims.cohort_sections_all(db, current_uni)
+        by_cohort: dict[str, list[dict[str, Any]]] = {}
+        for section in sections:
+            by_cohort.setdefault(
+                cohort_id_of(section["id"], section.get("courseId")), []
+            ).append(section)
+        for cohort, cohort_sections in sorted(by_cohort.items()):
+            cr_uid = cr_claims.current_cr_uid(cohort_sections)
+            reasons = []
+            if cr_uid:
+                snap = db.collection("users").document(cr_uid).get()
+                cr_profile = snap.to_dict() if snap.exists else None
+                if not cr_profile or not cr_profile.get("onboarded"):
+                    reasons.append("CR account is missing or not onboarded")
+                else:
+                    if cr_uid not in cr_claims.cohort_members(cohort_sections):
+                        reasons.append("CR is not a member of the section")
+                    section_semesters = {
+                        s.get("semester") for s in cohort_sections if s.get("semester")
+                    }
+                    if (
+                        section_semesters
+                        and cr_profile.get("semester") not in section_semesters
+                    ):
+                        reasons.append(
+                            f"CR is in semester {cr_profile.get('semester')}, "
+                            f"section is semester {sorted(section_semesters)}"
+                        )
+                    if cr_profile.get("uniId") != current_uni:
+                        reasons.append("CR belongs to another university")
+                if all(s.get("archived") for s in cohort_sections):
+                    reasons.append("Section is archived but still has a CR")
+            if reasons:
+                stale.append(
+                    {
+                        "uniId": current_uni,
+                        "cohortId": cohort,
+                        "crUid": cr_uid,
+                        "crName": cr_claims.user_name(db, cr_uid),
+                        "reasons": reasons,
+                    }
+                )
+    # Legacy role-only CR labels grant nothing now; list them for cleanup.
+    legacy = []
+    for snap in (
+        db.collection("users")
+        .where(filter=FieldFilter("role", "==", "cr"))
+        .stream()
+    ):
+        data = snap.to_dict() or {}
+        if not _scope_allows(scope, data.get("uniId")):
+            continue
+        if uni_id and data.get("uniId") != uni_id:
+            continue
+        is_recorded_cr = False
+        if data.get("uniId"):
+            is_recorded_cr = any(
+                s.get("crUid") == snap.id
+                for s in cr_claims.cohort_sections_all(db, data["uniId"])
+            )
+        if not is_recorded_cr:
+            legacy.append(
+                {
+                    "uid": snap.id,
+                    "name": data.get("name"),
+                    "uniId": data.get("uniId"),
+                    "reason": "Profile says CR but no section records them; the label alone grants nothing",
+                }
+            )
+    return {"stale": stale, "legacyRoleOnly": legacy}
+
+
+# ------------------------------------------------------------ moderation queue
+
+
+@router.get("/reports")
+async def moderation_queue(
+    status_filter: Optional[str] = Query(default="pending", alias="status"),
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user, uni_id)
+    reports = []
+    for snap in db.collection(safety.REPORTS).stream():
+        data = snap.to_dict() or {}
+        if uni_id and data.get("uniId") != uni_id:
+            continue
+        if not _scope_allows(scope, data.get("uniId")):
+            continue
+        normalized = _normalize_report(snap.id, data)
+        if status_filter and normalized["status"] != status_filter:
+            continue
+        reports.append(normalized)
+    reports.sort(
+        key=lambda r: (r.get("priority") != "urgent", r.get("createdAt") or "")
+    )
+    return {
+        "reports": reports,
+        "responseExpectation": safety.response_expectation(),
+        "urgentResponseExpectation": safety.response_expectation(urgent=True),
+    }
+
+
+def _remove_reported_content(db: Any, report: dict[str, Any]) -> str:
+    target_type = report.get("targetType")
+    target_id = report.get("targetId")
+    parent_id = report.get("parentId")
+    if not target_id:
+        return "No content was attached to this report."
+    if target_type == "post":
+        ref = db.collection("posts").document(target_id)
+        for snap in ref.collection("comments").stream():
+            snap.reference.delete()
+        ref.delete()
+        return "Post and its comments removed."
+    if target_type == "comment" and parent_id:
+        db.collection("posts").document(parent_id).collection("comments").document(
+            target_id
+        ).delete()
+        return "Comment removed."
+    if target_type == "room":
+        ref = db.collection("rooms").document(target_id)
+        if ref.get().exists:
+            ref.update({"archived": True, "archivedAt": utc_now()})
+        return "Room closed."
+    if target_type == "room_message" and parent_id:
+        db.collection("rooms").document(parent_id).collection("messages").document(
+            target_id
+        ).delete()
+        return "Room message removed."
+    if target_type == "section_note":
+        db.collection("notesHub").document(target_id).delete()
+        return "Section note removed."
+    if target_type == "vault_item":
+        ref = db.collection(VAULT).document(target_id)
+        snap = ref.get()
+        if snap.exists:
+            # Unshare rather than delete the owner's material.
+            ref.update({"visibility": "private", "sectionId": None, "updatedAt": utc_now()})
+            for chunk in (
+                db.collection("chunks")
+                .where(filter=FieldFilter("itemId", "==", target_id))
+                .stream()
+            ):
+                chunk.reference.update({"visibility": "private", "sectionId": None})
+        return "Vault item unshared back to private."
+    if target_type == "direct_message" and parent_id:
+        db.collection("directThreads").document(parent_id).collection(
+            "messages"
+        ).document(target_id).delete()
+        return "Direct message removed."
+    if target_type == "profile":
+        ref = db.collection("users").document(target_id)
+        snap = ref.get()
+        if snap.exists:
+            data = snap.to_dict() or {}
+            privacy = dict(data.get("privacy") or {})
+            privacy["profileVisibility"] = "private"
+            ref.update({"privacy": privacy, "updatedAt": utc_now()})
+        return "Profile set to private."
+    if target_type == "deadline":
+        db.collection("deadlines").document(target_id).delete()
+        return "Deadline removed."
+    if target_type == "group":
+        ref = db.collection("groups").document(target_id)
+        if ref.get().exists:
+            ref.update({"archived": True, "archivedAt": utc_now()})
+        return "Group closed."
+    return "No removable content for this target type."
+
+
+@router.post("/reports/{report_id}/resolve")
+async def resolve_report(
+    report_id: str,
+    req: ResolveReportRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    ref = db.collection(safety.REPORTS).document(report_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    safety.require_admin(db, user, data.get("uniId"))
+    report = _normalize_report(report_id, data)
+    outcome = ""
+    if req.action == "remove_content":
+        outcome = _remove_reported_content(db, report)
+    elif req.action in ("warn", "restrict_sharing", "unrestrict_sharing"):
+        reported_uid = report.get("reportedUid")
+        if reported_uid:
+            if req.action == "restrict_sharing":
+                db.collection("users").document(reported_uid).update(
+                    {"sharingRestricted": True, "updatedAt": utc_now()}
+                )
+                outcome = "Sharing restricted for the reported student."
+            elif req.action == "unrestrict_sharing":
+                db.collection("users").document(reported_uid).update(
+                    {"sharingRestricted": False, "updatedAt": utc_now()}
+                )
+                outcome = "Sharing restriction lifted."
+            else:
+                outcome = "Warning sent to the reported student."
+            from app.services.tracker_service import create_direct_notification
+
+            create_direct_notification(
+                db,
+                uid=reported_uid,
+                uni_id=data.get("uniId"),
+                title="Moderation notice",
+                body=(
+                    req.note.strip()
+                    or "A moderator reviewed content you shared. Please keep shared material respectful and your own work."
+                ),
+                urgency="high",
+                category="moderation",
+            )
+    else:
+        outcome = "Report dismissed after review."
+    resolution = {
+        "action": req.action,
+        "note": req.note.strip(),
+        "outcome": outcome,
+        "resolvedBy": user.uid,
+        "resolvedAt": utc_now(),
+    }
+    ref.update({"status": "resolved", "resolution": resolution})
+    safety.audit(
+        db,
+        actor_uid=user.uid,
+        action=f"report.{req.action}",
+        uni_id=data.get("uniId"),
+        target_type=report.get("targetType"),
+        target_id=report.get("targetId"),
+        details={"reportId": report_id, "note": req.note.strip(), "outcome": outcome},
+    )
+    return {"report": {**report, "status": "resolved", "resolution": resolution}}
+
+
+@router.get("/audit")
+async def audit_log(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    limit: int = Query(default=100, ge=1, le=300),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user, uni_id)
+    entries = []
+    for snap in db.collection(safety.AUDIT_LOG).stream():
+        data = snap.to_dict() or {}
+        if uni_id and data.get("uniId") != uni_id:
+            continue
+        if not _scope_allows(scope, data.get("uniId")):
+            continue
+        entries.append({"id": snap.id, **data})
+    entries.sort(key=lambda e: e.get("createdAt") or "", reverse=True)
+    return {"entries": entries[:limit]}

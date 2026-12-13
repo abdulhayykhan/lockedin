@@ -24,6 +24,7 @@ from app.models.collaboration import (
     RevokeInviteLinkRequest,
 )
 from app.services import storage, text_extract, tracker_service
+from app.services import safety
 from app.services.vault_store import load_profile
 from app.rate_limit import enforce_llm_rate_limit
 
@@ -53,6 +54,14 @@ def _get_group_or_403(db: Any, group_id: str, uid: str, uni_id: str) -> tuple[An
     if uid not in (data.get("members") or []):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this group.")
     return ref, {"id": snap.id, **data}
+
+
+def _assert_group_writable(group: dict[str, Any], uid: str) -> None:
+    if group.get("archived") or uid in (group.get("archivedMemberUids") or []):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This group is archived from a previous semester and is read-only.",
+        )
 
 
 def _load_member_profiles(db: Any, member_uids: list[str]) -> list[dict[str, Any]]:
@@ -96,7 +105,8 @@ async def create_group(
             .stream()
         )
         if matches and matches[0].id not in member_uids:
-            member_uids.append(matches[0].id)
+            if not safety.is_blocked_either(db, user.uid, matches[0].id):
+                member_uids.append(matches[0].id)
 
     now = utc_now()
     ref = db.collection("groups").document()
@@ -162,6 +172,7 @@ async def invite_member(
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    _assert_group_writable(group, user.uid)
 
     target_uid = req.uid
     if not target_uid and req.email:
@@ -183,6 +194,7 @@ async def invite_member(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invited student must belong to the same university.",
         )
+    safety.assert_not_blocked(db, user.uid, target_uid)
 
     ref.update({"members": firestore.ArrayUnion([target_uid]), "updatedAt": utc_now()})
     if target_uid not in group["members"]:
@@ -302,6 +314,9 @@ async def accept_invite_link(
     group = snap.to_dict() if snap.exists else None
     if not group or group.get("uniId") != uni_id:
         raise HTTPException(status_code=404, detail="Group not found.")
+    if group.get("archived"):
+        raise HTTPException(status_code=410, detail="This group is archived.")
+    safety.assert_not_blocked(db, user.uid, group.get("createdBy"))
     members = list(group.get("members") or [])
     already_member = user.uid in members
     if not already_member:
@@ -323,6 +338,7 @@ async def split_group_brief(
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    _assert_group_writable(group, user.uid)
     settings = get_settings()
 
     parts: list[types.Part] = []
@@ -426,6 +442,7 @@ async def update_group_task(
     """Update a group task's status or assigned owner."""
     profile = load_profile(db, user.uid)
     ref, group = _get_group_or_403(db, group_id, user.uid, profile["uniId"])
+    _assert_group_writable(group, user.uid)
     t_ref = ref.collection("tasks").document(task_id)
     snap = t_ref.get()
     data = snap.to_dict() if snap.exists else None
@@ -456,6 +473,7 @@ async def nudge_inactive_members(
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    _assert_group_writable(group, user.uid)
     tasks = [s.to_dict() or {} for s in ref.collection("tasks").stream()]
     pending_by_owner: dict[str, list[str]] = {}
     for t in tasks:

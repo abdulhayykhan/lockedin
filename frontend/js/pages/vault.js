@@ -250,6 +250,12 @@ function itemRow(item) {
     item.contributorName
       ? `<span class="pill">${item.visibility === "private" ? "Added by" : "Shared by"} ${escapeHtml(item.contributorName)}</span>`
       : "",
+    item.semester ? `<span class="pill">Semester ${escapeHtml(item.semester)}</span>` : "",
+    item.kind === "link" && item.linkStatus === "reference_only"
+      ? `<span class="pill pill-warn">Reference only, not read by the tutor</span>`
+      : item.kind === "link" && item.linkStatus === "fetched"
+        ? `<span class="pill">Link read and summarized</span>`
+        : "",
   ].join("");
   const kind = item.kind === "file" ? formatBytes(item.sizeBytes) : item.kind === "link" ? "Link" : "Note";
   return `<li class="vault-item" data-id="${escapeHtml(item.id)}">
@@ -650,3 +656,33 @@ async function init() {
 }
 
 init();
+
+
+async function initVaultSearch() {
+  const form = document.getElementById("vault-search-form");
+  if (!form) return;
+  const results = document.getElementById("vault-search-results");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("vault-search-q").value.trim();
+    if (!q) return;
+    const includeArchive = document.getElementById("vault-search-archive").checked;
+    results.innerHTML = `<p class="status-text">Searching your material across semesters...</p>`;
+    try {
+      const res = await apiFetch(`/api/vault/search?q=${encodeURIComponent(q)}&includeArchive=${includeArchive}`);
+      results.innerHTML = `
+        <p class="status-text">${escapeHtml(res.ordering || "")}</p>
+        ${(res.groups || []).length
+          ? res.groups.map((g) => `
+              <div class="card stack" style="background:var(--bg);">
+                <strong>${escapeHtml(g.primary.title || "Untitled")}</strong>
+                <small>${escapeHtml(g.primary.courseId || "")}${g.primary.semester ? `, semester ${escapeHtml(g.primary.semester)}` : ""} • ${escapeHtml(g.primary.visibility)} • shared by ${escapeHtml(g.contributors.join(", ") || "you")}${g.duplicateCount ? ` • ${g.duplicateCount} older version(s) kept` : ""}</small>
+                ${g.primary.linkSummary ? `<p class="status-text">${escapeHtml(g.primary.linkSummary)}</p>` : ""}
+              </div>`).join("")
+          : `<p class="status-text">No matches you can access. Private material from other students is never searched.</p>`}`;
+    } catch (err) {
+      results.innerHTML = `<p class="status-text">${escapeHtml(err.message)}</p>`;
+    }
+  });
+}
+initVaultSearch();
