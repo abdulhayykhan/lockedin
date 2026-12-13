@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -21,7 +21,7 @@ function when(iso) {
 function fillFilter(select, values, allLabel) {
   if (!select) return;
   const current = select.value;
-  select.innerHTML = `<option value="">${allLabel}</option>` +
+  select.innerHTML = `<option value="">${escapeHtml(allLabel)}</option>` +
     values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
   select.value = values.includes(current) ? current : "";
 }
@@ -54,7 +54,7 @@ async function loadRuns() {
                     ? `<button class="btn btn-secondary btn-small" data-undo-run="${escapeHtml(r.id)}">Undo</button>`
                     : ""
                 }
-                ${r.deepLink ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(r.deepLink.href)}">${escapeHtml(r.deepLink.label)}</a>` : ""}
+                ${r.deepLink ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(safeHref(r.deepLink.href, "dashboard.html"))}">${escapeHtml(r.deepLink.label)}</a>` : ""}
               </div>
             </article>
           `
@@ -79,14 +79,25 @@ async function loadRuns() {
   });
 }
 
+async function loadRunsWithState() {
+  try {
+    await loadRuns();
+  } catch (err) {
+    runsList.innerHTML = `<p class="status-text status-error">Could not load your activity: ${escapeHtml(err.message)}. <button class="btn btn-secondary btn-small" type="button" data-runs-retry>Try again</button></p>`;
+    runsList.querySelector("[data-runs-retry]")?.addEventListener("click", () => {
+      loadRunsWithState().catch(reportAsyncError);
+    });
+  }
+}
+
 async function init() {
   const ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
-  await loadRuns();
+  await loadRunsWithState();
 }
 
-refreshBtn?.addEventListener("click", loadRuns);
-filterAgent?.addEventListener("change", loadRuns);
-filterType?.addEventListener("change", loadRuns);
+refreshBtn?.addEventListener("click", () => { loadRunsWithState().catch(reportAsyncError); });
+filterAgent?.addEventListener("change", () => { loadRunsWithState().catch(reportAsyncError); });
+filterType?.addEventListener("change", () => { loadRunsWithState().catch(reportAsyncError); });
 
-init();
+init().catch(reportAsyncError);

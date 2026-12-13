@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
 import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
@@ -29,10 +29,32 @@ let activeQuiz = null;
 let coverageByCourse = new Map();
 let confirmedExams = [];
 
+function renderCoverageError(err) {
+  const summary = document.getElementById("coverage-summary");
+  const list = document.getElementById("coverage-list");
+  if (!summary || !list) return;
+  coverageByCourse = new Map();
+  summary.textContent = `Could not check your material coverage: ${err?.message || "request failed"}. The tutor may still work, but this check did not load.`;
+  summary.className = "status-text status-error";
+  list.innerHTML = `<button class="btn btn-secondary btn-small" type="button" data-coverage-retry>Try again</button>`;
+  list.querySelector("[data-coverage-retry]")?.addEventListener("click", () => {
+    loadCoverage().catch(reportAsyncError);
+  });
+}
+
+async function loadCoverage() {
+  try {
+    renderCoverage(await apiFetch("/api/study/coverage"));
+  } catch (err) {
+    renderCoverageError(err);
+  }
+}
+
 function renderCoverage(coverage) {
   const summary = document.getElementById("coverage-summary");
   const list = document.getElementById("coverage-list");
   if (!summary || !list) return;
+  summary.className = "status-text";
   coverageByCourse = new Map((coverage.courses || []).map((c) => [c.courseId, c]));
   summary.textContent = coverage.totalCourses
     ? `${coverage.coursesWithMaterial} of ${coverage.totalCourses} courses have material. The tutor and quizzes answer from this material and show their sources.`
@@ -46,7 +68,7 @@ function renderCoverage(coverage) {
       return `
         <div class="source-chip">
           <strong>${escapeHtml(c.code)} ${escapeHtml(c.title)}</strong>
-          <span class="badge">${c.hasMaterial ? `${c.totalItems} item(s)` : "No material yet"}</span><br />
+          <span class="badge">${c.hasMaterial ? `${escapeHtml(c.totalItems)} item(s)` : "No material yet"}</span><br />
           <small style="color:var(--muted)">${escapeHtml(detail)}</small>
           ${c.hasMaterial ? "" : `<br /><a href="vault.html">Upload material for ${escapeHtml(c.code)}</a>`}
         </div>`;
@@ -118,12 +140,12 @@ function renderQuiz(quiz) {
       const resultEl = document.getElementById("quiz-result");
       resultEl.innerHTML = `
         <div class="card" style="background: var(--bg);">
-          <strong>Score: ${attempt.correctCount}/${attempt.totalQuestions} (${attempt.scorePct}%)</strong><br />
+          <strong>Score: ${escapeHtml(attempt.correctCount)}/${escapeHtml(attempt.totalQuestions)} (${escapeHtml(attempt.scorePct)}%)</strong><br />
           <small style="color: var(--muted);">Weak topics: ${escapeHtml((attempt.weakTopics || []).join(", ") || "None!")}</small>
         </div>
       `;
       showToast(`You scored ${attempt.scorePct}%`, "success");
-      loadWeakTopics().catch(() => {});
+      loadWeakTopics().catch(reportAsyncError);
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -144,7 +166,7 @@ function renderWeakTopics(courses) {
                 <button type="button" class="btn btn-secondary btn-small"
                   data-requiz-course="${escapeHtml(course.courseId)}"
                   data-requiz-topic="${escapeHtml(t.topic)}">Re-quiz</button>
-                <a class="btn btn-ghost btn-small" href="${escapeHtml(t.planHref)}">Plan</a>
+                <a class="btn btn-ghost btn-small" href="${escapeHtml(safeHref(t.planHref, "study.html"))}">Plan</a>
               </span>
             </div>`).join("")}
         </div>`).join("")
@@ -189,7 +211,7 @@ async function loadExamPlans() {
       (p) => `
         <div class="card stack" style="background: var(--bg);">
           <div class="nav-actions" style="justify-content: space-between;">
-            <strong>${escapeHtml(p.courseLabel)} — ${escapeHtml(p.examTitle)}</strong>
+            <strong>${escapeHtml(p.courseLabel)}, ${escapeHtml(p.examTitle)}</strong>
             <span class="badge">Exam: ${escapeHtml(p.examDate)}</span>
           </div>
           <p style="margin:0;color:var(--muted);">${escapeHtml(p.summary)}</p>
@@ -213,6 +235,25 @@ async function loadExamPlans() {
       `
     )
     .join("");
+  examPlansEl.querySelectorAll("[data-revision-plan]").forEach((cb) => {
+    cb.addEventListener("change", async () => {
+      const planId = cb.dataset.revisionPlan;
+      const day = cb.dataset.revisionDay;
+      cb.disabled = true;
+      try {
+        await apiFetch(
+          `/api/study/exam-prep/${encodeURIComponent(planId)}/days/${encodeURIComponent(day)}`,
+          { method: "PATCH", body: JSON.stringify({ done: cb.checked }) }
+        );
+        showToast(cb.checked ? "Revision day done" : "Revision day reopened", "success");
+        await loadExamPlans();
+      } catch (err) {
+        cb.checked = !cb.checked;
+        showToast(`Could not save revision progress: ${err.message}`, "error");
+        cb.disabled = false;
+      }
+    });
+  });
 }
 
 async function init() {
@@ -230,19 +271,33 @@ async function init() {
   if (params.get("action") === "quiz") {
     document.getElementById("gen-quiz-btn")?.focus();
   }
-  renderAiBudget();
-  loadWeakTopics().catch(() => {});
+  renderAiBudget().catch(reportAsyncError);
+  loadWeakTopics().catch(reportAsyncError);
 
   const twoWeeksOut = new Date(Date.now() + 14 * 86400 * 1000).toISOString().slice(0, 10);
   examDate.value = twoWeeksOut;
 
-  const [quizRes, coverageRes] = await Promise.all([
+  const [quizResult, coverageResult, plansResult] = await Promise.allSettled([
     apiFetch("/api/study/quizzes"),
-    apiFetch("/api/study/coverage").catch(() => ({ courses: [], totalCourses: 0, coursesWithMaterial: 0 })),
+    apiFetch("/api/study/coverage"),
     loadExamPlans(),
   ]);
-  renderCoverage(coverageRes);
-  renderQuiz((quizRes.quizzes || [])[0] || null);
+  if (coverageResult.status === "fulfilled") renderCoverage(coverageResult.value);
+  else renderCoverageError(coverageResult.reason);
+  if (quizResult.status === "fulfilled") {
+    renderQuiz((quizResult.value.quizzes || [])[0] || null);
+  } else {
+    quizStage.innerHTML = `<p class="status-text status-error">Could not load your quizzes: ${escapeHtml(quizResult.reason?.message || "request failed")}. <button class="btn btn-secondary btn-small" type="button" data-quiz-retry>Try again</button></p>`;
+    quizStage.querySelector("[data-quiz-retry]")?.addEventListener("click", () => {
+      init().catch(reportAsyncError);
+    });
+  }
+  if (plansResult.status === "rejected") {
+    examPlansEl.innerHTML = `<p class="status-text status-error">Could not load your revision plans: ${escapeHtml(plansResult.reason?.message || "request failed")}. <button class="btn btn-secondary btn-small" type="button" data-plans-retry>Try again</button></p>`;
+    examPlansEl.querySelector("[data-plans-retry]")?.addEventListener("click", () => {
+      loadExamPlans().catch(reportAsyncError);
+    });
+  }
 }
 
 tutorForm?.addEventListener("submit", async (e) => {
@@ -403,7 +458,13 @@ function renderAssistantMessages(messages) {
 
 async function loadAssistantConversations(selectId = assistantConversationId) {
   if (!assistantConversations) return;
-  const res = await apiFetch("/api/assistant/conversations").catch(() => ({ conversations: [] }));
+  let res;
+  try {
+    res = await apiFetch("/api/assistant/conversations");
+  } catch (err) {
+    showToast(`Could not load assistant conversations: ${err.message}`, "error");
+    res = { conversations: [] };
+  }
   assistantConversations.innerHTML =
     `<option value="">New conversation</option>` +
     (res.conversations || [])
@@ -418,7 +479,15 @@ async function loadAssistantConversations(selectId = assistantConversationId) {
 
 async function initAssistant() {
   if (!assistantForm) return;
-  const status = await apiFetch("/api/assistant/status").catch(() => null);
+  let status = null;
+  try {
+    status = await apiFetch("/api/assistant/status");
+  } catch (err) {
+    if (assistantKeyStatus) {
+      assistantKeyStatus.textContent = `Could not check which AI key will answer: ${err.message}`;
+      assistantKeyStatus.className = "status-text status-error";
+    }
+  }
   renderAssistantKeyStatus(status);
   await loadAssistantConversations(null);
   renderAssistantMessages([]);
@@ -512,4 +581,4 @@ assistantForm?.addEventListener("submit", async (e) => {
   }
 });
 
-init().then(() => initAssistant()).catch(() => {});
+init().then(() => initAssistant()).catch(reportAsyncError);

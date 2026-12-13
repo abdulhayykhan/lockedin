@@ -7,7 +7,7 @@ import {
   verifyUniversitySignInCode,
   waitForAuthState,
 } from "../lib/auth.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 import { pendingInvitePath } from "../lib/invite.js";
 
 initTheme();
@@ -107,7 +107,7 @@ function setMode(nextMode) {
 }
 
 async function init() {
-  loadSupportedUniversities();
+  loadSupportedUniversities().catch(reportAsyncError);
 
   // Keep supporting returning from a Firebase email link if one was used
   try {
@@ -325,7 +325,7 @@ form?.addEventListener("submit", async (e) => {
   }
 });
 
-verifyCodeBtn?.addEventListener("click", verifyCode);
-resendCodeBtn?.addEventListener("click", requestCode);
+verifyCodeBtn?.addEventListener("click", () => { verifyCode().catch(reportAsyncError); });
+resendCodeBtn?.addEventListener("click", () => { requestCode().catch(reportAsyncError); });
 
-init();
+init().catch(reportAsyncError);

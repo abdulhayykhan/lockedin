@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -13,7 +13,7 @@ let view = "all";
 
 async function loadPosts() {
   const order = document.getElementById("feed-order")?.value || "newest";
-  const res = await apiFetch(`/api/social/posts?view=${view}&order=${order}`);
+  const res = await apiFetch(`/api/social/posts?view=${encodeURIComponent(view)}&order=${encodeURIComponent(order)}`);
   const posts = res.posts || [];
   const orderingEl = document.getElementById("feed-ordering");
   if (orderingEl) orderingEl.textContent = res.ordering || "Newest first. No hidden ranking.";
@@ -31,8 +31,8 @@ async function loadPosts() {
               </div>
               <p style="margin:0;white-space:pre-wrap;">${escapeHtml(p.content)}</p>
               <div class="nav-actions">
-                <button class="btn btn-secondary" data-like="${escapeHtml(p.id)}">Like (${(p.likes || []).length})</button>
-                <button class="btn btn-secondary" data-save="${escapeHtml(p.id)}">${(p.saves || []).includes(ctx.user.uid) ? "Saved" : "Save"} (${(p.saves || []).length})</button>
+                <button class="btn btn-secondary" data-like="${escapeHtml(p.id)}">Like (${escapeHtml((p.likes || []).length)})</button>
+                <button class="btn btn-secondary" data-save="${escapeHtml(p.id)}">${(p.saves || []).includes(ctx.user.uid) ? "Saved" : "Save"} (${escapeHtml((p.saves || []).length)})</button>
                 ${
                   p.uid === ctx.user.uid
                     ? `<button class="btn btn-ghost" data-delete-post="${escapeHtml(p.id)}">Delete</button>`
@@ -64,30 +64,38 @@ async function loadPosts() {
   const reload = () => loadPosts().catch((err) => showToast(err.message, "error"));
   postsList.querySelectorAll("[data-like]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(`/api/social/posts/${encodeURIComponent(b.dataset.like)}/like`, { method: "POST" });
-      await reload();
+      try {
+        await apiFetch(`/api/social/posts/${encodeURIComponent(b.dataset.like)}/like`, { method: "POST" });
+        await reload();
+      } catch (err) { showToast(err.message, "error"); }
     })
   );
   postsList.querySelectorAll("[data-save]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(`/api/social/posts/${encodeURIComponent(b.dataset.save)}/save`, { method: "POST" });
-      await reload();
+      try {
+        await apiFetch(`/api/social/posts/${encodeURIComponent(b.dataset.save)}/save`, { method: "POST" });
+        await reload();
+      } catch (err) { showToast(err.message, "error"); }
     })
   );
   postsList.querySelectorAll("[data-delete-post]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!window.confirm("Delete your post and its comments?")) return;
-      await apiFetch(`/api/social/posts/${encodeURIComponent(b.dataset.deletePost)}`, { method: "DELETE" });
-      await reload();
+      try {
+        await apiFetch(`/api/social/posts/${encodeURIComponent(b.dataset.deletePost)}`, { method: "DELETE" });
+        await reload();
+      } catch (err) { showToast(err.message, "error"); }
     })
   );
   postsList.querySelectorAll("[data-delete-comment]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(
-        `/api/social/posts/${encodeURIComponent(b.dataset.post)}/comments/${encodeURIComponent(b.dataset.deleteComment)}`,
-        { method: "DELETE" }
-      );
-      await reload();
+      try {
+        await apiFetch(
+          `/api/social/posts/${encodeURIComponent(b.dataset.post)}/comments/${encodeURIComponent(b.dataset.deleteComment)}`,
+          { method: "DELETE" }
+        );
+        await reload();
+      } catch (err) { showToast(err.message, "error"); }
     })
   );
   postsList.querySelectorAll("[data-comment-form]").forEach((f) =>
@@ -148,4 +156,6 @@ postForm?.addEventListener("submit", async (e) => {
   }
 });
 
-init();
+init().catch((err) => {
+  postsList.innerHTML = `<p class="status-text status-error">Could not load the feed: ${escapeHtml(err.message)}. Reload to try again.</p>`;
+});

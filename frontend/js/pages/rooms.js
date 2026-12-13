@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -22,7 +22,7 @@ async function loadRooms() {
                 <strong>${escapeHtml(r.name)}</strong>
                 <span class="badge">${escapeHtml(r.topic)}</span>
               </div>
-              <small style="color:var(--muted)">${(r.members || []).length} member(s)</small>
+              <small style="color:var(--muted)">${escapeHtml((r.members || []).length)} member(s)</small>
               ${r.agenda ? `<p class="status-text">Agenda: ${escapeHtml(r.agenda)}</p>` : ""}
               ${r.summary ? `<p class="status-text">Summary: ${escapeHtml(r.summary)}</p>` : ""}
               <div class="nav-actions" style="margin-top:0.5rem;">
@@ -43,10 +43,12 @@ async function loadRooms() {
   });
   roomsList.querySelectorAll("[data-leave-room]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      await apiFetch(`/api/social/rooms/${encodeURIComponent(btn.dataset.leaveRoom)}/leave`, { method: "POST" });
-      showToast("Left the room", "success");
-      roomChat.innerHTML = `<h2>Chat</h2><p class="status-text">Join a room to start chatting.</p>`;
-      await loadRooms();
+      try {
+        await apiFetch(`/api/social/rooms/${encodeURIComponent(btn.dataset.leaveRoom)}/leave`, { method: "POST" });
+        showToast("Left the room", "success");
+        roomChat.innerHTML = `<h2>Chat</h2><p class="status-text">Join a room to start chatting.</p>`;
+        await loadRooms();
+      } catch (err) { showToast(err.message, "error"); }
     });
   });
   bindSafetyActions(roomsList, loadRooms);
@@ -89,7 +91,7 @@ async function openRoom(roomId) {
              <label>Summary after the session <textarea id="summary-input" class="textarea" rows="2" maxlength="2000">${escapeHtml(activeRoom.summary || "")}</textarea></label>
              <button class="btn btn-secondary" type="submit" style="width:fit-content;">Save agenda and summary</button>
            </form>` : ""}`;
-  document.getElementById("refresh-chat-btn")?.addEventListener("click", () => openRoom(roomId));
+  document.getElementById("refresh-chat-btn")?.addEventListener("click", () => { openRoom(roomId).catch(reportAsyncError); });
   document.getElementById("room-summary-btn")?.addEventListener("click", async () => {
     const out = document.getElementById("room-summary-out");
     try {
@@ -131,8 +133,10 @@ async function openRoom(roomId) {
   });
   roomChat.querySelectorAll("[data-delete-msg]").forEach((btn) =>
     btn.addEventListener("click", async () => {
-      await apiFetch(`/api/social/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(btn.dataset.deleteMsg)}`, { method: "DELETE" });
-      await openRoom(roomId);
+      try {
+        await apiFetch(`/api/social/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(btn.dataset.deleteMsg)}`, { method: "DELETE" });
+        await openRoom(roomId);
+      } catch (err) { showToast(err.message, "error"); }
     })
   );
   bindSafetyActions(roomChat, () => openRoom(roomId));
@@ -162,4 +166,6 @@ roomForm?.addEventListener("submit", async (e) => {
   } catch (err) { showToast(err.message, "error"); }
 });
 
-init();
+init().catch((err) => {
+  roomsList.innerHTML = `<p class="status-text status-error">Could not load study rooms: ${escapeHtml(err.message)}. Reload to try again.</p>`;
+});

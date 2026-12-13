@@ -3,6 +3,17 @@
    operator configures VAPID keys on the server. No offline caching is
    claimed here. */
 
+/** Only same-origin paths may be opened from a notification. */
+function safeTargetUrl(raw) {
+  try {
+    const url = new URL(String(raw || "dashboard.html"), self.location.origin);
+    if (url.origin !== self.location.origin) return "dashboard.html";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "dashboard.html";
+  }
+}
+
 self.addEventListener("push", (event) => {
   let payload = { title: "lockedin", body: "You have a new update." };
   try {
@@ -15,20 +26,19 @@ self.addEventListener("push", (event) => {
       body: payload.body || "",
       icon: "icons/apple-touch-icon.png",
       badge: "icons/favicon.svg",
-      data: { url: payload.url || "dashboard.html" },
+      data: { url: safeTargetUrl(payload.url) },
     })
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "dashboard.html";
+  const url = safeTargetUrl(event.notification.data && event.notification.data.url);
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       for (const client of windows) {
         if ("focus" in client) {
-          client.navigate(url);
-          return client.focus();
+          return client.navigate(url).then(() => client.focus());
         }
       }
       return clients.openWindow(url);

@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
 import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js";
 import { renderByokPanel } from "../lib/byok.js";
 
@@ -34,7 +34,7 @@ async function loadCr() {
               : "No CR yet. Nobody becomes CR by declaring it: a claim needs 3 classmate approvals or an admin approval."}</p>
             ${(c.claims || []).map((claim) => `
               <div class="nav-actions" style="justify-content:space-between;">
-                <span>${escapeHtml(claim.claimantName)} claimed CR (${claim.approvals} of ${claim.approvalsRequired})</span>
+                <span>${escapeHtml(claim.claimantName)} claimed CR (${escapeHtml(claim.approvals)} of ${escapeHtml(claim.approvalsRequired)})</span>
                 ${claim.isMine
                   ? `<button class="btn btn-ghost" data-cr-withdraw="${escapeHtml(claim.id)}">Withdraw</button>`
                   : claim.approvedByMe
@@ -44,32 +44,40 @@ async function loadCr() {
             <div class="nav-actions">
               ${c.canClaim ? `<button class="btn btn-secondary" data-cr-claim="${escapeHtml(c.cohortId)}">Claim CR role</button>` : ""}
               ${c.isCr ? `<button class="btn btn-ghost" data-cr-resign="${escapeHtml(c.cohortId)}">Resign as CR</button>` : ""}
-              <a class="btn btn-ghost" href="section.html">Open Section Space</a>
+              <a class="btn btn-ghost" href="section.html${c.sectionIds?.[0] ? `?section=${encodeURIComponent(c.sectionIds[0])}` : ""}">Open Section Space</a>
             </div>
           </div>`).join("")
       : `<p class="status-text">Join a section first; CR claims happen inside your own section.</p>`;
     el.querySelectorAll("[data-cr-claim]").forEach((b) =>
       b.addEventListener("click", async () => {
-        await apiFetch("/api/cr/claims", { method: "POST", body: JSON.stringify({ cohortId: b.dataset.crClaim }) });
-        showToast("Claim sent for classmate approval. You are not CR yet.", "success");
-        await loadCr();
+        try {
+          await apiFetch("/api/cr/claims", { method: "POST", body: JSON.stringify({ cohortId: b.dataset.crClaim }) });
+          showToast("Claim sent for classmate approval. You are not CR yet.", "success");
+          await loadCr();
+        } catch (err) { showToast(err.message, "error"); }
       }));
     el.querySelectorAll("[data-cr-approve]").forEach((b) =>
       b.addEventListener("click", async () => {
-        const out = await apiFetch(`/api/cr/claims/${encodeURIComponent(b.dataset.crApprove)}/approve`, { method: "POST" });
-        showToast(out.isCrNow ? "Approved. They are now CR." : "Approval recorded.", "success");
-        await loadCr();
+        try {
+          const out = await apiFetch(`/api/cr/claims/${encodeURIComponent(b.dataset.crApprove)}/approve`, { method: "POST" });
+          showToast(out.isCrNow ? "Approved. They are now CR." : "Approval recorded.", "success");
+          await loadCr();
+        } catch (err) { showToast(err.message, "error"); }
       }));
     el.querySelectorAll("[data-cr-withdraw]").forEach((b) =>
       b.addEventListener("click", async () => {
-        await apiFetch(`/api/cr/claims/${encodeURIComponent(b.dataset.crWithdraw)}/withdraw`, { method: "POST" });
-        await loadCr();
+        try {
+          await apiFetch(`/api/cr/claims/${encodeURIComponent(b.dataset.crWithdraw)}/withdraw`, { method: "POST" });
+          await loadCr();
+        } catch (err) { showToast(err.message, "error"); }
       }));
     el.querySelectorAll("[data-cr-resign]").forEach((b) =>
       b.addEventListener("click", async () => {
         if (!window.confirm("Resign as CR?")) return;
-        await apiFetch("/api/cr/resign", { method: "POST", body: JSON.stringify({ cohortId: b.dataset.crResign }) });
-        await loadCr();
+        try {
+          await apiFetch("/api/cr/resign", { method: "POST", body: JSON.stringify({ cohortId: b.dataset.crResign }) });
+          await loadCr();
+        } catch (err) { showToast(err.message, "error"); }
       }));
   } catch (err) {
     el.innerHTML = `<p class="status-text">${escapeHtml(err.message)}</p>`;
@@ -87,8 +95,8 @@ async function loadPasswordStatus() {
           ? "No password yet. Set one here for faster sign-in."
           : "Set or change your password here.";
     el.textContent += ` ${res.rule || ""}`;
-  } catch {
-    el.textContent = "Set or change your password here (at least 8 characters).";
+  } catch (err) {
+    el.textContent = `Set or change your password here (at least 8 characters). Current status could not be checked: ${err.message}`;
   }
 }
 
@@ -129,8 +137,40 @@ async function loadPreferences() {
     pushEl.innerHTML = `<p class="status-text">${escapeHtml(res.push.blocker || "Push is not switched on yet.")}</p>`;
   } else {
     pushEl.innerHTML = `
-      <p class="status-text">Push is available. ${res.push.subscriptions} device(s) subscribed. Turn on Push per category above, then enable this device.</p>
-      <button id="push-enable" class="btn btn-secondary" type="button" style="width:fit-content;">Enable push on this device</button>`;
+      <p class="status-text">Push is available. ${escapeHtml(res.push.subscriptions)} device(s) subscribed. Turn on Push per category above, then enable this device.</p>
+      <div class="nav-actions">
+        <button id="push-enable" class="btn btn-secondary" type="button" style="width:fit-content;">Enable push on this device</button>
+        <button id="push-disable" class="btn btn-ghost" type="button" style="width:fit-content;">Disable push on this device</button>
+      </div>
+      <p class="status-text" id="push-device-status" aria-live="polite"></p>`;
+    document.getElementById("push-disable")?.addEventListener("click", async (event) => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+          throw new Error("This browser does not support Web Push, so there is nothing to disable here.");
+        }
+        const registration = await navigator.serviceWorker.getRegistration("sw.js")
+          || await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          showToast("Push is not enabled on this device", "info");
+          return;
+        }
+        const json = subscription.toJSON();
+        await apiFetch("/api/notifications/push/unsubscribe", {
+          method: "POST",
+          body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+        });
+        await subscription.unsubscribe();
+        showToast("Push disabled on this device", "success");
+        await loadPreferences();
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
     document.getElementById("push-enable")?.addEventListener("click", async () => {
       try {
         if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
@@ -185,7 +225,13 @@ function rolloverPayload() {
 
 async function loadReport() {
   const el = document.getElementById("semester-report");
-  const res = await apiFetch("/api/rollover/report").catch(() => ({ report: null }));
+  let res;
+  try {
+    res = await apiFetch("/api/rollover/report");
+  } catch (err) {
+    el.innerHTML = `<p class="status-text status-error">Could not load your semester report: ${escapeHtml(err.message)}.</p>`;
+    return;
+  }
   const report = res.report;
   if (!report) {
     el.innerHTML = `<p class="status-text">No semester report yet. Reports are queued and rate-aware, and publishing highlights is opt-in.</p>`;
@@ -203,7 +249,7 @@ async function loadReport() {
       ${(d.weakTopicsCarried || []).length ? `<small>Weak topics carried forward: ${escapeHtml(d.weakTopicsCarried.join(", "))}</small>` : ""}
       ${(d.carryForwardSuggestions || []).map((s) => `
         <div class="nav-actions" style="justify-content:space-between;">
-          <a href="${escapeHtml(s.href || "#")}">${escapeHtml(s.label)}</a>
+          <a href="${escapeHtml(safeHref(s.href, "dashboard.html"))}">${escapeHtml(s.label)}</a>
           <button class="btn btn-ghost" data-dismiss-suggestion="${escapeHtml(s.id)}">Dismiss</button>
         </div>`).join("")}
       <label><input id="report-publish" type="checkbox" ${report.publishHighlights ? "checked" : ""} />
@@ -217,30 +263,39 @@ async function loadReport() {
     </div>`;
   el.querySelectorAll("[data-dismiss-suggestion]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(`/api/rollover/report/${encodeURIComponent(report.id)}`, {
-        method: "PATCH", body: JSON.stringify({ dismissSuggestionId: b.dataset.dismissSuggestion }),
-      });
-      await loadReport();
+      try {
+        await apiFetch(`/api/rollover/report/${encodeURIComponent(report.id)}`, {
+          method: "PATCH", body: JSON.stringify({ dismissSuggestionId: b.dataset.dismissSuggestion }),
+        });
+        await loadReport();
+      } catch (err) { showToast(err.message, "error"); }
     }));
   const savePublish = async () => {
-    await apiFetch(`/api/rollover/report/${encodeURIComponent(report.id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        publishHighlights: document.getElementById("report-publish").checked,
-        visibility: document.getElementById("report-visibility").value,
-      }),
-    });
-    showToast("Report sharing saved", "success");
+    try {
+      await apiFetch(`/api/rollover/report/${encodeURIComponent(report.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          publishHighlights: document.getElementById("report-publish").checked,
+          visibility: document.getElementById("report-visibility").value,
+        }),
+      });
+      showToast("Report sharing saved", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+      await loadReport();
+    }
   };
-  document.getElementById("report-publish")?.addEventListener("change", savePublish);
-  document.getElementById("report-visibility")?.addEventListener("change", savePublish);
+  document.getElementById("report-publish")?.addEventListener("change", () => { savePublish().catch(reportAsyncError); });
+  document.getElementById("report-visibility")?.addEventListener("change", () => { savePublish().catch(reportAsyncError); });
 }
 
 async function loadSafety() {
-  const [blocksRes, reportsRes] = await Promise.all([
-    apiFetch("/api/safety/blocks").catch(() => ({ blocks: [] })),
-    apiFetch("/api/safety/reports/mine").catch(() => ({ reports: [] })),
+  const [blocksResult, reportsResult] = await Promise.allSettled([
+    apiFetch("/api/safety/blocks"),
+    apiFetch("/api/safety/reports/mine"),
   ]);
+  const blocksRes = blocksResult.status === "fulfilled" ? blocksResult.value : { blocks: [] };
+  const reportsRes = reportsResult.status === "fulfilled" ? reportsResult.value : { reports: [] };
   const blocksEl = document.getElementById("blocked-list");
   blocksEl.innerHTML = (blocksRes.blocks || []).length
     ? blocksRes.blocks.map((b) => `
@@ -249,24 +304,31 @@ async function loadSafety() {
           <button class="btn btn-ghost" data-unblock="${escapeHtml(b.targetUid)}">Unblock</button>
         </div>`).join("")
     : `<p class="status-text">You have not blocked anyone. Blocking takes effect immediately and can be undone here.</p>`;
+  if (blocksResult.status === "rejected") {
+    blocksEl.innerHTML = `<p class="status-text status-error">Could not load blocked students: ${escapeHtml(blocksResult.reason?.message || "request failed")}.</p>`;
+  }
   blocksEl.querySelectorAll("[data-unblock]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(`/api/safety/blocks/${encodeURIComponent(b.dataset.unblock)}`, { method: "DELETE" });
-      showToast("Unblocked", "success");
-      await loadSafety();
+      try {
+        await apiFetch(`/api/safety/blocks/${encodeURIComponent(b.dataset.unblock)}`, { method: "DELETE" });
+        showToast("Unblocked", "success");
+        await loadSafety();
+      } catch (err) { showToast(err.message, "error"); }
     }));
   const reportsEl = document.getElementById("my-reports");
   reportsEl.innerHTML = (reportsRes.reports || []).length
     ? reportsRes.reports.map((r) => `
         <p class="status-text">${escapeHtml(r.targetType)} report, ${escapeHtml(r.category)}: ${escapeHtml(r.status)}${r.responseDueAt ? `, review aimed by ${escapeHtml(String(r.responseDueAt).slice(0, 10))}` : ""}</p>`).join("")
-    : `<p class="status-text">No reports yet. ${escapeHtml(reportsRes.responseExpectation || "")}</p>`;
+    : reportsResult.status === "rejected"
+      ? `<p class="status-text status-error">Could not load your reports: ${escapeHtml(reportsResult.reason?.message || "request failed")}.</p>`
+      : `<p class="status-text">No reports yet. ${escapeHtml(reportsRes.responseExpectation || "")}</p>`;
 }
 
 async function init() {
   const ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
-  renderByokPanel(document.getElementById("byok-panel")).catch(() => {});
   const res = await apiFetch("/api/social/profile");
+  renderByokPanel(document.getElementById("byok-panel")).catch(reportAsyncError);
   profile = res.profile;
   const p = profile;
   const stats = res.stats || {};
@@ -395,9 +457,11 @@ async function init() {
   });
 
   document.getElementById("roll-snooze-btn").addEventListener("click", async () => {
-    await apiFetch("/api/rollover/snooze", { method: "POST", body: JSON.stringify({ days: 14 }) });
-    showToast("Rollover reminder snoozed for 14 days", "success");
-    await loadRollover();
+    try {
+      await apiFetch("/api/rollover/snooze", { method: "POST", body: JSON.stringify({ days: 14 }) });
+      showToast("Rollover reminder snoozed for 14 days", "success");
+      await loadRollover();
+    } catch (err) { showToast(err.message, "error"); }
   });
 
   document.getElementById("report-btn").addEventListener("click", async () => {
@@ -442,7 +506,7 @@ async function init() {
 
   const [, admin] = await Promise.all([
     Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]),
-    apiFetch("/api/admin/overview").catch(() => null),
+    apiFetch("/api/admin/overview").catch(() => null), // non-admins get 403: card stays hidden
   ]);
   if (admin) document.getElementById("admin-card").hidden = false;
   try {
@@ -650,4 +714,4 @@ async function initAcademic(profile) {
   });
 }
 
-init();
+init().catch(reportAsyncError);

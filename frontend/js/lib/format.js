@@ -36,8 +36,8 @@ export function formatDue(dueAt) {
 }
 
 export function statusPill(status) {
-  const s = status || "unconfirmed";
-  return `<span class="status-pill status-${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s] || s)}</span>`;
+  const s = Object.hasOwn(STATUS_LABELS, status) ? status : "unconfirmed";
+  return `<span class="status-pill status-${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s])}</span>`;
 }
 
 const SOURCE_LABELS = {
@@ -57,7 +57,7 @@ export function deadlineTrustLabels(d) {
   return labels;
 }
 
-/** Calendar date block plus title, course and status; `extra` is appended inside the text column. */
+/** Calendar date block plus title, course and status; `extra` is trusted markup built by the caller with escapeHtml on every server value. */
 export function deadlineRow(d, extra = "") {
   const due = formatDue(d.dueAt);
   return `

@@ -45,11 +45,26 @@ function editDistance(a, b) {
 }
 
 export function cohortName(degree, semester, code) {
-  return `${flat(degree) ? String(degree).trim().toUpperCase() : degree}-${semester}${code}`;
+  const degreeLabel = flat(degree) ? String(degree).trim().toUpperCase() : "SECTION";
+  const semesterLabel = Number.isFinite(Number(semester)) ? Number(semester) : "";
+  return `${degreeLabel}-${semesterLabel}${flat(code)}`;
 }
 
 function memberLabel(count) {
-  return count === 1 ? "1 member" : `${count} members`;
+  const n = Number(count);
+  if (!Number.isFinite(n) || n < 0) return "members not counted yet";
+  return n === 1 ? "1 member" : `${n} members`;
+}
+
+/** Catalog rows are server data: never render undefined fields. */
+function cleanCohort(c) {
+  const sectionCode = flat(c?.sectionCode);
+  return {
+    ...c,
+    sectionCode,
+    name: String(c?.name || cohortName(c?.degree, c?.semester, sectionCode)),
+    memberCount: Number.isFinite(Number(c?.memberCount)) ? Number(c.memberCount) : 0,
+  };
 }
 
 /**
@@ -63,7 +78,10 @@ export function createSectionPicker(container, options) {
   const groupName = `section-picker-${pickerCount}`;
   const state = {
     mode: "existing", // "existing" | "new"
-    selectedCode: options.initialCode ? flat(options.initialCode) : "",
+    // Normalize like the backend so "BSAI-5A" matches the listed "A".
+    selectedCode: options.initialCode
+      ? normalizeSectionCode(options.initialCode, options.getDegree?.(), options.getSemester?.())
+      : "",
     typedCode: "",
     confirmed: false,
   };
@@ -71,9 +89,11 @@ export function createSectionPicker(container, options) {
   function cohortsHere() {
     const degree = flat(options.getDegree());
     const semester = Number(options.getSemester());
-    return (options.cohorts || []).filter(
-      (c) => flat(c.degree) === degree && Number(c.semester) === semester
-    );
+    return (options.cohorts || [])
+      .map(cleanCohort)
+      .filter(
+        (c) => c.sectionCode && flat(c.degree) === degree && Number(c.semester) === semester
+      );
   }
 
   function nearMatches(code) {
@@ -81,7 +101,8 @@ export function createSectionPicker(container, options) {
     const degree = flat(options.getDegree());
     const semester = Number(options.getSemester());
     return (options.cohorts || [])
-      .filter((c) => flat(c.degree) === degree)
+      .map(cleanCohort)
+      .filter((c) => c.sectionCode && flat(c.degree) === degree)
       .filter((c) => !(Number(c.semester) === semester && c.sectionCode === code))
       .filter((c) => {
         const close =

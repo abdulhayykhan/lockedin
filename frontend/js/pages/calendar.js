@@ -3,7 +3,7 @@ import { uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
 import { deadlineRow, formatDue } from "../lib/format.js";
 import { renderAiBudget } from "../lib/quota.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -73,7 +73,7 @@ function renderExtracted() {
           <div class="form-field">
             <label for="review-type-${idx}">Type</label>
             <select id="review-type-${idx}" class="select" data-review-field="type" data-review-idx="${idx}">
-              ${DEADLINE_TYPES.map((t) => `<option value="${t}" ${d.type === t ? "selected" : ""}>${t}</option>`).join("")}
+              ${DEADLINE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${d.type === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
             </select>
           </div>
           <div class="form-field">
@@ -175,10 +175,23 @@ function renderClash(warnings) {
 }
 
 async function loadDeadlinesAndPlan() {
-  const [dlRes, planRes] = await Promise.all([
+  const [dlResult, planResult] = await Promise.allSettled([
     apiFetch("/api/tracker/deadlines"),
     apiFetch("/api/tracker/plan"),
   ]);
+  if (dlResult.status === "rejected" && planResult.status === "rejected") {
+    deadlinesList.innerHTML = `<li class="status-text status-error">Could not load deadlines: ${escapeHtml(dlResult.reason?.message || "request failed")}.</li>`;
+    planTasks.innerHTML = `<p class="status-text status-error">Could not load your plan: ${escapeHtml(planResult.reason?.message || "request failed")}.</p>`;
+    return;
+  }
+  const dlRes = dlResult.status === "fulfilled" ? dlResult.value : { deadlines: [], conflicts: [], clashWarnings: [] };
+  const planRes = planResult.status === "fulfilled" ? planResult.value : { plan: { summary: "", tasks: [] } };
+  if (dlResult.status === "rejected") {
+    showToast(`Could not load deadlines: ${dlResult.reason?.message || "request failed"}`, "error");
+  }
+  if (planResult.status === "rejected") {
+    showToast(`Could not load your plan: ${planResult.reason?.message || "request failed"}`, "error");
+  }
 
   audiences = dlRes.audiences || audiences;
   renderConflicts(dlRes.conflicts || []);
@@ -355,7 +368,11 @@ async function init() {
   try {
     const crStatus = await apiFetch("/api/cr/status");
     isCr = isCr || (crStatus.cohorts || []).some((c) => c.isCr);
-  } catch { /* role label alone never grants CR */ }
+  } catch (err) {
+    // Role label alone never grants CR; say the check failed instead of
+    // silently showing the non-CR label as if it were confirmed.
+    showToast(`Could not check CR status: ${err.message}`, "error");
+  }
   ctx.isCr = isCr;
   publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
   const updateAudienceHelp = () => {
@@ -383,8 +400,8 @@ async function init() {
       .join("");
   }
   renderGuidanceForm();
-  loadGuidance().catch(() => {});
-  renderAiBudget();
+  loadGuidance().catch((err) => showToast(`Could not load attendance and GPA guidance: ${err.message}`, "error"));
+  renderAiBudget().catch(reportAsyncError);
   await loadDeadlinesAndPlan();
   updateAudienceHelp();
 }
@@ -422,7 +439,7 @@ extractForm?.addEventListener("submit", async (e) => {
     });
     pendingSource = res.sourceText || text || "";
     pendingDeadlines = (res.deadlines || []).map((d) => ({ ...d, sourceText: pendingSource }));
-    renderAiBudget();
+    renderAiBudget().catch(reportAsyncError);
     const foundCourses = [...new Set(pendingDeadlines.map((d) => d.courseId).filter(Boolean))];
     if (foundCourses.length === 1) {
       const match = (ctx.profile.sectionIds || []).find((sectionId) =>
@@ -569,4 +586,4 @@ rebuildPlanBtn?.addEventListener("click", async () => {
   }
 });
 
-init();
+init().catch(reportAsyncError);

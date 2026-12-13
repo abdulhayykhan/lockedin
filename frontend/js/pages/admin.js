@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -24,8 +24,8 @@ async function loadReports() {
           ${r.details ? `<p class="status-text">${escapeHtml(r.details)}</p>` : ""}
           <div class="nav-actions">
             ${["dismiss", "remove_content", "warn", "restrict_sharing"].map((action) => `
-              <button class="btn ${action === "remove_content" ? "btn-danger" : "btn-secondary"}" data-resolve="${escapeHtml(r.id)}" data-action="${action}">
-                ${action.replaceAll("_", " ")}
+              <button class="btn ${action === "remove_content" ? "btn-danger" : "btn-secondary"}" data-resolve="${escapeHtml(r.id)}" data-action="${escapeHtml(action)}" aria-label="${escapeHtml(action.replaceAll("_", " "))} for ${escapeHtml(r.targetType)} report (${escapeHtml(r.category)})">
+                ${escapeHtml(action.replaceAll("_", " "))}
               </button>`).join("")}
           </div>
         </div>`).join("")
@@ -44,10 +44,15 @@ async function loadReports() {
 }
 
 async function loadCrAdmin() {
-  const [claimsRes, staleRes] = await Promise.all([
+  const [claimsResult, staleResult] = await Promise.allSettled([
     apiFetch("/api/admin/cr/claims"),
     apiFetch("/api/admin/cr/stale"),
   ]);
+  if (claimsResult.status === "rejected" && staleResult.status === "rejected") {
+    throw claimsResult.reason;
+  }
+  const claimsRes = claimsResult.status === "fulfilled" ? claimsResult.value : { claims: [] };
+  const staleRes = staleResult.status === "fulfilled" ? staleResult.value : { stale: [], legacyRoleOnly: [] };
   const el = document.getElementById("cr-admin");
   el.innerHTML = `
     <h3>Pending claims</h3>
@@ -56,8 +61,8 @@ async function loadCrAdmin() {
           <div class="nav-actions" style="justify-content:space-between;">
             <span>${escapeHtml(c.claimantName)} for ${escapeHtml(c.cohortId)} (${escapeHtml(c.uniId)}), ${c.approvals} of ${c.approvalsRequired} approvals</span>
             <span class="nav-actions">
-              <button class="btn btn-primary" data-cr-approve="${escapeHtml(c.id)}">Approve</button>
-              <button class="btn btn-ghost" data-cr-reject="${escapeHtml(c.id)}">Reject</button>
+              <button class="btn btn-primary" data-cr-approve="${escapeHtml(c.id)}" aria-label="Approve CR claim by ${escapeHtml(c.claimantName)} for ${escapeHtml(c.cohortId)}">Approve</button>
+              <button class="btn btn-ghost" data-cr-reject="${escapeHtml(c.id)}" aria-label="Reject CR claim by ${escapeHtml(c.claimantName)} for ${escapeHtml(c.cohortId)}">Reject</button>
             </span>
           </div>`).join("")
       : `<p class="status-text">No pending CR claims.</p>`}
@@ -68,14 +73,18 @@ async function loadCrAdmin() {
     ${(staleRes.legacyRoleOnly || []).map((s) => `<p class="status-text">Legacy label: ${escapeHtml(s.name || s.uid)} (${escapeHtml(s.uniId || "")}) - ${escapeHtml(s.reason)}</p>`).join("")}`;
   el.querySelectorAll("[data-cr-approve]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(`/api/admin/cr/claims/${encodeURIComponent(b.dataset.crApprove)}/approve`, { method: "POST" });
-      showToast("CR claim approved", "success");
-      await loadAll();
+      try {
+        await apiFetch(`/api/admin/cr/claims/${encodeURIComponent(b.dataset.crApprove)}/approve`, { method: "POST" });
+        showToast("CR claim approved", "success");
+        await loadAll();
+      } catch (err) { showToast(err.message, "error"); }
     }));
   el.querySelectorAll("[data-cr-reject]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await apiFetch(`/api/admin/cr/claims/${encodeURIComponent(b.dataset.crReject)}/reject`, { method: "POST" });
-      await loadAll();
+      try {
+        await apiFetch(`/api/admin/cr/claims/${encodeURIComponent(b.dataset.crReject)}/reject`, { method: "POST" });
+        await loadAll();
+      } catch (err) { showToast(err.message, "error"); }
     }));
 }
 
@@ -89,26 +98,31 @@ async function loadLaunch() {
           <strong>${escapeHtml(u.name || u.id)}</strong>
           <span class="badge">${escapeHtml(u.pilotStatus)}</span>
         </div>
-        <small>${u.launchChecklist.courseCount} course(s), ${u.launchChecklist.sectionCount} section(s), ${u.launchChecklist.sectionsWithCr} with CR</small>
+        <small>${escapeHtml(u.launchChecklist.courseCount)} course(s), ${escapeHtml(u.launchChecklist.sectionCount)} section(s), ${escapeHtml(u.launchChecklist.sectionsWithCr)} with CR</small>
         <ul>
           ${Object.entries(items).map(([key, done]) => `<li>${done ? "Done" : "Missing"}: ${escapeHtml(key)}</li>`).join("")}
         </ul>
         <div class="nav-actions">
-          ${["quotaWatch", "seedMaterial", "privacyTermsReviewed"].map((key) => `
-            <label><input type="checkbox" data-launch-uni="${escapeHtml(u.id)}" data-launch-key="${key}" ${items[key] ? "checked" : ""} /> ${key}</label>`).join("")}
-          <select class="select" data-pilot-uni="${escapeHtml(u.id)}" aria-label="Pilot status for ${escapeHtml(u.id)}">
-            ${["opening_soon", "live", "paused"].map((status) => `<option value="${status}" ${u.pilotStatus === status ? "selected" : ""}>${status.replaceAll("_", " ")}</option>`).join("")}
+          ${[["quotaWatch", "Quota watch"], ["seedMaterial", "Seed material"], ["privacyTermsReviewed", "Privacy and terms reviewed"]].map(([key, label]) => `
+            <label><input type="checkbox" data-launch-uni="${escapeHtml(u.id)}" data-launch-key="${escapeHtml(key)}" ${items[key] ? "checked" : ""} aria-label="${escapeHtml(label)} for ${escapeHtml(u.name || u.id)}" /> ${escapeHtml(label)}</label>`).join("")}
+          <select class="select" data-pilot-uni="${escapeHtml(u.id)}" aria-label="Pilot status for ${escapeHtml(u.name || u.id)}">
+            ${["opening_soon", "live", "paused"].map((status) => `<option value="${escapeHtml(status)}" ${u.pilotStatus === status ? "selected" : ""}>${escapeHtml(status.replaceAll("_", " "))}</option>`).join("")}
           </select>
         </div>
       </div>`;
   }).join("") || `<p class="status-text">No universities in your admin scope.</p>`;
   el.querySelectorAll("[data-launch-key]").forEach((box) =>
     box.addEventListener("change", async () => {
-      await apiFetch(`/api/admin/universities/${encodeURIComponent(box.dataset.launchUni)}/launch-checklist`, {
-        method: "PATCH", body: JSON.stringify({ checklist: { [box.dataset.launchKey]: box.checked } }),
-      });
-      showToast("Launch checklist saved", "success");
-      await loadAll();
+      try {
+        await apiFetch(`/api/admin/universities/${encodeURIComponent(box.dataset.launchUni)}/launch-checklist`, {
+          method: "PATCH", body: JSON.stringify({ checklist: { [box.dataset.launchKey]: box.checked } }),
+        });
+        showToast("Launch checklist saved", "success");
+        await loadAll();
+      } catch (err) {
+        box.checked = !box.checked;
+        showToast(err.message, "error");
+      }
     }));
   el.querySelectorAll("[data-pilot-uni]").forEach((select) =>
     select.addEventListener("change", async () => {
@@ -132,17 +146,30 @@ async function loadAudit() {
 async function loadCatalog(uniId) {
   const res = await apiFetch(`/api/admin/universities/${encodeURIComponent(uniId)}/catalog`);
   document.getElementById("catalog-list").innerHTML = `
-    <h3>Courses (${res.courses.length})</h3>
+    <h3>Courses (${escapeHtml(res.courses.length)})</h3>
     ${res.courses.map((c) => `<p class="status-text">${escapeHtml(c.code)} ${escapeHtml(c.title)}${c.active === false ? " (inactive)" : ""}</p>`).join("")}
-    <h3>Sections (${res.sections.length})</h3>
-    ${res.sections.map((s) => `<p class="status-text">${escapeHtml(s.id)} • ${s.memberCount} member(s) • CR: ${escapeHtml(s.crName || "none")}${s.archived ? " • archived" : ""}</p>`).join("")}`;
+    <h3>Sections (${escapeHtml(res.sections.length)})</h3>
+    ${res.sections.map((s) => `<p class="status-text">${escapeHtml(s.id)} • ${escapeHtml(s.memberCount)} member(s) • CR: ${escapeHtml(s.crName || "none")}${s.archived ? " • archived" : ""}</p>`).join("")}`;
 }
 
 async function loadAll() {
   overview = await apiFetch("/api/admin/overview");
   document.getElementById("admin-status").innerHTML =
-    `<p class="status-text">Scope: ${escapeHtml(overview.scope.scope)}${overview.scope.uniId ? ` (${escapeHtml(overview.scope.uniId)})` : ""}. ${overview.pendingReports} pending report(s).</p>`;
-  await Promise.all([loadReports(), loadCrAdmin(), loadLaunch(), loadAudit()]);
+    `<p class="status-text">Scope: ${escapeHtml(overview.scope.scope)}${overview.scope.uniId ? ` (${escapeHtml(overview.scope.uniId)})` : ""}. ${escapeHtml(overview.pendingReports)} pending report(s).</p>`;
+  const panels = [
+    ["reports-list", "moderation queue", loadReports()],
+    ["cr-admin", "CR claims", loadCrAdmin()],
+    ["launch-list", "launch checklist", loadLaunch()],
+    ["audit-list", "audit log", loadAudit()],
+  ];
+  const results = await Promise.allSettled(panels.map(([, , promise]) => promise));
+  results.forEach((result, i) => {
+    if (result.status === "rejected") {
+      const [id, label] = panels[i];
+      document.getElementById(id).innerHTML =
+        `<p class="status-text status-error">Could not load ${escapeHtml(label)}: ${escapeHtml(result.reason?.message || "request failed")}. Reload to try again.</p>`;
+    }
+  });
 }
 
 async function init() {
@@ -164,6 +191,7 @@ async function init() {
     e.preventDefault();
     const uniId = document.getElementById("catalog-uni").value.trim();
     if (!uniId) { showToast("Load a university catalog first.", "error"); return; }
+    try {
     await apiFetch(`/api/admin/universities/${encodeURIComponent(uniId)}/courses`, {
       method: "POST",
       body: JSON.stringify({
@@ -174,11 +202,13 @@ async function init() {
     showToast("Course saved", "success");
     await loadCatalog(uniId);
     await loadAll();
+    } catch (err) { showToast(err.message, "error"); }
   });
   document.getElementById("section-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const uniId = document.getElementById("catalog-uni").value.trim();
     if (!uniId) { showToast("Load a university catalog first.", "error"); return; }
+    try {
     await apiFetch(`/api/admin/universities/${encodeURIComponent(uniId)}/sections`, {
       method: "POST",
       body: JSON.stringify({
@@ -189,6 +219,7 @@ async function init() {
     showToast("Section saved", "success");
     await loadCatalog(uniId);
     await loadAll();
+    } catch (err) { showToast(err.message, "error"); }
   });
   document.getElementById("cr-override-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -208,4 +239,4 @@ async function init() {
   });
 }
 
-init();
+init().catch(reportAsyncError);

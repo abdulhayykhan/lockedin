@@ -15,7 +15,18 @@ export async function renderByokPanel(container, { onboarding = false } = {}) {
   try {
     status = await apiFetch("/api/assistant/status");
   } catch (err) {
-    container.innerHTML = `<p class="status-text status-error">${escapeHtml(err.message)}</p>`;
+    container.innerHTML = `
+      <p class="status-text status-error">Could not check your AI assistant connection: ${escapeHtml(err.message)}</p>
+      <div class="nav-actions">
+        <button class="btn btn-secondary" type="button" data-byok-retry>Try again</button>
+        ${onboarding ? `<button class="btn btn-ghost" type="button" data-byok-skip>Skip for now</button>` : ""}
+      </div>`;
+    container.querySelector("[data-byok-retry]")?.addEventListener("click", () => {
+      renderByokPanel(container, { onboarding }).catch(() => {
+        container.innerHTML = `<p class="status-text status-error">Still could not check the connection. lockedin platform AI works meanwhile.</p>`;
+      });
+    });
+    bindSkip(container);
     return;
   }
   draw(container, status, onboarding);
@@ -79,11 +90,15 @@ function draw(container, status, onboarding) {
       </div>
       <p id="byok-status" class="status-text" aria-live="polite"></p>
       <p class="form-hint">Then chat with it in <a href="study.html#assistant">Study, Personal AI assistant</a>.</p>`
-          : `<p class="status-text">Connecting your own key is not available right now. lockedin platform AI still works.</p>`
+          : `<p class="status-text">Connecting your own key is not available right now. lockedin platform AI still works.</p>
+             ${onboarding && !connected ? `<div class="nav-actions"><button id="byok-skip" class="btn btn-ghost" type="button">Skip for now</button></div>` : ""}`
       }
     </div>`;
 
-  if (!status.encryptionConfigured) return;
+  if (!status.encryptionConfigured) {
+    bindSkip(container);
+    return;
+  }
 
   const providerSelect = container.querySelector("#byok-provider");
   const modelSelect = container.querySelector("#byok-model");
@@ -104,7 +119,11 @@ function draw(container, status, onboarding) {
     }
     if (keyInput && provider.keyHint) keyInput.placeholder = provider.keyHint;
   }
-  providerSelect.addEventListener("change", syncModels);
+  providerSelect.addEventListener("change", () => {
+    // A key pasted for one provider must not be sent to another.
+    if (keyInput) keyInput.value = "";
+    syncModels();
+  });
   syncModels();
 
   container.querySelector("#byok-connect")?.addEventListener("click", async (event) => {
@@ -131,6 +150,7 @@ function draw(container, status, onboarding) {
       showToast("Your AI assistant is connected", "success");
       draw(container, saved, onboarding);
     } catch (err) {
+      keyInput.value = "";
       statusEl.textContent = err.message;
       statusEl.className = "status-text status-error";
       showToast(err.message, "error");
@@ -151,10 +171,16 @@ function draw(container, status, onboarding) {
     }
   });
 
-  container.querySelector("#byok-skip")?.addEventListener("click", () => {
+  bindSkip(container);
+}
+
+function bindSkip(container) {
+  const skip = () => {
     container.innerHTML = `
       <p class="status-text">Skipped. You can connect your AI assistant any time in
       <a href="profile.html#ai-assistant">Profile</a>. lockedin platform AI works meanwhile.</p>`;
     document.getElementById("save-onboarding-btn")?.focus();
-  });
+  };
+  container.querySelector("#byok-skip")?.addEventListener("click", skip);
+  container.querySelector("[data-byok-skip]")?.addEventListener("click", skip);
 }

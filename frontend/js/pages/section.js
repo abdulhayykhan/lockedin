@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeExternalHref, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -42,7 +42,7 @@ async function loadCrPanel(section) {
           : `<p class="status-text">This section has no CR yet. ${escapeHtml(cohort.howItWorks)}</p>`}
         ${claims.map((claim) => `
           <div class="nav-actions" style="justify-content:space-between;">
-            <span>${escapeHtml(claim.claimantName)} claimed CR (${claim.approvals} of ${claim.approvalsRequired} approvals)</span>
+            <span>${escapeHtml(claim.claimantName)} claimed CR (${escapeHtml(claim.approvals)} of ${escapeHtml(claim.approvalsRequired)} approvals)</span>
             ${claim.isMine
               ? `<button class="btn btn-ghost" data-cr-withdraw="${escapeHtml(claim.id)}">Withdraw claim</button>`
               : claim.approvedByMe
@@ -53,7 +53,14 @@ async function loadCrPanel(section) {
           ${cohort.canClaim ? `<button class="btn btn-secondary" data-cr-claim="${escapeHtml(cohort.cohortId)}">Claim CR role</button>` : ""}
           ${cohort.isCr ? `<button class="btn btn-ghost" data-cr-resign="${escapeHtml(cohort.cohortId)}">Resign as CR</button>` : ""}
         </div>
-        ${cohort.isCr ? `<p class="status-text">To hand over, resign and let your successor claim, or ask an admin to transfer.</p>` : ""}
+        ${cohort.isCr ? `<div class="stack" data-cr-transfer>
+          <label for="cr-transfer-target">Hand over CR to a classmate</label>
+          <div class="nav-actions">
+            <select id="cr-transfer-target" class="select" style="flex:1"><option value="">Loading classmates…</option></select>
+            <button class="btn btn-secondary" type="button" data-cr-transfer-btn disabled>Transfer CR</button>
+          </div>
+          <p class="status-text">Transfer takes effect immediately. Only classmates in this section can receive it.</p>
+        </div>` : ""}
       </div>`;
     crPanel.querySelectorAll("[data-cr-claim]").forEach((b) =>
       b.addEventListener("click", async () => {
@@ -75,21 +82,99 @@ async function loadCrPanel(section) {
       }));
     crPanel.querySelectorAll("[data-cr-withdraw]").forEach((b) =>
       b.addEventListener("click", async () => {
-        await apiFetch(`/api/cr/claims/${encodeURIComponent(b.dataset.crWithdraw)}/withdraw`, { method: "POST" });
-        await loadSection(sectionSelect.value);
+        try {
+          await apiFetch(`/api/cr/claims/${encodeURIComponent(b.dataset.crWithdraw)}/withdraw`, { method: "POST" });
+          await loadSection(sectionSelect.value);
+        } catch (err) { showToast(err.message, "error"); }
       }));
     crPanel.querySelectorAll("[data-cr-resign]").forEach((b) =>
       b.addEventListener("click", async () => {
         if (!window.confirm("Resign as CR? Your section will have no CR until a claim is approved.")) return;
-        await apiFetch("/api/cr/resign", {
-          method: "POST", body: JSON.stringify({ cohortId: b.dataset.crResign }),
-        });
-        showToast("Resigned as CR", "success");
-        await loadSection(sectionSelect.value);
+        try {
+          await apiFetch("/api/cr/resign", {
+            method: "POST", body: JSON.stringify({ cohortId: b.dataset.crResign }),
+          });
+          showToast("Resigned as CR", "success");
+          await loadSection(sectionSelect.value);
+        } catch (err) { showToast(err.message, "error"); }
       }));
+    if (cohort.isCr) bindCrTransfer(section, cohort, claims).catch(reportAsyncError);
   } catch (err) {
-    crPanel.innerHTML = `<p class="status-text">CR status unavailable: ${escapeHtml(err.message)}</p>`;
+    crPanel.innerHTML = `<p class="status-text status-error">CR status unavailable: ${escapeHtml(err.message)}. <button class="btn btn-secondary btn-small" type="button" data-cr-retry>Try again</button></p>`;
+    crPanel.querySelector("[data-cr-retry]")?.addEventListener("click", () => {
+      loadSection(sectionSelect.value).catch(reportAsyncError);
+    });
   }
+}
+
+async function bindCrTransfer(section, cohort, claims) {
+  const select = crPanel.querySelector("#cr-transfer-target");
+  const btn = crPanel.querySelector("[data-cr-transfer-btn]");
+  if (!select || !btn) return;
+  // Named candidates: pending claimants, any member list the API provides,
+  // and accepted connections who are members of this section. Uids alone
+  // are never shown as if they were names.
+  const candidates = new Map();
+  for (const claim of claims) {
+    if (claim.claimantUid && claim.claimantUid !== ctx.user.uid) {
+      candidates.set(claim.claimantUid, claim.claimantName || "Classmate");
+    }
+  }
+  for (const member of cohort.members || section.membersDetailed || []) {
+    const uid = member.uid || member.id;
+    if (uid && uid !== ctx.user.uid) candidates.set(uid, member.name || "Classmate");
+  }
+  try {
+    const res = await apiFetch("/api/social/connections");
+    const memberUids = new Set(section.members || []);
+    for (const c of res.connections || []) {
+      if (c.status !== "accepted") continue;
+      const otherUid = c.fromUid === ctx.user.uid ? c.toUid : c.fromUid;
+      const otherName = c.fromUid === ctx.user.uid ? c.toName : c.fromName;
+      if (memberUids.has(otherUid) && otherUid !== ctx.user.uid) {
+        candidates.set(otherUid, otherName || "Classmate");
+      }
+    }
+  } catch {
+    // Claimants above may still be enough; the empty state explains.
+  }
+  if (!candidates.size) {
+    select.innerHTML = `<option value="">No named classmates available yet</option>`;
+    select.disabled = true;
+    btn.disabled = true;
+    const note = document.createElement("p");
+    note.className = "status-text";
+    note.textContent = "Connect with your successor in People first, or ask an admin to transfer. You can also resign and let them claim.";
+    select.closest("[data-cr-transfer]")?.appendChild(note);
+    return;
+  }
+  select.replaceChildren(
+    ...[...candidates.entries()].map(([uid, name]) => {
+      const option = document.createElement("option");
+      option.value = uid;
+      option.textContent = name;
+      return option;
+    })
+  );
+  btn.disabled = false;
+  btn.addEventListener("click", async () => {
+    const targetUid = select.value;
+    const targetName = select.selectedOptions[0]?.textContent || "your classmate";
+    if (!targetUid) return;
+    if (!window.confirm(`Transfer CR to ${targetName}? This takes effect immediately and you will no longer be CR.`)) return;
+    btn.disabled = true;
+    try {
+      await apiFetch("/api/cr/transfer", {
+        method: "POST",
+        body: JSON.stringify({ cohortId: cohort.cohortId, targetUid }),
+      });
+      showToast(`CR transferred to ${targetName}`, "success");
+      await loadSection(sectionSelect.value);
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message, "error");
+    }
+  });
 }
 
 async function loadSection(sectionId) {
@@ -128,7 +213,7 @@ async function loadSection(sectionId) {
               <div class="nav-actions" style="margin-top:0.5rem;">
                 ${
                   item.kind === "link" && item.url
-                    ? `<a class="btn btn-secondary" href="${escapeHtml(/^https?:\/\//i.test(item.url) ? item.url : "#")}" target="_blank" rel="noopener noreferrer">Open link</a>`
+                    ? `<a class="btn btn-secondary" href="${escapeHtml(safeExternalHref(item.url))}" target="_blank" rel="noopener noreferrer">Open link</a>`
                     : item.kind === "note"
                       ? `<button class="btn btn-secondary" data-open-note="${escapeHtml(item.id)}">Read note</button>`
                       : `<button class="btn btn-secondary" data-open-item="${escapeHtml(item.id)}">Open</button>
@@ -162,8 +247,10 @@ async function loadSection(sectionId) {
       // Open the tab first so popup blockers allow it, then point it at
       // the short-lived signed URL the permission check issued.
       const tab = window.open("", "_blank");
+      if (tab) tab.opener = null;
       try {
-        const url = await signedUrl(btn.dataset.openItem, false);
+        const url = safeExternalHref(await signedUrl(btn.dataset.openItem, false), "");
+        if (!url) throw new Error("The item link was not a safe web address.");
         if (tab) tab.location = url;
         else window.location.href = url;
       } catch (err) {
@@ -175,9 +262,11 @@ async function loadSection(sectionId) {
   sharedItemsEl.querySelectorAll("[data-download-item]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
-        const url = await signedUrl(btn.dataset.downloadItem, true);
+        const url = safeExternalHref(await signedUrl(btn.dataset.downloadItem, true), "");
+        if (!url) throw new Error("The download link was not a safe web address.");
         const link = document.createElement("a");
         link.href = url;
+        link.target = "_blank";
         link.rel = "noopener noreferrer";
         document.body.appendChild(link);
         link.click();
@@ -228,7 +317,7 @@ async function loadSection(sectionId) {
                 <small style="color:var(--muted)">${escapeHtml(n.topic || "")}</small>
                 <span class="nav-actions">
                   <button class="btn btn-secondary" data-upvote-id="${escapeHtml(n.id)}" ${readOnly ? "disabled" : ""}>
-                    Upvote (${(n.upvotes || []).length})
+                    Upvote (${escapeHtml((n.upvotes || []).length)})
                   </button>
                   ${safetyButtons({ targetType: "section_note", targetId: n.id, authorUid: n.uid, currentUid: ctx.user.uid })}
                 </span>
@@ -256,13 +345,27 @@ async function init() {
   sectionSelect.innerHTML = sections
     .map(
       (s) =>
-        `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || s.id)} - ${escapeHtml(s.courseCode || s.courseId || "")} ${escapeHtml(s.courseTitle || "")} (${s.memberCount ?? (s.members || []).length} members)</option>`
+        `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || s.id)} - ${escapeHtml(s.courseCode || s.courseId || "")} ${escapeHtml(s.courseTitle || "")} (${escapeHtml(s.memberCount ?? (s.members || []).length)} members)</option>`
     )
     .join("");
-  if (sections.length) await loadSection(sections[0].id);
+  if (!sections.length) {
+    sectionMeta.textContent = "You have not joined a section yet. Add your courses and section in Profile.";
+    sharedItemsEl.innerHTML = `<p class="status-text">No section space yet. <a href="profile.html">Fix your academic details in Profile</a>.</p>`;
+    notesListEl.innerHTML = "";
+    return;
+  }
+  const wanted = new URLSearchParams(window.location.search).get("section");
+  const initial = sections.some((s) => s.id === wanted) ? wanted : sections[0].id;
+  sectionSelect.value = initial;
+  await loadSection(initial);
 }
 
-sectionSelect?.addEventListener("change", () => loadSection(sectionSelect.value));
+sectionSelect?.addEventListener("change", () => {
+  const url = new URL(window.location.href);
+  url.searchParams.set("section", sectionSelect.value);
+  window.history.replaceState({}, document.title, url);
+  loadSection(sectionSelect.value).catch(reportAsyncError);
+});
 
 noteForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -283,4 +386,7 @@ noteForm?.addEventListener("submit", async (e) => {
   } catch (err) { showToast(err.message, "error"); }
 });
 
-init();
+init().catch((err) => {
+  sectionMeta.textContent = `Could not load your section: ${err.message}. Reload to try again.`;
+  reportAsyncError(err);
+});
