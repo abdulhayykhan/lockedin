@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -17,12 +17,20 @@ let activeOtherUid = null;
 
 async function loadPeople(query = "") {
   const qs = query ? `?q=${encodeURIComponent(query)}` : "";
-  const [sugRes, connRes] = await Promise.all([
+  const [sugResult, connResult] = await Promise.allSettled([
     apiFetch(`/api/people/suggestions${qs}`),
     apiFetch("/api/social/connections"),
   ]);
+  const sugRes = sugResult.status === "fulfilled" ? sugResult.value : { suggestions: [] };
+  const connRes = connResult.status === "fulfilled" ? connResult.value : { connections: [] };
+  if (sugResult.status === "rejected") {
+    suggestionsEl.innerHTML = `<p class="status-text status-error">Could not load study buddy suggestions: ${escapeHtml(sugResult.reason?.message || "request failed")}.</p>`;
+  }
+  if (connResult.status === "rejected") {
+    connectionsEl.innerHTML = `<p class="status-text status-error">Could not load connections: ${escapeHtml(connResult.reason?.message || "request failed")}.</p>`;
+  }
   const suggestions = sugRes.suggestions || [];
-  suggestionsEl.innerHTML = suggestions.length
+  if (sugResult.status === "fulfilled") suggestionsEl.innerHTML = suggestions.length
     ? suggestions.map((s) => `
             <div class="card stack" style="background:var(--bg);">
               <div class="nav-actions" style="justify-content:space-between;">
@@ -54,7 +62,7 @@ async function loadPeople(query = "") {
   bindSafetyActions(suggestionsEl, () => loadPeople(searchInput.value.trim()));
 
   const conns = connRes.connections || [];
-  connectionsEl.innerHTML = conns.length
+  if (connResult.status === "fulfilled") connectionsEl.innerHTML = conns.length
     ? conns.map((c) => {
           const otherUid = c.fromUid === ctx.user.uid ? c.toUid : c.fromUid;
           const otherName = c.fromUid === ctx.user.uid ? c.toName : c.fromName;
@@ -92,19 +100,19 @@ async function loadPeople(query = "") {
     } catch (err) { showToast(err.message, "error"); }
   };
   connectionsEl.querySelectorAll("[data-accept]").forEach((b) =>
-    b.addEventListener("click", () => act(`/api/social/connections/${encodeURIComponent(b.dataset.accept)}/accept`)));
+    b.addEventListener("click", () => { act(`/api/social/connections/${encodeURIComponent(b.dataset.accept)}/accept`).catch(reportAsyncError); }));
   connectionsEl.querySelectorAll("[data-decline]").forEach((b) =>
-    b.addEventListener("click", () => act(`/api/social/connections/${encodeURIComponent(b.dataset.decline)}/decline`)));
+    b.addEventListener("click", () => { act(`/api/social/connections/${encodeURIComponent(b.dataset.decline)}/decline`).catch(reportAsyncError); }));
   connectionsEl.querySelectorAll("[data-withdraw]").forEach((b) =>
-    b.addEventListener("click", () => act(`/api/social/connections/${encodeURIComponent(b.dataset.withdraw)}/withdraw`)));
+    b.addEventListener("click", () => { act(`/api/social/connections/${encodeURIComponent(b.dataset.withdraw)}/withdraw`).catch(reportAsyncError); }));
   connectionsEl.querySelectorAll("[data-remove]").forEach((b) =>
     b.addEventListener("click", () => {
       if (window.confirm("Remove this connection? Direct messages between you will stop.")) {
-        act(`/api/social/connections/${encodeURIComponent(b.dataset.remove)}/remove`);
+        act(`/api/social/connections/${encodeURIComponent(b.dataset.remove)}/remove`).catch(reportAsyncError);
       }
     }));
   connectionsEl.querySelectorAll("[data-message]").forEach((b) =>
-    b.addEventListener("click", () => openDm(b.dataset.message)));
+    b.addEventListener("click", () => { openDm(b.dataset.message).catch(reportAsyncError); }));
   bindSafetyActions(connectionsEl, () => loadPeople(searchInput.value.trim()));
 }
 
@@ -116,17 +124,22 @@ async function loadThreads() {
     ? threads.map((t) => `
         <div class="card nav-actions" style="background:var(--bg);justify-content:space-between;">
           <span><strong>${escapeHtml(t.otherName)}</strong> <small style="color:var(--muted)">${escapeHtml(t.otherUniName || "")}</small></span>
-          <button class="btn btn-secondary" data-thread="${escapeHtml(t.otherUid)}">Open${t.unread ? ` (${t.unread} unread)` : ""}</button>
+          <button class="btn btn-secondary" data-thread="${escapeHtml(t.otherUid)}">Open${t.unread ? ` (${escapeHtml(t.unread)} unread)` : ""}</button>
         </div>`).join("")
     : `<p class="status-text">No message threads yet. Connect with a study buddy first.</p>`;
   threadsEl.querySelectorAll("[data-thread]").forEach((b) =>
-    b.addEventListener("click", () => openDm(b.dataset.thread)));
+    b.addEventListener("click", () => { openDm(b.dataset.thread).catch(reportAsyncError); }));
 }
 
 async function openDm(otherUid) {
   activeOtherUid = otherUid;
   const res = await apiFetch(`/api/messages/${encodeURIComponent(otherUid)}`);
-  await apiFetch(`/api/messages/${encodeURIComponent(otherUid)}/read`, { method: "POST" }).catch(() => null);
+  try {
+    await apiFetch(`/api/messages/${encodeURIComponent(otherUid)}/read`, { method: "POST" });
+    await loadThreads();
+  } catch (err) {
+    showToast(`Messages opened, but marking them read failed: ${err.message}`, "error");
+  }
   const messages = res.messages || [];
   dmPanel.innerHTML = `
     <strong>Messages with ${escapeHtml(res.otherName)}</strong>
@@ -162,14 +175,18 @@ async function openDm(otherUid) {
 
 searchForm?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  await loadPeople(searchInput.value.trim());
+  try {
+    await loadPeople(searchInput.value.trim());
+  } catch (err) { showToast(err.message, "error"); }
 });
 
 async function init() {
   ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
-  await loadPeople();
-  await loadThreads();
+  const results = await Promise.allSettled([loadPeople(), loadThreads()]);
+  for (const result of results) {
+    if (result.status === "rejected") reportAsyncError(result.reason);
+  }
 }
 
-init();
+init().catch(reportAsyncError);

@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js";
 import { renderAiBudget } from "../lib/quota.js";
 import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
@@ -25,7 +25,7 @@ async function loadGroups() {
           (g) => `
             <button type="button" class="card" style="text-align:left;cursor:pointer;background:var(--bg);" data-group-id="${escapeHtml(g.id)}">
               <strong>${escapeHtml(g.name)}</strong><br />
-              <small style="color:var(--muted)">${escapeHtml(g.sectionId)} • ${(g.members || []).length} members • Risk: ${escapeHtml(g.riskLevel || "low")}</small>
+              <small style="color:var(--muted)">${escapeHtml(g.sectionId)} • ${escapeHtml((g.members || []).length)} members • Risk: ${escapeHtml(g.riskLevel || "low")}</small>
             </button>
           `
         )
@@ -54,7 +54,7 @@ async function openGroup(groupId) {
     </small>
     <div class="nav-actions">${safetyButtons({ targetType: "group", targetId: group.id, authorUid: group.createdBy, authorName: "group creator" })}</div>
     <div class="stack">
-      ${members.filter((m) => m.uid !== ctx?.profile?.uid).map((m) => `
+      ${members.filter((m) => m.uid !== ctx?.user?.uid).map((m) => `
         <div class="nav-actions" style="justify-content:space-between;">
           <span>${escapeHtml(m.name)}</span>
           ${safetyButtons({ targetType: "profile", targetId: m.uid, authorUid: m.uid, authorName: m.name })}
@@ -203,7 +203,7 @@ async function openGroup(groupId) {
           : "Tasks split between your teammates",
         "success"
       );
-      renderAiBudget();
+      renderAiBudget().catch(reportAsyncError);
       await openGroup(groupId);
       await loadGroups();
     } catch (err) {
@@ -302,34 +302,63 @@ async function init() {
   sectionSelect.innerHTML = (ctx.profile.sectionIds || [])
     .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
     .join("");
-  renderAiBudget();
+  renderAiBudget().catch(reportAsyncError);
   await loadGroups();
   const groupParam = new URLSearchParams(window.location.search).get("group");
   if (groupParam && !inviteToken) {
-    openGroup(groupParam).catch(() => {});
+    openGroup(groupParam).catch((err) => {
+      detailEl.innerHTML = `<p class="status-text status-error">Could not open that group: ${escapeHtml(err.message)}.</p>`;
+    });
   }
 
   if (inviteToken) {
-    try {
-      const res = await apiFetch("/api/groups/invite/accept", {
-        method: "POST",
-        body: JSON.stringify({ token: inviteToken }),
-      });
+    await acceptInvite(inviteToken);
+  }
+}
+
+async function acceptInvite(inviteToken) {
+  try {
+    const res = await apiFetch("/api/groups/invite/accept", {
+      method: "POST",
+      body: JSON.stringify({ token: inviteToken }),
+    });
+    clearPendingInvite();
+    window.history.replaceState({}, document.title, window.location.pathname);
+    showToast(
+      res.alreadyMember
+        ? `You are already in ${res.group.name}.`
+        : `You joined ${res.group.name}.`,
+      "success"
+    );
+    await loadGroups();
+    await openGroup(res.group.id);
+  } catch (err) {
+    const definitive = [400, 403, 404, 410].includes(err.status);
+    if (definitive) {
+      // Expired, revoked, or wrong-university link: retrying cannot help.
       clearPendingInvite();
       window.history.replaceState({}, document.title, window.location.pathname);
-      showToast(
-        res.alreadyMember
-          ? `You are already in ${res.group.name}.`
-          : `You joined ${res.group.name}.`,
-        "success"
-      );
-      await loadGroups();
-      await openGroup(res.group.id);
-    } catch (err) {
-      clearPendingInvite();
-      window.history.replaceState({}, document.title, window.location.pathname);
+      detailEl.innerHTML = `<p class="status-text status-error">That invite link did not work: ${escapeHtml(err.message)}. Ask your classmate for a fresh link.</p>`;
       showToast(err.message, "error");
+      return;
     }
+    // Network or server failure: keep the parked invite and offer a retry
+    // instead of silently discarding a still-valid link.
+    detailEl.innerHTML = `
+      <p class="status-text status-error">Could not accept the group invite yet: ${escapeHtml(err.message)}.</p>
+      <div class="nav-actions">
+        <button class="btn btn-primary" type="button" data-invite-retry>Try again</button>
+        <button class="btn btn-ghost" type="button" data-invite-discard>Discard invite</button>
+      </div>`;
+    detailEl.querySelector("[data-invite-retry]")?.addEventListener("click", () => {
+      acceptInvite(inviteToken).catch(reportAsyncError);
+    });
+    detailEl.querySelector("[data-invite-discard]")?.addEventListener("click", () => {
+      clearPendingInvite();
+      window.history.replaceState({}, document.title, window.location.pathname);
+      detailEl.innerHTML = `<p class="status-text">Invite discarded. Open a group above or create one.</p>`;
+    });
+    showToast(err.message, "error");
   }
 }
 
@@ -358,4 +387,4 @@ createForm?.addEventListener("submit", async (e) => {
   }
 });
 
-init();
+init().catch(reportAsyncError);

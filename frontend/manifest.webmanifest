@@ -1,0 +1,15 @@
+{
+  "name": "lockedin",
+  "short_name": "lockedin",
+  "description": "Your whole semester, locked in. Lectures, deadlines and study plans for Karachi university students.",
+  "id": "/dashboard.html",
+  "start_url": "/dashboard.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17153b",
+  "theme_color": "#17153b",
+  "icons": [
+    { "src": "icons/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

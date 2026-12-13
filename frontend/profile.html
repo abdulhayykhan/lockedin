@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Profile — lockedin</title>
+  <title>Profile - lockedin</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&amp;family=Bricolage+Grotesque:opsz,wght@12..96,600..800&amp;display=swap" />
@@ -11,7 +11,8 @@
   <link rel="icon" href="favicon.ico" sizes="48x48" />
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <script>try{var t=localStorage.getItem("lockedin_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <script src="js/lib/theme-init.js"></script>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/components.css" />
 </head>
@@ -151,7 +152,7 @@
             <input id="p-email-reminders" type="checkbox" />
             Email me deadline reminders
           </label>
-          <p class="status-text">Off by default. When on, lockedin emails your university address one digest for confirmed deadlines due in the next 3 days. In-app reminders on Home stay on either way. There are no push notifications.</p>
+          <p class="status-text">Off by default. When on, lockedin emails your university address one digest for confirmed deadlines due in the next 3 days. In-app reminders on Home stay on either way. Push is separate and opt-in per category below.</p>
         </div>
         <div class="form-field">
           <label for="p-email-conflicts">

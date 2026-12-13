@@ -1,0 +1,20 @@
+User-agent: *
+Allow: /$
+Allow: /index.html
+Allow: /login.html
+Disallow: /dashboard.html
+Disallow: /vault.html
+Disallow: /calendar.html
+Disallow: /study.html
+Disallow: /section.html
+Disallow: /groups.html
+Disallow: /profile.html
+Disallow: /activity.html
+Disallow: /feed.html
+Disallow: /people.html
+Disallow: /rooms.html
+Disallow: /onboarding.html
+Disallow: /admin.html
+Disallow: /api/
+
+Sitemap: https://lockedin-khi.vercel.app/sitemap.xml

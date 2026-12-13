@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 import { pendingInvitePath } from "../lib/invite.js";
 import { createSectionPicker } from "../lib/section-picker.js";
 import { renderByokPanel } from "../lib/byok.js";
@@ -26,7 +26,7 @@ function renderCustomCourses() {
   customCoursesList.innerHTML = customCourses
     .map(
       (c, idx) =>
-        `<span class="pill">${escapeHtml(c.code)} — ${escapeHtml(c.title)} <button type="button" data-idx="${idx}" class="pill-remove" aria-label="Remove ${escapeHtml(c.code)}">×</button></span>`
+        `<span class="pill">${escapeHtml(c.code)}, ${escapeHtml(c.title)} <button type="button" data-idx="${idx}" class="pill-remove" aria-label="Remove ${escapeHtml(c.code)}">×</button></span>`
     )
     .join("");
 
@@ -43,11 +43,14 @@ async function init() {
   if (!ctx) return;
 
   const { user, profile } = ctx;
-  renderByokPanel(document.getElementById("byok-panel"), { onboarding: true }).catch(() => {});
   if (profile?.onboarded) {
     window.location.replace(pendingInvitePath() || "dashboard.html");
     return;
   }
+  // Render the optional BYOK panel only for students actually onboarding,
+  // after the redirect check, so it never flashes or calls the API for
+  // students who are about to leave this page.
+  renderByokPanel(document.getElementById("byok-panel"), { onboarding: true }).catch(reportAsyncError);
 
   try {
     const uniInfo = await apiFetch("/api/tenants/validate-email", {
@@ -76,9 +79,10 @@ async function init() {
     degreeSelect.addEventListener("change", () => sectionPicker.refresh());
     semesterSelect.addEventListener("change", () => sectionPicker.refresh());
 
+    saveBtn.disabled = false;
     const courses = catalog.courses || [];
     if (courses.length === 0) {
-      coursesList.innerHTML = `<p class="status-text">No preloaded courses yet for this campus — add yours below!</p>`;
+      coursesList.innerHTML = `<p class="status-text">No preloaded courses yet for this campus, add yours below!</p>`;
     } else {
       coursesList.innerHTML = courses
         .map(
@@ -86,7 +90,7 @@ async function init() {
             <label class="course-check">
               <input type="checkbox" name="courseIds" value="${escapeHtml(c.id)}" />
               <span>
-                <strong>${escapeHtml(c.code)}</strong> — ${escapeHtml(c.title)}<br />
+                <strong>${escapeHtml(c.code)}</strong>, ${escapeHtml(c.title)}<br />
                 <small style="color: var(--muted);">Sem ${escapeHtml(c.semester ?? "-")} • ${escapeHtml(c.department ?? "")}</small>
               </span>
             </label>
@@ -95,8 +99,15 @@ async function init() {
         .join("");
     }
   } catch (err) {
-    statusEl.textContent = err.message;
+    statusEl.innerHTML = `Could not load your university catalog: ${escapeHtml(err.message)}. ` +
+      `<button class="btn btn-secondary btn-small" type="button" data-onboarding-retry>Try again</button>`;
     statusEl.className = "status-text status-error";
+    statusEl.querySelector("[data-onboarding-retry]")?.addEventListener("click", () => {
+      statusEl.textContent = "Loading your university catalog…";
+      statusEl.className = "status-text";
+      init().catch(reportAsyncError);
+    });
+    saveBtn.disabled = true;
   }
 }
 
@@ -194,4 +205,4 @@ form?.addEventListener("submit", async (e) => {
   }
 });
 
-init();
+init().catch(reportAsyncError);

@@ -69,7 +69,7 @@ export function bindTopbarActions() {
     .forEach((btn) => btn.addEventListener("click", toggleTheme));
   document
     .querySelectorAll("#signout-btn, [data-signout]")
-    .forEach((btn) => btn.addEventListener("click", signOutUser));
+    .forEach((btn) => btn.addEventListener("click", () => { signOutUser().catch(reportAsyncError); }));
 
   const sheet = document.getElementById("more-sheet");
   const opener = document.querySelector("[data-more-open]");
@@ -94,4 +94,46 @@ export function escapeHtml(str) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+/**
+ * A href that is safe to put in markup: same-origin relative paths and
+ * http(s) URLs only. Anything else (javascript:, data:, protocol-relative
+ * //host, backslash tricks, control characters) becomes the fallback.
+ * Server-provided deep links must go through this, never straight into href.
+ */
+export function safeHref(value, fallback = "#") {
+  const raw = String(value ?? "").trim();
+  if (!raw || /[\u0000-\u0020\\]/.test(raw)) return fallback;
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const url = new URL(raw);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.href : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("//")) return fallback;
+  return raw;
+}
+
+/** External link href: http(s) only, else the fallback. */
+export function safeExternalHref(value, fallback = "#") {
+  const raw = String(value ?? "").trim();
+  if (!/^https?:\/\//i.test(raw) || /[\u0000-\u0020\\]/.test(raw)) return fallback;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Catch handler for fire-and-forget promises: the failure is shown to the
+ * student instead of vanishing or surfacing as an unhandled rejection.
+ * Usage: someAsyncCall().catch(reportAsyncError);
+ */
+export function reportAsyncError(err) {
+  showToast(err?.message || "Something went wrong. Try again.", "error");
 }

@@ -135,11 +135,24 @@ export async function completeEmailLinkSignIn(fallbackEmail) {
  * Resolve the current Firebase Auth user once SDK initializes.
  */
 export function waitForAuthState() {
-  return new Promise((resolve) => {
-    const unsub = onAuthStateChanged(auth, (user) => {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
       unsub();
-      resolve(user);
-    });
+      reject(new Error("Sign-in check timed out. Check your connection and reload."));
+    }, 15000);
+    const unsub = onAuthStateChanged(
+      auth,
+      (user) => {
+        window.clearTimeout(timer);
+        unsub();
+        resolve(user);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        unsub();
+        reject(err);
+      }
+    );
   });
 }
 
@@ -153,6 +166,13 @@ export async function getUserProfile(uid) {
 }
 
 export async function signOutUser() {
+  // A parked group invite belongs to the signed-in session; never carry it
+  // into the next account that signs in on this device.
+  try {
+    window.localStorage.removeItem("lockedin_pending_group_invite");
+  } catch {
+    // Storage unavailable: nothing parked to clear.
+  }
   await signOut(auth);
   window.location.href = "login.html";
 }

@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeExternalHref, showToast } from "../lib/ui.js";
 import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
@@ -131,10 +131,10 @@ function treeButton(label, count, selection) {
   const { semester, courseId, week } = state.selected;
   const current =
     selection.semester === semester && selection.courseId === courseId && selection.week === week;
-  return `<button type="button" class="tree-btn" data-semester="${selection.semester ?? ""}"
+  return `<button type="button" class="tree-btn" data-semester="${escapeHtml(selection.semester ?? "")}"
     data-course="${selection.courseId === null ? "__all__" : escapeHtml(selection.courseId)}"
-    data-week="${selection.week ?? ""}" ${current ? 'aria-current="true"' : ""}>
-    <span>${escapeHtml(label)}</span><span class="tree-count" aria-label="${count} item${count === 1 ? "" : "s"}">${count}</span>
+    data-week="${escapeHtml(selection.week ?? "")}" ${current ? 'aria-current="true"' : ""}>
+    <span>${escapeHtml(label)}</span><span class="tree-count" aria-label="${escapeHtml(count)} item${count === 1 ? "" : "s"}">${escapeHtml(count)}</span>
   </button>`;
 }
 
@@ -299,7 +299,7 @@ el.itemsList.addEventListener("click", async (event) => {
       );
       state.items = state.items.filter((i) => i.id !== retryBtn.dataset.retryIngest);
       announceFiled(result);
-      renderAiBudget();
+      renderAiBudget().catch(reportAsyncError);
     } catch (err) {
       showToast(err.message, "error");
       retryBtn.disabled = false;
@@ -344,7 +344,7 @@ async function undoFiling(runId) {
     const res = await apiFetch(`/api/agents/runs/${encodeURIComponent(runId)}/undo`, { method: "POST" });
     upsertItem(res.item);
     render();
-    showToast(`Undone — moved back to ${res.filedIn}.`, "success");
+    showToast(`Undone, moved back to ${res.filedIn}.`, "success");
   } catch (err) {
     showToast(`Could not undo: ${err.message}`, "error");
   }
@@ -386,7 +386,7 @@ function announceFiled(result) {
         ? `Saved to ${result.filedIn}, but the agents could not read it after several tries. Open it to check where it is filed.`
         : `Filed in ${result.filedIn}.${shared}`;
   showToast(message, failed || queued || result.sharingMessage ? "error" : "success", result.undoRunId
-    ? { action: { label: "Undo", onClick: () => undoFiling(result.undoRunId) } }
+    ? { action: { label: "Undo", onClick: () => { undoFiling(result.undoRunId).catch(reportAsyncError); } } }
     : {});
 }
 
@@ -488,7 +488,7 @@ el.linkForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const url = document.getElementById("link-url").value.trim();
   const title = document.getElementById("link-title").value.trim();
-  submitSimple(el.linkForm, { kind: "link", url, title: title || null }, title || url);
+  submitSimple(el.linkForm, { kind: "link", url, title: title || null }, title || url).catch(reportAsyncError);
 });
 
 el.noteForm.addEventListener("submit", (event) => {
@@ -499,7 +499,7 @@ el.noteForm.addEventListener("submit", (event) => {
     showToast("Write something in the note first.", "error");
     return;
   }
-  submitSimple(el.noteForm, { kind: "note", text, title: title || null }, title || "Note");
+  submitSimple(el.noteForm, { kind: "note", text, title: title || null }, title || "Note").catch(reportAsyncError);
 });
 
 // ------------------------------------------------------------------ details dialog
@@ -527,7 +527,7 @@ function renderOutline(outline) {
       outline.assessments.map((a) =>
         [a.title, a.date || (a.week ? `week ${a.week}` : "date not stated"), a.weightPct != null ? `${a.weightPct}%` : ""]
           .filter(Boolean)
-          .join(" — ")
+          .join(", ")
       )
     )}`);
   }
@@ -554,34 +554,65 @@ function renderDigest(item) {
 }
 
 async function renderPreview(item) {
-  el.dialogPreview.innerHTML = "";
+  el.dialogPreview.replaceChildren();
   if (item.kind === "note") {
-    el.dialogPreview.innerHTML = `<pre>${escapeHtml(item.text || "")}</pre>`;
+    const pre = document.createElement("pre");
+    pre.textContent = item.text || "";
+    el.dialogPreview.appendChild(pre);
     return;
   }
   if (item.kind === "link") {
-    const safeUrl = /^https?:\/\//i.test(item.url || "") ? item.url : "#";
-    el.dialogPreview.innerHTML = `<p><a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.url)}</a> (opens in a new tab)</p>`;
+    const safeUrl = safeExternalHref(item.url, "");
+    const para = document.createElement("p");
+    if (safeUrl) {
+      const link = document.createElement("a");
+      link.href = safeUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.url;
+      para.append(link, document.createTextNode(" (opens in a new tab)"));
+    } else {
+      para.textContent = "This link cannot be opened safely.";
+      para.className = "status-text status-error";
+    }
+    el.dialogPreview.appendChild(para);
     return;
   }
-  el.dialogPreview.innerHTML = `<p class="status-text">Loading preview…</p>`;
+  const loading = document.createElement("p");
+  loading.className = "status-text";
+  loading.textContent = "Loading preview…";
+  el.dialogPreview.appendChild(loading);
   try {
     const { url } = await apiFetch(`/api/vault/items/${encodeURIComponent(item.id)}/download-url`);
     if (state.openItemId !== item.id) return;
-    const safe = escapeHtml(url);
+    const safeUrl = safeExternalHref(url, "");
+    if (!safeUrl) throw new Error("The preview link was not a safe web address.");
+    el.dialogPreview.replaceChildren();
     if (item.mimeType === "application/pdf") {
-      el.dialogPreview.innerHTML = `<iframe src="${safe}" title="Preview of ${escapeHtml(item.title)}"></iframe>`;
+      const frame = document.createElement("iframe");
+      frame.src = safeUrl;
+      frame.title = `Preview of ${item.title || "file"}`;
+      el.dialogPreview.appendChild(frame);
     } else if (item.mimeType?.startsWith("image/")) {
-      el.dialogPreview.innerHTML = `<img src="${safe}" alt="${escapeHtml(item.title)}" />`;
-    } else {
-      el.dialogPreview.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = safeUrl;
+      img.alt = item.title || "";
+      el.dialogPreview.appendChild(img);
     }
-    el.dialogPreview.insertAdjacentHTML(
-      "beforeend",
-      `<p><a href="${safe}" target="_blank" rel="noopener noreferrer">Open ${escapeHtml(item.fileName || "file")}</a> (opens in a new tab)</p>`
-    );
+    const para = document.createElement("p");
+    const link = document.createElement("a");
+    link.href = safeUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `Open ${item.fileName || "file"}`;
+    para.append(link, document.createTextNode(" (opens in a new tab)"));
+    el.dialogPreview.appendChild(para);
   } catch (err) {
-    el.dialogPreview.innerHTML = `<p class="status-text status-error">Preview unavailable: ${escapeHtml(err.message)}</p>`;
+    el.dialogPreview.replaceChildren();
+    const para = document.createElement("p");
+    para.className = "status-text status-error";
+    para.textContent = `Preview unavailable: ${err.message}`;
+    el.dialogPreview.appendChild(para);
   }
 }
 
@@ -682,7 +713,7 @@ function openItem(itemId) {
   fillVisibilityForm(item);
   fillMoveForm(item);
   el.dialog.showModal();
-  renderPreview(item);
+  renderPreview(item).catch(reportAsyncError);
 }
 
 document.getElementById("dialog-close").addEventListener("click", () => el.dialog.close());
@@ -739,8 +770,11 @@ document.getElementById("download-btn").addEventListener("click", async () => {
     const { url } = await apiFetch(
       `/api/vault/items/${encodeURIComponent(itemId)}/download-url?download=true`
     );
+    const safeUrl = safeExternalHref(url, "");
+    if (!safeUrl) throw new Error("The download link was not a safe web address.");
     const link = document.createElement("a");
-    link.href = url;
+    link.href = safeUrl;
+    link.target = "_blank";
     link.rel = "noopener noreferrer";
     document.body.appendChild(link);
     link.click();
@@ -807,7 +841,7 @@ async function init() {
   state.user = ctx.user;
   state.profile = ctx.profile;
   try {
-    renderAiBudget();
+    renderAiBudget().catch(reportAsyncError);
     await loadItems();
     render();
     const itemParam = new URLSearchParams(window.location.search).get("item");
@@ -817,10 +851,49 @@ async function init() {
   }
 }
 
-init();
+init().catch(reportAsyncError);
 
 
-async function initVaultSearch() {
+function searchExcerpt(item, query) {
+  const words = query.toLowerCase().split(/\W+/).filter((w) => w.length >= 2);
+  const haystacks = [item.summary, item.linkSummary, (item.keyPoints || []).join(". "), item.text]
+    .filter(Boolean)
+    .map(String);
+  for (const text of haystacks) {
+    const lower = text.toLowerCase();
+    const at = words.map((w) => lower.indexOf(w)).filter((i) => i >= 0).sort((a, b) => a - b)[0];
+    if (at !== undefined) {
+      const from = Math.max(0, at - 80);
+      const slice = text.slice(from, at + 160).trim();
+      return `${from > 0 ? "…" : ""}${slice}${at + 160 < text.length ? "…" : ""}`;
+    }
+  }
+  return haystacks[0] ? haystacks[0].slice(0, 200) : "";
+}
+
+async function downloadSearchItem(itemId, btn) {
+  btn.disabled = true;
+  try {
+    const { url } = await apiFetch(
+      `/api/vault/items/${encodeURIComponent(itemId)}/download-url?download=true`
+    );
+    const safeUrl = safeExternalHref(url, "");
+    if (!safeUrl) throw new Error("The download link was not a safe web address.");
+    const link = document.createElement("a");
+    link.href = safeUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (err) {
+    showToast(`Download unavailable: ${err.message}`, "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function initVaultSearch() {
   const form = document.getElementById("vault-search-form");
   if (!form) return;
   const results = document.getElementById("vault-search-results");
@@ -829,21 +902,51 @@ async function initVaultSearch() {
     const q = document.getElementById("vault-search-q").value.trim();
     if (!q) return;
     const includeArchive = document.getElementById("vault-search-archive").checked;
-    results.innerHTML = `<p class="status-text">Searching your material across semesters...</p>`;
+    const searching = document.createElement("p");
+    searching.className = "status-text";
+    searching.textContent = "Searching your material across semesters...";
+    results.replaceChildren(searching);
     try {
       const res = await apiFetch(`/api/vault/search?q=${encodeURIComponent(q)}&includeArchive=${includeArchive}`);
+      const groups = res.groups || [];
       results.innerHTML = `
         <p class="status-text">${escapeHtml(res.ordering || "")}</p>
-        ${(res.groups || []).length
-          ? res.groups.map((g) => `
+        ${groups.length
+          ? groups.map((g) => {
+              const item = g.primary || {};
+              const excerpt = searchExcerpt(item, q);
+              const linkUrl = item.kind === "link" ? safeExternalHref(item.url, "") : "";
+              return `
               <div class="card stack" style="background:var(--bg);">
-                <strong>${escapeHtml(g.primary.title || "Untitled")}</strong>
-                <small>${escapeHtml(g.primary.courseId || "")}${g.primary.semester ? `, semester ${escapeHtml(g.primary.semester)}` : ""} • ${escapeHtml(g.primary.visibility)} • shared by ${escapeHtml(g.contributors.join(", ") || "you")}${g.duplicateCount ? ` • ${g.duplicateCount} older version(s) kept` : ""}</small>
-                ${g.primary.linkSummary ? `<p class="status-text">${escapeHtml(g.primary.linkSummary)}</p>` : ""}
-              </div>`).join("")
+                <strong>${escapeHtml(item.title || "Untitled")}</strong>
+                <small>${escapeHtml(item.courseCode || item.courseId || "")}${item.semester ? `, semester ${escapeHtml(item.semester)}` : ""} • ${escapeHtml(item.visibility || "private")} • shared by ${escapeHtml((g.contributors || []).join(", ") || "you")}${g.duplicateCount ? ` • ${escapeHtml(g.duplicateCount)} older version(s) kept` : ""}</small>
+                ${excerpt ? `<p class="status-text">${escapeHtml(excerpt)}</p>` : ""}
+                <div class="nav-actions">
+                  <button class="btn btn-secondary btn-small" type="button" data-search-open="${escapeHtml(item.id)}">Open</button>
+                  ${item.kind === "file" ? `<button class="btn btn-ghost btn-small" type="button" data-search-download="${escapeHtml(item.id)}">Download</button>` : ""}
+                  ${linkUrl ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">Open link</a>` : ""}
+                </div>
+              </div>`;
+            }).join("")
           : `<p class="status-text">No matches you can access. Private material from other students is never searched.</p>`}`;
+      const byId = new Map(groups.map((g) => [g.primary?.id, g.primary]));
+      results.querySelectorAll("[data-search-open]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = byId.get(btn.dataset.searchOpen);
+          if (!item) return;
+          // Search can surface archived/shared items outside the loaded
+          // list; upsert so the detail dialog can open them.
+          upsertItem(item);
+          openItem(item.id);
+        });
+      });
+      results.querySelectorAll("[data-search-download]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          downloadSearchItem(btn.dataset.searchDownload, btn).catch(reportAsyncError);
+        });
+      });
     } catch (err) {
-      results.innerHTML = `<p class="status-text">${escapeHtml(err.message)}</p>`;
+      results.innerHTML = `<p class="status-text status-error">Search failed: ${escapeHtml(err.message)}. Try again.</p>`;
     }
   });
 }
