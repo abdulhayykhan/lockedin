@@ -1,9 +1,9 @@
 import { apiFetch } from "../lib/api.js";
 import { uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
-import { deadlineRow, formatDue } from "../lib/format.js";
+import { deadlineRowElement, formatDue } from "../lib/format.js";
 import { renderAiBudget } from "../lib/quota.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -49,49 +49,63 @@ function dueInputValue(dueAt) {
 function renderExtracted() {
   if (!pendingDeadlines.length) {
     extractedPreview.classList.add("hidden");
-    extractedList.innerHTML = "";
+    extractedList.replaceChildren();
     return;
   }
   extractedPreview.classList.remove("hidden");
   const sourceEl = document.getElementById("extracted-source");
   if (sourceEl) {
-    sourceEl.innerHTML = pendingSource
-      ? `<strong>Source:</strong> ${escapeHtml(pendingSource)}`
-      : "";
+    sourceEl.replaceChildren(
+      ...(pendingSource
+        ? [createEl("strong", { text: "Source:" }), ` ${pendingSource}`]
+        : [])
+    );
   }
   const courses = [...new Set([...(ctx?.profile.courses || []),
     ...pendingDeadlines.map((d) => d.courseId || d.courseCode).filter(Boolean), "GENERAL"])];
-  extractedList.innerHTML = pendingDeadlines
-    .map((d, idx) => `
-      <li class="card stack" style="background: var(--bg);">
-        <div class="grid-2">
-          <div class="form-field">
-            <label for="review-title-${idx}">Title</label>
-            <input id="review-title-${idx}" class="input" type="text" maxlength="140"
-              data-review-field="title" data-review-idx="${idx}" value="${escapeHtml(d.title || "")}" />
-          </div>
-          <div class="form-field">
-            <label for="review-type-${idx}">Type</label>
-            <select id="review-type-${idx}" class="select" data-review-field="type" data-review-idx="${idx}">
-              ${DEADLINE_TYPES.map((t) => `<option value="${escapeHtml(t)}" ${d.type === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-field">
-            <label for="review-course-${idx}">Course</label>
-            <select id="review-course-${idx}" class="select" data-review-field="courseId" data-review-idx="${idx}">
-              ${courses.map((c) => `<option value="${escapeHtml(c)}" ${(d.courseId || d.courseCode) === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="form-field">
-            <label for="review-due-${idx}">Due date and time</label>
-            <input id="review-due-${idx}" class="input" type="datetime-local"
-              data-review-field="dueAt" data-review-idx="${idx}" value="${escapeHtml(dueInputValue(d.dueAt))}" />
-          </div>
-        </div>
-        ${d.sourceText ? `<small>Source: ${escapeHtml(d.sourceText)}</small>` : ""}
-        <button type="button" class="btn btn-ghost btn-small" data-remove-idx="${idx}">Remove</button>
-      </li>`)
-    .join("");
+  const field = (labelText, control) => createEl("div", { className: "form-field" }, [
+    createEl("label", { text: labelText, attrs: { for: control.id } }),
+    control,
+  ]);
+  extractedList.replaceChildren(...pendingDeadlines.map((d, idx) => {
+    const titleInput = createEl("input", {
+      className: "input",
+      attrs: { id: `review-title-${idx}`, type: "text", maxlength: "140" },
+      dataset: { reviewField: "title", reviewIdx: idx },
+    });
+    titleInput.value = d.title || "";
+    const typeSelect = createEl("select", {
+      className: "select",
+      attrs: { id: `review-type-${idx}` },
+      dataset: { reviewField: "type", reviewIdx: idx },
+    }, DEADLINE_TYPES.map((t) => createOption(t, t, d.type === t)));
+    const courseSelect = createEl("select", {
+      className: "select",
+      attrs: { id: `review-course-${idx}` },
+      dataset: { reviewField: "courseId", reviewIdx: idx },
+    }, courses.map((c) => createOption(c, c, (d.courseId || d.courseCode) === c)));
+    const dueInput = createEl("input", {
+      className: "input",
+      attrs: { id: `review-due-${idx}`, type: "datetime-local" },
+      dataset: { reviewField: "dueAt", reviewIdx: idx },
+    });
+    dueInput.value = dueInputValue(d.dueAt);
+    return createEl("li", { className: "card stack", style: { background: "var(--bg)" } }, [
+      createEl("div", { className: "grid-2" }, [
+        field("Title", titleInput),
+        field("Type", typeSelect),
+        field("Course", courseSelect),
+        field("Due date and time", dueInput),
+      ]),
+      d.sourceText ? createEl("small", { text: `Source: ${d.sourceText}` }) : null,
+      createEl("button", {
+        className: "btn btn-ghost btn-small",
+        text: "Remove",
+        attrs: { type: "button" },
+        dataset: { removeIdx: idx },
+      }),
+    ]);
+  }));
 
   extractedList.querySelectorAll("[data-review-field]").forEach((input) => {
     input.addEventListener("input", () => {
@@ -118,30 +132,41 @@ function renderConflicts(conflicts) {
   const list = document.getElementById("conflict-queue");
   if (!card || !list) return;
   card.hidden = !conflicts.length;
-  list.innerHTML = conflicts
-    .map((c) => `
-      <article class="card stack" style="background: var(--bg);">
-        <strong>${escapeHtml(c.courseId || "")} ${escapeHtml(c.title || "Deadline")}</strong>
-        ${c.hasCr
-          ? `<small>Approved CR: ${escapeHtml(c.crName || "your CR")}. ${c.canResolve ? "Pick the official date:" : "Only the CR can pick the official date."}</small>`
-          : `<small>${escapeHtml(c.noCrGuidance || "")}</small>`}
-        <div class="stack">
-          ${(c.options || []).map((o) => `
-            <div class="nav-actions" style="justify-content: space-between;">
-              <span>${escapeHtml(formatDue(o.dueAt).when)}<br />
-                <small>From ${escapeHtml(o.proposerName || "a classmate")}, ${escapeHtml(o.confirmations)} confirmation(s)${o.confirmedByCr ? ", CR confirmed" : ""}</small>
-              </span>
-              ${c.canResolve
-                ? `<button type="button" class="btn btn-primary btn-small"
-                    data-resolve-id="${escapeHtml(c.id)}"
-                    data-chosen-id="${escapeHtml(o.deadlineId)}"
-                    data-chosen-due="${escapeHtml(o.dueAt)}"
-                    data-chosen-title="${escapeHtml(o.title || c.title || "")}">Make official</button>`
-                : ""}
-            </div>`).join("")}
-        </div>
-      </article>`)
-    .join("");
+  list.replaceChildren(...conflicts.map((c) => createEl(
+    "article",
+    { className: "card stack", style: { background: "var(--bg)" } },
+    [
+      createEl("strong", { text: `${c.courseId || ""} ${c.title || "Deadline"}` }),
+      createEl("small", {
+        text: c.hasCr
+          ? `Approved CR: ${c.crName || "your CR"}. ${c.canResolve ? "Pick the official date:" : "Only the CR can pick the official date."}`
+          : (c.noCrGuidance || ""),
+      }),
+      createEl("div", { className: "stack" }, (c.options || []).map((o) =>
+        createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+          createEl("span", {}, [
+            formatDue(o.dueAt).when,
+            createEl("br"),
+            createEl("small", {
+              text: `From ${o.proposerName || "a classmate"}, ${o.confirmations} confirmation(s)${o.confirmedByCr ? ", CR confirmed" : ""}`,
+            }),
+          ]),
+          c.canResolve
+            ? createEl("button", {
+                className: "btn btn-primary btn-small",
+                text: "Make official",
+                attrs: { type: "button" },
+                dataset: {
+                  resolveId: c.id,
+                  chosenId: o.deadlineId,
+                  chosenDue: o.dueAt,
+                  chosenTitle: o.title || c.title || "",
+                },
+              })
+            : null,
+        ]))),
+    ]
+  )));
   list.querySelectorAll("[data-resolve-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       btn.disabled = true;
@@ -169,9 +194,8 @@ function renderClash(warnings) {
   const list = document.getElementById("clash-warnings");
   if (!card || !list) return;
   card.hidden = !warnings.length;
-  list.innerHTML = warnings
-    .map((w) => `<p class="status-text">${escapeHtml(w.message)}</p>`)
-    .join("");
+  list.replaceChildren(...warnings.map((w) =>
+    createEl("p", { className: "status-text", text: w.message })));
 }
 
 async function loadDeadlinesAndPlan() {
@@ -180,8 +204,14 @@ async function loadDeadlinesAndPlan() {
     apiFetch("/api/tracker/plan"),
   ]);
   if (dlResult.status === "rejected" && planResult.status === "rejected") {
-    deadlinesList.innerHTML = `<li class="status-text status-error">Could not load deadlines: ${escapeHtml(dlResult.reason?.message || "request failed")}.</li>`;
-    planTasks.innerHTML = `<p class="status-text status-error">Could not load your plan: ${escapeHtml(planResult.reason?.message || "request failed")}.</p>`;
+    deadlinesList.replaceChildren(createEl("li", {
+      className: "status-text status-error",
+      text: `Could not load deadlines: ${dlResult.reason?.message || "request failed"}.`,
+    }));
+    planTasks.replaceChildren(createEl("p", {
+      className: "status-text status-error",
+      text: `Could not load your plan: ${planResult.reason?.message || "request failed"}.`,
+    }));
     return;
   }
   const dlRes = dlResult.status === "fulfilled" ? dlResult.value : { deadlines: [], conflicts: [], clashWarnings: [] };
@@ -199,27 +229,38 @@ async function loadDeadlinesAndPlan() {
   updatePublishLabel();
   const deadlines = dlRes.deadlines || [];
   if (!deadlines.length) {
-    deadlinesList.innerHTML = `<li class="status-text">No deadlines yet. Paste a class announcement above to add the first one for your section.</li>`;
+    deadlinesList.replaceChildren(createEl("li", {
+      className: "status-text",
+      text: "No deadlines yet. Paste a class announcement above to add the first one for your section.",
+    }));
   } else {
-    deadlinesList.innerHTML = deadlines
-      .map((d) => {
-        const count = (d.confirmations || []).length;
-        const canConfirm = d.status !== "confirmed" && !(d.confirmations || []).includes(ctx.user.uid);
-        const statusHelp =
-          d.status === "confirmed"
-            ? d.confirmedByCr
-              ? "Confirmed by your CR."
-              : "Confirmed by classmates."
-            : d.status === "conflict"
-              ? "Two different dates were shared. Your CR picks the right one."
-              : "Needs 3 classmates, or your CR, to confirm this date.";
-        const extra = `
-          <small>${escapeHtml(statusHelp)} ${count} classmate${count === 1 ? "" : "s"} confirmed</small>
-          ${d.sourceText ? `<small>Source: ${escapeHtml(d.sourceText)}</small>` : ""}
-          ${canConfirm ? `<button type="button" class="btn btn-secondary btn-small" data-confirm-id="${escapeHtml(d.id)}">This date is right</button>` : ""}`;
-        return deadlineRow(d, extra);
-      })
-      .join("");
+    deadlinesList.replaceChildren(...deadlines.map((d) => {
+      const count = (d.confirmations || []).length;
+      const canConfirm = d.status !== "confirmed" && !(d.confirmations || []).includes(ctx.user.uid);
+      const statusHelp =
+        d.status === "confirmed"
+          ? d.confirmedByCr
+            ? "Confirmed by your CR."
+            : "Confirmed by classmates."
+          : d.status === "conflict"
+            ? "Two different dates were shared. Your CR picks the right one."
+            : "Needs 3 classmates, or your CR, to confirm this date.";
+      const extra = [
+        createEl("small", {
+          text: `${statusHelp} ${count} classmate${count === 1 ? "" : "s"} confirmed`,
+        }),
+        d.sourceText ? createEl("small", { text: `Source: ${d.sourceText}` }) : null,
+        canConfirm
+          ? createEl("button", {
+              className: "btn btn-secondary btn-small",
+              text: "This date is right",
+              attrs: { type: "button" },
+              dataset: { confirmId: d.id },
+            })
+          : null,
+      ];
+      return deadlineRowElement(d, extra);
+    }));
 
     deadlinesList.querySelectorAll("[data-confirm-id]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -242,21 +283,27 @@ async function loadDeadlinesAndPlan() {
   planSummary.textContent = plan.summary || "";
   const tasks = plan.tasks || [];
   if (!tasks.length) {
-    planTasks.innerHTML = `<p class="status-text">No plan yet. Add a deadline above, or choose Rebuild my plan.</p>`;
+    planTasks.replaceChildren(createEl("p", {
+      className: "status-text",
+      text: "No plan yet. Add a deadline above, or choose Rebuild my plan.",
+    }));
   } else {
-    planTasks.innerHTML = tasks
-      .map(
-        (t) => `
-          <label class="task">
-            <input type="checkbox" data-task-id="${escapeHtml(t.id)}" ${t.done ? "checked" : ""} />
-            <span class="task-text">
-              <strong>${escapeHtml(t.title)}</strong>
-              <small>${escapeHtml(formatDue(t.date).when)}, ${escapeHtml(t.durationMins)} min${t.priority === "high" ? ", high priority" : ""}${t.source === "group" ? ", group task" : ""}</small>
-            </span>
-          </label>
-        `
-      )
-      .join("");
+    planTasks.replaceChildren(...tasks.map((t) => {
+      const checkbox = createEl("input", {
+        attrs: { type: "checkbox" },
+        dataset: { taskId: t.id },
+      });
+      checkbox.checked = Boolean(t.done);
+      return createEl("label", { className: "task" }, [
+        checkbox,
+        createEl("span", { className: "task-text" }, [
+          createEl("strong", { text: t.title }),
+          createEl("small", {
+            text: `${formatDue(t.date).when}, ${t.durationMins} min${t.priority === "high" ? ", high priority" : ""}${t.source === "group" ? ", group task" : ""}`,
+          }),
+        ]),
+      ]);
+    }));
 
     planTasks.querySelectorAll("[data-task-id]").forEach((cb) => {
       cb.addEventListener("change", async () => {
@@ -284,24 +331,25 @@ function renderGuidanceForm(manual = {}) {
   const wrap = document.getElementById("guidance-attendance");
   if (!wrap || !ctx) return;
   const saved = new Map((manual.attendance || []).map((r) => [r.courseId, r]));
-  wrap.innerHTML = (ctx.profile.courses || [])
-    .map((course) => {
-      const row = saved.get(course) || {};
-      return `
-        <div class="grid-2">
-          <div class="form-field">
-            <label for="att-attended-${escapeHtml(course)}">${escapeHtml(course)} classes attended</label>
-            <input id="att-attended-${escapeHtml(course)}" class="input" type="number" min="0"
-              data-att-course="${escapeHtml(course)}" data-att-field="attended" value="${escapeHtml(row.attended ?? "")}" />
-          </div>
-          <div class="form-field">
-            <label for="att-total-${escapeHtml(course)}">${escapeHtml(course)} classes held so far</label>
-            <input id="att-total-${escapeHtml(course)}" class="input" type="number" min="0"
-              data-att-course="${escapeHtml(course)}" data-att-field="total" value="${escapeHtml(row.total ?? "")}" />
-          </div>
-        </div>`;
-    })
-    .join("");
+  const attendanceField = (course, row, fieldName, labelText) => {
+    const input = createEl("input", {
+      className: "input",
+      attrs: { id: `att-${fieldName}-${course}`, type: "number", min: "0" },
+      dataset: { attCourse: course, attField: fieldName },
+    });
+    input.value = row[fieldName] ?? "";
+    return createEl("div", { className: "form-field" }, [
+      createEl("label", { text: labelText, attrs: { for: input.id } }),
+      input,
+    ]);
+  };
+  wrap.replaceChildren(...(ctx.profile.courses || []).map((course) => {
+    const row = saved.get(course) || {};
+    return createEl("div", { className: "grid-2" }, [
+      attendanceField(course, row, "attended", `${course} classes attended`),
+      attendanceField(course, row, "total", `${course} classes held so far`),
+    ]);
+  }));
   const gpa = manual.gpa || {};
   const set = (id, value) => {
     const el = document.getElementById(id);
@@ -317,13 +365,20 @@ function renderGuidance(result) {
   const el = document.getElementById("guidance-result");
   if (!el) return;
   if (!result?.hasData) {
-    el.innerHTML = `<p class="status-text">No numbers entered yet, so no guidance is shown. Enter your own attendance or GPA numbers above.</p>`;
+    el.replaceChildren(createEl("p", {
+      className: "status-text",
+      text: "No numbers entered yet, so no guidance is shown. Enter your own attendance or GPA numbers above.",
+    }));
     return;
   }
-  el.innerHTML =
-    (result.attendance || []).map((a) => `<p class="status-text">${escapeHtml(a.message)}</p>`).join("") +
-    (result.gpa ? `<p class="status-text">${escapeHtml(result.gpa.message)}</p>` : "") +
-    `<p class="status-text">${escapeHtml(result.sourceNote || "")}</p>`;
+  el.replaceChildren(
+    ...(result.attendance || []).map((a) =>
+      createEl("p", { className: "status-text", text: a.message })),
+    ...(result.gpa
+      ? [createEl("p", { className: "status-text", text: result.gpa.message })]
+      : []),
+    createEl("p", { className: "status-text", text: result.sourceNote || "" })
+  );
 }
 
 async function loadGuidance() {
@@ -345,22 +400,17 @@ async function init() {
   const cohorts = [...new Set(sections.map(cohortOf))];
   const courseOfSection = (sectionId) =>
     courses.find((c) => sectionId.endsWith("-" + c)) || "";
-  sectionSelect.innerHTML =
-    cohorts
-      .map(
-        (c) =>
-          `<option value="whole:${escapeHtml(c)}">Whole section, all courses (${escapeHtml(c)})</option>`
-      )
-      .join("") +
-    sections
-      .map((sectionId) => {
-        const course = courseOfSection(sectionId);
-        const label = course
-          ? `One course section, ${course} only (${sectionId})`
-          : `One course section (${sectionId})`;
-        return `<option value="${escapeHtml(sectionId)}">${escapeHtml(label)}</option>`;
-      })
-      .join("");
+  sectionSelect.replaceChildren(
+    ...cohorts.map((c) =>
+      createOption(`whole:${c}`, `Whole section, all courses (${c})`)),
+    ...sections.map((sectionId) => {
+      const course = courseOfSection(sectionId);
+      const label = course
+        ? `One course section, ${course} only (${sectionId})`
+        : `One course section (${sectionId})`;
+      return createOption(sectionId, label);
+    })
+  );
   // Sensible default: whole section until the announcement names one course.
   if (cohorts.length) sectionSelect.value = `whole:${cohorts[0]}`;
 
@@ -395,9 +445,9 @@ async function init() {
 
   const manualCourse = document.getElementById("manual-course");
   if (manualCourse) {
-    manualCourse.innerHTML = [...courses, "GENERAL"]
-      .map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
-      .join("");
+    manualCourse.replaceChildren(
+      ...[...courses, "GENERAL"].map((c) => createOption(c, c))
+    );
   }
   renderGuidanceForm();
   loadGuidance().catch((err) => showToast(`Could not load attendance and GPA guidance: ${err.message}`, "error"));

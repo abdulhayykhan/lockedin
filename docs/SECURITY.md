@@ -74,7 +74,7 @@ This safe harbor does not cover accessing other students' private material, disr
 | Fail-closed moderation | Shared content is checked before it appears; if the check cannot run, sharing stops |
 | Abuse limits | Per-student AI rate limits (30 requests per 10 minutes) and an explicit CORS allowlist with no wildcard |
 | Traceability | Every agent action is logged in the Activity log, and reversible actions can be undone |
-| Supply chain | Backend dependencies pinned to tested versions; the backend test suite run in continuous integration on every change |
+| Supply chain | Backend dependencies pinned to tested versions and installed in CI and Docker only from hashed lockfiles with hash verification and binary-only wheels; the Vercel CLI is installed in CI from a locked npm package, never fetched on demand; the backend test suite and a dependency audit run in continuous integration on every change |
 | Secrets | Credentials live in provider environment configuration, never in the repository |
 
 Known pilot limitations are tracked honestly in [ARCHITECTURE.md](ARCHITECTURE.md), including no monitoring or alerting yet, no automated backups, and in-memory rate limiting. Reports that find a practical exploit of a known limitation are still welcome.

@@ -33,24 +33,28 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements-dev.txt
+            backend/requirements-dev-lock.txt
+            backend/requirements-tools-lock.txt
 
-      # Direct dependencies are pinned with == in the requirements files.
-      # --only-binary refuses source distributions, so no package build
-      # scripts run during install.
-      - name: Install backend dependencies (pinned, binary only)
+      # Every Python package installed in CI comes from a hashed lockfile
+      # (pip-compile --generate-hashes from requirements.txt,
+      # requirements-dev.txt, and requirements-tools.txt; regenerate the
+      # matching *-lock.txt in the same commit as any direct pin change).
+      # --require-hashes verifies each download, and --only-binary refuses
+      # source distributions, so no package build scripts run during install.
+      - name: Install backend dependencies (hash locked, binary only)
         run: |
-          python -m pip install --only-binary=:all: --upgrade "pip==26.3.1"
-          python -m pip install --only-binary=:all: -r requirements-dev.txt
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-tools-lock.txt
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-dev-lock.txt
 
       - name: Run pytest suite
         run: pytest tests -q
 
+      # pip-audit itself was installed above from requirements-tools-lock.txt.
+      # --no-deps: requirements-lock.txt already pins every transitive
+      # dependency, so no resolution (or extra downloads) is needed.
       - name: Audit Python dependencies for known vulnerabilities
-        run: |
-          python -m pip install --only-binary=:all: "pip-audit==2.10.1"
-          pip-audit -r requirements.txt
+        run: pip-audit --no-deps -r requirements-lock.txt
 
       - name: Set up Node 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -112,6 +116,17 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: .github/vercel-cli/package-lock.json
+
+      # The Vercel CLI is a locked devDependency installed with npm ci from
+      # .github/vercel-cli/package-lock.json (integrity hashes verified by
+      # npm), never fetched on demand. --ignore-scripts keeps install
+      # scripts from running; the CLI ships its native binary as an
+      # optional dependency.
+      - name: Install locked Vercel CLI
+        if: steps.check.outputs.enabled == 'true'
+        run: npm ci --prefix .github/vercel-cli --ignore-scripts --no-audit --no-fund
 
       - name: Deploy fullstack app to Vercel
         if: steps.check.outputs.enabled == 'true'
@@ -120,8 +135,8 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          npx --yes vercel@69.1.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
-          npx --yes vercel@69.1.0 deploy --prod --yes --token="$VERCEL_TOKEN"
+          ./.github/vercel-cli/node_modules/.bin/vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          ./.github/vercel-cli/node_modules/.bin/vercel deploy --prod --yes --token="$VERCEL_TOKEN"
 
       - name: Skip notice when Vercel secrets are not configured
         if: steps.check.outputs.enabled != 'true'

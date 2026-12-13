@@ -31,3 +31,6 @@ Thumbs.db
 .env*
 
 !.env.example
+
+# Node (locked CI tooling under .github/vercel-cli)
+node_modules/

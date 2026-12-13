@@ -8,11 +8,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
-# Direct dependencies are pinned with == in requirements.txt.
-# --only-binary refuses source distributions, so no package build
-# scripts run during the image build.
-RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+COPY requirements-lock.txt .
+# requirements-lock.txt is the hashed lockfile for requirements.txt
+# (pip-compile --generate-hashes; regenerate it in the same commit as any
+# direct pin change). --require-hashes verifies each download, and
+# --only-binary refuses source distributions, so no package build scripts
+# run during the image build.
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-lock.txt
 
 COPY app/ ./app/
 

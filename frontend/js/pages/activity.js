@@ -1,6 +1,6 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -21,9 +21,64 @@ function when(iso) {
 function fillFilter(select, values, allLabel) {
   if (!select) return;
   const current = select.value;
-  select.innerHTML = `<option value="">${escapeHtml(allLabel)}</option>` +
-    values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+  select.replaceChildren(
+    createOption("", allLabel),
+    ...values.map((v) => createOption(v, v))
+  );
   select.value = values.includes(current) ? current : "";
+}
+
+function llmSourceLabel(r) {
+  if (r.llmSource === "own_key") {
+    return `Your ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}`;
+  }
+  if (r.llmSource === "platform_fallback") {
+    return "Platform fallback, your key could not be used";
+  }
+  return "lockedin platform AI";
+}
+
+function runCard(r) {
+  const statusClass = r.status === "failed"
+    ? "status-conflict"
+    : r.undone ? "status-unconfirmed" : "status-confirmed";
+  const statusLabel = r.undone ? "Undone" : r.status === "failed" ? "Failed" : "Done";
+  const actions = [];
+  if (r.undoable && !r.undone) {
+    actions.push(createEl("button", {
+      className: "btn btn-secondary btn-small",
+      text: "Undo",
+      dataset: { undoRun: r.id },
+    }));
+  }
+  if (r.deepLink) {
+    actions.push(createEl("a", {
+      className: "btn btn-ghost btn-small",
+      text: r.deepLink.label,
+      attrs: { href: safeHref(r.deepLink.href, "dashboard.html") },
+    }));
+  }
+  return createEl("article", { className: `card run${r.undone ? " is-undone" : ""}` }, [
+    createEl("div", { className: "run-head" }, [
+      createEl("strong", { text: r.agent }),
+      createEl("span", { className: `status-pill ${statusClass}`, text: statusLabel }),
+    ]),
+    createEl("p", { className: "run-what", text: r.outputSummary }),
+    createEl("p", { className: "run-meta", text: r.inputSummary }),
+    createEl("p", {
+      className: "run-meta",
+      text: `${when(r.createdAt)}${r.actionType ? `, ${r.actionType}` : ""}`,
+    }),
+    r.llmSource
+      ? createEl("p", { className: "run-meta" }, [
+          createEl("span", { className: "pill", text: llmSourceLabel(r) }),
+        ])
+      : null,
+    r.nonReversibleReason
+      ? createEl("p", { className: "run-meta", text: r.nonReversibleReason })
+      : null,
+    createEl("div", { className: "nav-actions" }, actions),
+  ]);
 }
 
 async function loadRuns() {
@@ -34,33 +89,17 @@ async function loadRuns() {
   fillFilter(filterAgent, res.agents || [], "All agents");
   fillFilter(filterType, res.types || [], "All types");
   const runs = res.runs || [];
-  runsList.innerHTML = runs.length
-    ? runs
-        .map(
-          (r) => `
-            <article class="card run${r.undone ? " is-undone" : ""}">
-              <div class="run-head">
-                <strong>${escapeHtml(r.agent)}</strong>
-                <span class="status-pill ${r.status === "failed" ? "status-conflict" : r.undone ? "status-unconfirmed" : "status-confirmed"}">${escapeHtml(r.undone ? "Undone" : r.status === "failed" ? "Failed" : "Done")}</span>
-              </div>
-              <p class="run-what">${escapeHtml(r.outputSummary)}</p>
-              <p class="run-meta">${escapeHtml(r.inputSummary)}</p>
-              <p class="run-meta">${escapeHtml(when(r.createdAt))}${r.actionType ? `, ${escapeHtml(r.actionType)}` : ""}</p>
-              ${r.llmSource ? `<p class="run-meta"><span class="pill">${escapeHtml(r.llmSource === "own_key" ? `Your ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}` : r.llmSource === "platform_fallback" ? "Platform fallback, your key could not be used" : "lockedin platform AI")}</span></p>` : ""}
-              ${r.nonReversibleReason ? `<p class="run-meta">${escapeHtml(r.nonReversibleReason)}</p>` : ""}
-              <div class="nav-actions">
-                ${
-                  r.undoable && !r.undone
-                    ? `<button class="btn btn-secondary btn-small" data-undo-run="${escapeHtml(r.id)}">Undo</button>`
-                    : ""
-                }
-                ${r.deepLink ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(safeHref(r.deepLink.href, "dashboard.html"))}">${escapeHtml(r.deepLink.label)}</a>` : ""}
-              </div>
-            </article>
-          `
-        )
-        .join("")
-    : `<p class="status-text">Nothing matches. Clear the filters, or <a href="vault.html">add your first lecture file</a> and it will show up here.</p>`;
+  if (runs.length) {
+    runsList.replaceChildren(...runs.map(runCard));
+  } else {
+    runsList.replaceChildren(
+      createEl("p", { className: "status-text" }, [
+        "Nothing matches. Clear the filters, or ",
+        createEl("a", { text: "add your first lecture file", attrs: { href: "vault.html" } }),
+        " and it will show up here.",
+      ])
+    );
+  }
 
   runsList.querySelectorAll("[data-undo-run]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -83,8 +122,19 @@ async function loadRunsWithState() {
   try {
     await loadRuns();
   } catch (err) {
-    runsList.innerHTML = `<p class="status-text status-error">Could not load your activity: ${escapeHtml(err.message)}. <button class="btn btn-secondary btn-small" type="button" data-runs-retry>Try again</button></p>`;
-    runsList.querySelector("[data-runs-retry]")?.addEventListener("click", () => {
+    const retryBtn = createEl("button", {
+      className: "btn btn-secondary btn-small",
+      text: "Try again",
+      attrs: { type: "button" },
+      dataset: { runsRetry: "" },
+    });
+    runsList.replaceChildren(
+      createEl("p", { className: "status-text status-error" }, [
+        `Could not load your activity: ${err.message}. `,
+        retryBtn,
+      ])
+    );
+    retryBtn.addEventListener("click", () => {
       loadRunsWithState().catch(reportAsyncError);
     });
   }

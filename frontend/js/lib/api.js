@@ -1,11 +1,58 @@
 import { API_BASE_URL, auth } from "./firebase.js";
 
 /**
+ * Rebuild a request URL from an allowlisted same-origin API path.
+ *
+ * Only paths under /api/ on the configured API base are accepted. Absolute
+ * URLs, protocol-relative URLs, backslashes, fragments, dot segments, and
+ * empty segments are rejected, so a caller-supplied value can never steer
+ * the request (which carries the student's ID token) to another origin or
+ * outside the API namespace. Each path segment and query pair is decoded
+ * and re-encoded, so the URL sent is constructed here, not passed through.
+ */
+function validatedApiUrl(path) {
+  if (typeof path !== "string" || !path.startsWith("/api/")) {
+    throw new Error("API path must start with /api/");
+  }
+  if (/[\u0000-\u0020\\#]/.test(path)) {
+    throw new Error("API path contains forbidden characters");
+  }
+  const queryStart = path.indexOf("?");
+  const rawPath = queryStart === -1 ? path : path.slice(0, queryStart);
+  const rawQuery = queryStart === -1 ? "" : path.slice(queryStart + 1);
+  const segments = rawPath.slice(1).split("/");
+  if (segments.length < 2 || segments[0] !== "api") {
+    throw new Error("API path must start with /api/");
+  }
+  const encodedSegments = segments.map((segment) => {
+    let decoded;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      throw new Error("API path contains invalid encoding");
+    }
+    if (!decoded || decoded === "." || decoded === "..") {
+      throw new Error("API path contains an invalid segment");
+    }
+    return encodeURIComponent(decoded);
+  });
+  let query = "";
+  if (rawQuery) {
+    const pairs = [...new URLSearchParams(rawQuery).entries()].map(
+      ([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
+    );
+    if (pairs.length) query = `?${pairs.join("&")}`;
+  }
+  return `${API_BASE_URL}/${encodedSegments.join("/")}${query}`;
+}
+
+/**
  * Send an authenticated request to the lockedin FastAPI backend.
  * @param {string} path - API path starting with /api/...
  * @param {RequestInit & { auth?: boolean }} [options]
  */
 export async function apiFetch(path, options = {}) {
+  const url = validatedApiUrl(path);
   const { auth: requireAuth = true, headers = {}, ...rest } = options;
   const finalHeaders = new Headers(headers);
 
@@ -22,7 +69,7 @@ export async function apiFetch(path, options = {}) {
     finalHeaders.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(url, {
     ...rest,
     headers: finalHeaders,
   });

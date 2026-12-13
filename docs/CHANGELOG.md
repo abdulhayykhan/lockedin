@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Security
+
+- SonarCloud vulnerability fixes: Activity, Admin, and Calendar now build their lists as DOM nodes with text content instead of markup strings, so server and student values are never parsed as HTML; the API client only accepts same-origin `/api/` paths and rebuilds each request URL from encoded segments, so a caller value cannot steer an authenticated request to another origin; Python dependencies install in CI and Docker only from hashed lockfiles (`requirements-lock.txt`, `requirements-dev-lock.txt`, `requirements-tools-lock.txt`) with `--require-hashes` and binary-only wheels; and the Vercel CLI deploys from a locked npm package under `.github/vercel-cli` installed with `npm ci`, with no on-demand package fetching in CI.
+
 ### Added
 
 - Documentation and CI hardening: agent inventory corrected to 15 live agents including the Personal AI Assistant (36 specified, 21 roadmap), volatile test counts removed from current-state docs, user guide upload cap and CR and deadline rules corrected, GitHub Actions pinned by commit SHA with least-privilege permissions, binary-only pinned Python installs, frontend JavaScript syntax checks, dependency and secret scanning in CI, exact Vercel CLI version, and a non-root digest-pinned backend Dockerfile.

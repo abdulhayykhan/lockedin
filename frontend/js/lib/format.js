@@ -1,5 +1,5 @@
 // Shared, plain-language formatting for deadlines and plans.
-import { escapeHtml } from "./ui.js";
+import { createEl, escapeHtml } from "./ui.js";
 
 export const STATUS_LABELS = {
   confirmed: "Confirmed",
@@ -71,4 +71,39 @@ export function deadlineRow(d, extra = "") {
         ${extra}
       </span>
     </li>`;
+}
+
+/**
+ * Same deadline row as deadlineRow, built as DOM nodes so server values are
+ * only ever text. `extraNodes` are elements built by the caller the same way.
+ */
+export function deadlineRowElement(d, extraNodes = []) {
+  const due = formatDue(d.dueAt);
+  const labels = deadlineTrustLabels(d);
+  const status = d.status
+    ? (Object.hasOwn(STATUS_LABELS, d.status) ? d.status : "unconfirmed")
+    : null;
+  return createEl("li", { className: "deadline-row" }, [
+    createEl("span", { className: "date-block", attrs: { "aria-hidden": "true" } }, [
+      createEl("b", { text: due.day }),
+      due.month,
+    ]),
+    createEl("span", { className: "deadline-text" }, [
+      createEl("strong", { text: d.title }),
+      createEl("small", {
+        text: [d.courseId, typeLabel(d.type), due.when].filter(Boolean).join(", "),
+      }),
+      status
+        ? createEl("span", {
+            className: `status-pill status-${status}`,
+            text: STATUS_LABELS[status],
+          })
+        : null,
+      labels.length
+        ? createEl("span", { className: "pill-list" },
+            labels.map((label) => createEl("span", { className: "pill", text: label })))
+        : null,
+      ...extraNodes,
+    ]),
+  ]);
 }

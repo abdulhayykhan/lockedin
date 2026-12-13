@@ -97,6 +97,48 @@ export function escapeHtml(str) {
 }
 
 /**
+ * Build an element without parsing markup. Server and user values only ever
+ * reach the page as text nodes, attribute values, or dataset values through
+ * this helper, never as HTML, so they cannot inject elements or handlers.
+ * @param {string} tag
+ * @param {{ className?: string, text?: unknown, attrs?: Record<string, unknown>,
+ *   dataset?: Record<string, unknown>, style?: Record<string, string> }} [options]
+ * @param {Array<Node|string|null|undefined|false>} [children]
+ */
+export function createEl(tag, options = {}, children = []) {
+  const el = document.createElement(tag);
+  if (options.className) el.className = options.className;
+  if (options.text !== undefined && options.text !== null) {
+    el.textContent = String(options.text);
+  }
+  for (const [name, value] of Object.entries(options.attrs || {})) {
+    if (value !== undefined && value !== null && value !== false) {
+      el.setAttribute(name, value === true ? "" : String(value));
+    }
+  }
+  for (const [name, value] of Object.entries(options.dataset || {})) {
+    if (value !== undefined && value !== null) el.dataset[name] = String(value);
+  }
+  for (const [name, value] of Object.entries(options.style || {})) {
+    el.style[name] = value;
+  }
+  for (const child of children) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+/** An <option> whose value and label are set as data, never parsed as markup. */
+export function createOption(value, label, selected = false) {
+  const option = document.createElement("option");
+  option.value = String(value ?? "");
+  option.textContent = String(label ?? "");
+  option.selected = Boolean(selected);
+  return option;
+}
+
+/**
  * A href that is safe to put in markup: same-origin relative paths and
  * http(s) URLs only. Anything else (javascript:, data:, protocol-relative
  * //host, backslash tricks, control characters) becomes the fallback.

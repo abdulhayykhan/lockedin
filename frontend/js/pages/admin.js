@@ -1,35 +1,54 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
 
 let overview = null;
 
+function statusText(text, className = "status-text") {
+  return createEl("p", { className, text });
+}
+
 async function loadReports() {
   const res = await apiFetch("/api/admin/reports?status=pending");
   document.getElementById("queue-expectation").textContent =
     `${res.responseExpectation} ${res.urgentResponseExpectation}`;
   const el = document.getElementById("reports-list");
-  el.innerHTML = (res.reports || []).length
-    ? res.reports.map((r) => `
-        <div class="card stack" style="background:var(--bg);">
-          <div class="nav-actions" style="justify-content:space-between;">
-            <strong>${escapeHtml(r.targetType)} report (${escapeHtml(r.category)})</strong>
-            <span class="badge">${escapeHtml(r.priority)}${r.responseDueAt ? `, due ${escapeHtml(String(r.responseDueAt).slice(0, 10))}` : ""}</span>
-          </div>
-          <small>${escapeHtml(r.uniId || "")} • ${escapeHtml(r.source)} • ${escapeHtml(String(r.createdAt || "").slice(0, 10))}</small>
-          ${r.excerpt ? `<p class="status-text">${escapeHtml(r.excerpt)}</p>` : ""}
-          ${r.details ? `<p class="status-text">${escapeHtml(r.details)}</p>` : ""}
-          <div class="nav-actions">
-            ${["dismiss", "remove_content", "warn", "restrict_sharing"].map((action) => `
-              <button class="btn ${action === "remove_content" ? "btn-danger" : "btn-secondary"}" data-resolve="${escapeHtml(r.id)}" data-action="${escapeHtml(action)}" aria-label="${escapeHtml(action.replaceAll("_", " "))} for ${escapeHtml(r.targetType)} report (${escapeHtml(r.category)})">
-                ${escapeHtml(action.replaceAll("_", " "))}
-              </button>`).join("")}
-          </div>
-        </div>`).join("")
-    : `<p class="status-text">Queue is clear. Escalations and student reports will appear here.</p>`;
+  const reports = res.reports || [];
+  if (!reports.length) {
+    el.replaceChildren(statusText("Queue is clear. Escalations and student reports will appear here."));
+  } else {
+    el.replaceChildren(...reports.map((r) => createEl(
+      "div",
+      { className: "card stack", style: { background: "var(--bg)" } },
+      [
+        createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+          createEl("strong", { text: `${r.targetType} report (${r.category})` }),
+          createEl("span", {
+            className: "badge",
+            text: `${r.priority}${r.responseDueAt ? `, due ${String(r.responseDueAt).slice(0, 10)}` : ""}`,
+          }),
+        ]),
+        createEl("small", {
+          text: `${r.uniId || ""} • ${r.source} • ${String(r.createdAt || "").slice(0, 10)}`,
+        }),
+        r.excerpt ? statusText(r.excerpt) : null,
+        r.details ? statusText(r.details) : null,
+        createEl("div", { className: "nav-actions" },
+          ["dismiss", "remove_content", "warn", "restrict_sharing"].map((action) => {
+            const label = action.replaceAll("_", " ");
+            return createEl("button", {
+              className: `btn ${action === "remove_content" ? "btn-danger" : "btn-secondary"}`,
+              text: label,
+              dataset: { resolve: r.id, action },
+              attrs: { "aria-label": `${label} for ${r.targetType} report (${r.category})` },
+            });
+          })),
+      ]
+    )));
+  }
   el.querySelectorAll("[data-resolve]").forEach((b) =>
     b.addEventListener("click", async () => {
       const note = window.prompt("Resolution note (optional):", "") || "";
@@ -54,23 +73,45 @@ async function loadCrAdmin() {
   const claimsRes = claimsResult.status === "fulfilled" ? claimsResult.value : { claims: [] };
   const staleRes = staleResult.status === "fulfilled" ? staleResult.value : { stale: [], legacyRoleOnly: [] };
   const el = document.getElementById("cr-admin");
-  el.innerHTML = `
-    <h3>Pending claims</h3>
-    ${(claimsRes.claims || []).length
-      ? claimsRes.claims.map((c) => `
-          <div class="nav-actions" style="justify-content:space-between;">
-            <span>${escapeHtml(c.claimantName)} for ${escapeHtml(c.cohortId)} (${escapeHtml(c.uniId)}), ${c.approvals} of ${c.approvalsRequired} approvals</span>
-            <span class="nav-actions">
-              <button class="btn btn-primary" data-cr-approve="${escapeHtml(c.id)}" aria-label="Approve CR claim by ${escapeHtml(c.claimantName)} for ${escapeHtml(c.cohortId)}">Approve</button>
-              <button class="btn btn-ghost" data-cr-reject="${escapeHtml(c.id)}" aria-label="Reject CR claim by ${escapeHtml(c.claimantName)} for ${escapeHtml(c.cohortId)}">Reject</button>
-            </span>
-          </div>`).join("")
-      : `<p class="status-text">No pending CR claims.</p>`}
-    <h3>Stale CR review</h3>
-    ${(staleRes.stale || []).length
-      ? staleRes.stale.map((s) => `<p class="status-text">${escapeHtml(s.cohortId)} (${escapeHtml(s.uniId)}), CR ${escapeHtml(s.crName || s.crUid || "")}: ${escapeHtml(s.reasons.join("; "))}</p>`).join("")
-      : `<p class="status-text">No stale CR assignments.</p>`}
-    ${(staleRes.legacyRoleOnly || []).map((s) => `<p class="status-text">Legacy label: ${escapeHtml(s.name || s.uid)} (${escapeHtml(s.uniId || "")}) - ${escapeHtml(s.reason)}</p>`).join("")}`;
+  const claims = claimsRes.claims || [];
+  const stale = staleRes.stale || [];
+  el.replaceChildren(
+    createEl("h3", { text: "Pending claims" }),
+    ...(claims.length
+      ? claims.map((c) => createEl(
+          "div",
+          { className: "nav-actions", style: { justifyContent: "space-between" } },
+          [
+            createEl("span", {
+              text: `${c.claimantName} for ${c.cohortId} (${c.uniId}), ${c.approvals} of ${c.approvalsRequired} approvals`,
+            }),
+            createEl("span", { className: "nav-actions" }, [
+              createEl("button", {
+                className: "btn btn-primary",
+                text: "Approve",
+                dataset: { crApprove: c.id },
+                attrs: { "aria-label": `Approve CR claim by ${c.claimantName} for ${c.cohortId}` },
+              }),
+              createEl("button", {
+                className: "btn btn-ghost",
+                text: "Reject",
+                dataset: { crReject: c.id },
+                attrs: { "aria-label": `Reject CR claim by ${c.claimantName} for ${c.cohortId}` },
+              }),
+            ]),
+          ]
+        ))
+      : [statusText("No pending CR claims.")]),
+    createEl("h3", { text: "Stale CR review" }),
+    ...(stale.length
+      ? stale.map((s) => statusText(
+          `${s.cohortId} (${s.uniId}), CR ${s.crName || s.crUid || ""}: ${s.reasons.join("; ")}`
+        ))
+      : [statusText("No stale CR assignments.")]),
+    ...(staleRes.legacyRoleOnly || []).map((s) => statusText(
+      `Legacy label: ${s.name || s.uid} (${s.uniId || ""}) - ${s.reason}`
+    ))
+  );
   el.querySelectorAll("[data-cr-approve]").forEach((b) =>
     b.addEventListener("click", async () => {
       try {
@@ -90,27 +131,48 @@ async function loadCrAdmin() {
 
 async function loadLaunch() {
   const el = document.getElementById("launch-list");
-  el.innerHTML = (overview.universities || []).map((u) => {
-    const items = u.launchChecklist.items || {};
-    return `
-      <div class="card stack" style="background:var(--bg);">
-        <div class="nav-actions" style="justify-content:space-between;">
-          <strong>${escapeHtml(u.name || u.id)}</strong>
-          <span class="badge">${escapeHtml(u.pilotStatus)}</span>
-        </div>
-        <small>${escapeHtml(u.launchChecklist.courseCount)} course(s), ${escapeHtml(u.launchChecklist.sectionCount)} section(s), ${escapeHtml(u.launchChecklist.sectionsWithCr)} with CR</small>
-        <ul>
-          ${Object.entries(items).map(([key, done]) => `<li>${done ? "Done" : "Missing"}: ${escapeHtml(key)}</li>`).join("")}
-        </ul>
-        <div class="nav-actions">
-          ${[["quotaWatch", "Quota watch"], ["seedMaterial", "Seed material"], ["privacyTermsReviewed", "Privacy and terms reviewed"]].map(([key, label]) => `
-            <label><input type="checkbox" data-launch-uni="${escapeHtml(u.id)}" data-launch-key="${escapeHtml(key)}" ${items[key] ? "checked" : ""} aria-label="${escapeHtml(label)} for ${escapeHtml(u.name || u.id)}" /> ${escapeHtml(label)}</label>`).join("")}
-          <select class="select" data-pilot-uni="${escapeHtml(u.id)}" aria-label="Pilot status for ${escapeHtml(u.name || u.id)}">
-            ${["opening_soon", "live", "paused"].map((status) => `<option value="${escapeHtml(status)}" ${u.pilotStatus === status ? "selected" : ""}>${escapeHtml(status.replaceAll("_", " "))}</option>`).join("")}
-          </select>
-        </div>
-      </div>`;
-  }).join("") || `<p class="status-text">No universities in your admin scope.</p>`;
+  const universities = overview.universities || [];
+  if (!universities.length) {
+    el.replaceChildren(statusText("No universities in your admin scope."));
+  } else {
+    el.replaceChildren(...universities.map((u) => {
+      const items = u.launchChecklist.items || {};
+      const name = u.name || u.id;
+      const pilotSelect = createEl("select", {
+        className: "select",
+        dataset: { pilotUni: u.id },
+        attrs: { "aria-label": `Pilot status for ${name}` },
+      }, ["opening_soon", "live", "paused"].map((status) =>
+        createOption(status, status.replaceAll("_", " "), u.pilotStatus === status)));
+      return createEl(
+        "div",
+        { className: "card stack", style: { background: "var(--bg)" } },
+        [
+          createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+            createEl("strong", { text: name }),
+            createEl("span", { className: "badge", text: u.pilotStatus }),
+          ]),
+          createEl("small", {
+            text: `${u.launchChecklist.courseCount} course(s), ${u.launchChecklist.sectionCount} section(s), ${u.launchChecklist.sectionsWithCr} with CR`,
+          }),
+          createEl("ul", {}, Object.entries(items).map(([key, done]) =>
+            createEl("li", { text: `${done ? "Done" : "Missing"}: ${key}` }))),
+          createEl("div", { className: "nav-actions" }, [
+            ...[["quotaWatch", "Quota watch"], ["seedMaterial", "Seed material"], ["privacyTermsReviewed", "Privacy and terms reviewed"]]
+              .map(([key, label]) => {
+                const box = createEl("input", {
+                  dataset: { launchUni: u.id, launchKey: key },
+                  attrs: { type: "checkbox", "aria-label": `${label} for ${name}` },
+                });
+                box.checked = Boolean(items[key]);
+                return createEl("label", {}, [box, ` ${label}`]);
+              }),
+            pilotSelect,
+          ]),
+        ]
+      );
+    }));
+  }
   el.querySelectorAll("[data-launch-key]").forEach((box) =>
     box.addEventListener("change", async () => {
       try {
@@ -138,24 +200,35 @@ async function loadLaunch() {
 
 async function loadAudit() {
   const res = await apiFetch("/api/admin/audit?limit=50");
-  document.getElementById("audit-list").innerHTML = (res.entries || []).length
-    ? res.entries.map((e) => `<p class="status-text">${escapeHtml(String(e.createdAt || "").slice(0, 19))} • ${escapeHtml(e.action)} • ${escapeHtml(e.targetType || "")} ${escapeHtml(e.targetId || "")} • by ${escapeHtml(e.actorUid)}</p>`).join("")
-    : `<p class="status-text">No audit entries yet.</p>`;
+  const entries = res.entries || [];
+  document.getElementById("audit-list").replaceChildren(
+    ...(entries.length
+      ? entries.map((e) => statusText(
+          `${String(e.createdAt || "").slice(0, 19)} • ${e.action} • ${e.targetType || ""} ${e.targetId || ""} • by ${e.actorUid}`
+        ))
+      : [statusText("No audit entries yet.")])
+  );
 }
 
 async function loadCatalog(uniId) {
   const res = await apiFetch(`/api/admin/universities/${encodeURIComponent(uniId)}/catalog`);
-  document.getElementById("catalog-list").innerHTML = `
-    <h3>Courses (${escapeHtml(res.courses.length)})</h3>
-    ${res.courses.map((c) => `<p class="status-text">${escapeHtml(c.code)} ${escapeHtml(c.title)}${c.active === false ? " (inactive)" : ""}</p>`).join("")}
-    <h3>Sections (${escapeHtml(res.sections.length)})</h3>
-    ${res.sections.map((s) => `<p class="status-text">${escapeHtml(s.id)} • ${escapeHtml(s.memberCount)} member(s) • CR: ${escapeHtml(s.crName || "none")}${s.archived ? " • archived" : ""}</p>`).join("")}`;
+  document.getElementById("catalog-list").replaceChildren(
+    createEl("h3", { text: `Courses (${res.courses.length})` }),
+    ...res.courses.map((c) => statusText(
+      `${c.code} ${c.title}${c.active === false ? " (inactive)" : ""}`
+    )),
+    createEl("h3", { text: `Sections (${res.sections.length})` }),
+    ...res.sections.map((s) => statusText(
+      `${s.id} • ${s.memberCount} member(s) • CR: ${s.crName || "none"}${s.archived ? " • archived" : ""}`
+    ))
+  );
 }
 
 async function loadAll() {
   overview = await apiFetch("/api/admin/overview");
-  document.getElementById("admin-status").innerHTML =
-    `<p class="status-text">Scope: ${escapeHtml(overview.scope.scope)}${overview.scope.uniId ? ` (${escapeHtml(overview.scope.uniId)})` : ""}. ${escapeHtml(overview.pendingReports)} pending report(s).</p>`;
+  document.getElementById("admin-status").replaceChildren(statusText(
+    `Scope: ${overview.scope.scope}${overview.scope.uniId ? ` (${overview.scope.uniId})` : ""}. ${overview.pendingReports} pending report(s).`
+  ));
   const panels = [
     ["reports-list", "moderation queue", loadReports()],
     ["cr-admin", "CR claims", loadCrAdmin()],
@@ -166,8 +239,10 @@ async function loadAll() {
   results.forEach((result, i) => {
     if (result.status === "rejected") {
       const [id, label] = panels[i];
-      document.getElementById(id).innerHTML =
-        `<p class="status-text status-error">Could not load ${escapeHtml(label)}: ${escapeHtml(result.reason?.message || "request failed")}. Reload to try again.</p>`;
+      document.getElementById(id).replaceChildren(statusText(
+        `Could not load ${label}: ${result.reason?.message || "request failed"}. Reload to try again.`,
+        "status-text status-error"
+      ));
     }
   });
 }
@@ -178,8 +253,9 @@ async function init() {
   try {
     await loadAll();
   } catch (err) {
-    document.getElementById("admin-status").innerHTML =
-      `<p class="status-text">Admin access denied. This surface is for authorized lockedin admins only.</p>`;
+    document.getElementById("admin-status").replaceChildren(
+      statusText("Admin access denied. This surface is for authorized lockedin admins only.")
+    );
     return;
   }
   document.getElementById("catalog-form").addEventListener("submit", async (e) => {

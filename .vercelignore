@@ -9,3 +9,5 @@ backend/tests
 docs
 seed
 **/*.pyc
+.github
+**/node_modules
