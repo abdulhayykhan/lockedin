@@ -50,6 +50,11 @@
       "schedule": "0 3 * * *",
       "path": "/api/jobs/reminder",
       "requestMethod": "POST"
+    },
+    "ingest-retry": {
+      "schedule": "0 4 * * *",
+      "path": "/api/jobs/ingest-retry",
+      "requestMethod": "POST"
     }
   }
 }

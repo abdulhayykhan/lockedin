@@ -10,6 +10,7 @@ single-instance abuse loops, which is the realistic quota risk here.
 """
 
 import time
+from datetime import datetime, timedelta, timezone
 from collections import defaultdict, deque
 from threading import Lock
 
@@ -69,8 +70,53 @@ async def enforce_llm_rate_limit(
         settings.llm_rate_limit_window_seconds,
     )
     if retry_after is not None:
+        wait = int(retry_after) + 1
+        reset_at = datetime.now(timezone.utc) + timedelta(seconds=wait)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many AI requests. Please wait a bit and try again.",
-            headers={"Retry-After": str(int(retry_after) + 1)},
+            detail=(
+                "AI budget paused: you have used your AI actions for this "
+                f"window. It frees up in about {wait} seconds "
+                f"(around {reset_at.strftime('%H:%M')} UTC). Nothing was lost; "
+                "non-AI parts of lockedin still work."
+            ),
+            headers={"Retry-After": str(wait)},
         )
+
+
+def budget_status(key: str, max_requests: int, window_seconds: int,
+                  now: float | None = None) -> dict:
+    """Peek at the remaining AI budget without consuming any of it.
+
+    Approximate by design: counters are per process, so on Vercel the real
+    allowance can be a little higher. The hint says "about" for that reason.
+    """
+    if max_requests <= 0:
+        return {"limit": None, "remaining": None, "windowSeconds": window_seconds,
+                "resetAt": None, "resetInSeconds": None,
+                "note": "AI budget limiting is off right now."}
+    current = time.monotonic() if now is None else now
+    cutoff = current - window_seconds
+    with _lock:
+        bucket = _buckets.get(key) or deque()
+        recent = [t for t in bucket if t > cutoff]
+    remaining = max(0, max_requests - len(recent))
+    reset_in = None
+    reset_at = None
+    if recent:
+        reset_in = max(0, int(recent[0] + window_seconds - current) + 1)
+        reset_at = (datetime.now(timezone.utc) + timedelta(seconds=reset_in)).isoformat()
+    minutes = max(1, round(window_seconds / 60))
+    return {
+        "limit": max_requests,
+        "remaining": remaining,
+        "windowSeconds": window_seconds,
+        "resetAt": reset_at,
+        "resetInSeconds": reset_in,
+        "note": (
+            f"About {remaining} of {max_requests} AI actions left in this "
+            f"{minutes}-minute window."
+            + (f" The window starts freeing up in about {reset_in} seconds."
+               if remaining == 0 and reset_in else "")
+        ),
+    }

@@ -58,9 +58,12 @@ class DeadlinePublishItem(BaseModel):
     type: DeadlineType = "assignment"
     courseId: str = Field(..., min_length=1, max_length=40)
     dueAt: str = Field(..., min_length=4, max_length=64)
-    topics: list[str] = Field(default_factory=list)
+    topics: list[str] = Field(default_factory=list, max_length=20)
     notes: str = Field(default="", max_length=300)
     source: Literal["cr", "student", "outline", "agent"] = "cr"
+    # The announcement snippet the date came from, shown to the section so
+    # classmates can check the proposal against its source.
+    sourceText: str = Field(default="", max_length=2000)
 
     @field_validator("dueAt")
     @classmethod
@@ -79,6 +82,8 @@ class ResolveConflictRequest(BaseModel):
 
     chosenDueAt: str = Field(..., min_length=4, max_length=64)
     chosenTitle: Optional[str] = Field(default=None, max_length=140)
+    # The competing deadline the CR picked, when resolving from the queue.
+    chosenDeadlineId: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("chosenDueAt")
     @classmethod
@@ -125,3 +130,24 @@ class TaskToggleRequest(BaseModel):
     """Toggle completion status of a daily task in the student's study plan."""
 
     done: bool
+
+
+class AttendanceInput(BaseModel):
+    """Manual attendance numbers typed by the student. Never university data."""
+
+    courseId: str = Field(..., min_length=1, max_length=40)
+    attended: int = Field(..., ge=0, le=1000)
+    total: int = Field(..., ge=0, le=1000)
+    targetPct: float = Field(default=75, ge=1, le=100)
+
+
+class GpaInput(BaseModel):
+    current: float = Field(..., ge=0, le=4)
+    target: float = Field(..., ge=0, le=4)
+    creditsDone: float = Field(default=0, ge=0, le=1000)
+    creditsNext: float = Field(default=0, ge=0, le=200)
+
+
+class AcademicGuidanceRequest(BaseModel):
+    attendance: list[AttendanceInput] = Field(default_factory=list, max_length=20)
+    gpa: Optional[GpaInput] = None

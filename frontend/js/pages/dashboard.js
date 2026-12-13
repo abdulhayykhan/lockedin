@@ -34,12 +34,44 @@ async function init() {
     .join("");
 
   try {
-    const [dlRes, planRes, notifRes, activationRes] = await Promise.all([
+    const [dlRes, planRes, notifRes, activationRes, weakRes] = await Promise.all([
       apiFetch("/api/tracker/deadlines"),
       apiFetch("/api/tracker/plan"),
       apiFetch("/api/tracker/notifications"),
       apiFetch("/api/dashboard/activation").catch(() => null),
+      apiFetch("/api/study/weak-topics").catch(() => ({ courses: [] })),
     ]);
+
+    const conflicts = dlRes.conflicts || [];
+    const conflictCard = document.getElementById("conflict-card");
+    if (conflictCard) {
+      conflictCard.hidden = !conflicts.length;
+      document.getElementById("conflict-summary").innerHTML = conflicts
+        .map((c) => `<p class="status-text"><strong>${escapeHtml(c.courseId || "")} ${escapeHtml(c.title || "")}</strong>: ${(c.options || []).map((o) => escapeHtml(String(o.dueAt || "").slice(0, 10))).join(" or ")}. ${c.canResolve ? "You are the approved CR. Pick the official date in Calendar." : c.hasCr ? `Waiting for ${escapeHtml(c.crName || "your CR")} to pick the official date.` : escapeHtml(c.noCrGuidance || "")}</p>`)
+        .join("");
+    }
+
+    const weakEl = document.getElementById("weak-topics");
+    const weakCourses = weakRes.courses || [];
+    weakEl.innerHTML = weakCourses.length
+      ? weakCourses.map((course) => `
+          <div>
+            <strong>${escapeHtml(course.courseId)}</strong>
+            ${(course.topics || []).map((t) => `
+              <div class="nav-actions" style="justify-content: space-between;">
+                <span>${escapeHtml(t.topic)} <small>(${escapeHtml(t.misses)} miss${t.misses === 1 ? "" : "es"})</small></span>
+                <span>
+                  <a class="btn btn-secondary btn-small" href="${escapeHtml(t.requizHref)}">Re-quiz</a>
+                  <a class="btn btn-ghost btn-small" href="${escapeHtml(t.planHref)}">Plan</a>
+                </span>
+              </div>`).join("")}
+          </div>`).join("")
+      : `<p class="status-text">No weak topics yet. <a href="study.html?action=quiz">Make a quiz</a> and anything you miss will show up here.</p>`;
+
+    const clash = (dlRes.clashWarnings || [])[0];
+    if (clash) {
+      weakEl.insertAdjacentHTML("beforeend", `<p class="status-text">${escapeHtml(clash.message)}</p>`);
+    }
 
     const steps = activationRes?.steps || [];
     const nextStep = steps.find((step) => step.id === activationRes?.nextStepId);

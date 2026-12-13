@@ -2,6 +2,7 @@ import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
 import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js";
+import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
 bindTopbarActions();
@@ -71,28 +72,53 @@ async function openGroup(groupId) {
       </div>
     </form>
 
+    <form id="add-task-form" class="stack">
+      <strong>Add a task by hand</strong>
+      <input id="new-task-title" class="input" type="text" maxlength="160" placeholder="Task title" required />
+      <div class="nav-actions">
+        <select id="new-task-owner" class="select" aria-label="Task owner">
+          ${members.map((m) => `<option value="${escapeHtml(m.uid)}" ${m.uid === ctx.user.uid ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}
+        </select>
+        <input id="new-task-due" class="input" type="datetime-local" aria-label="Task due date and time" />
+        <button class="btn btn-secondary" type="submit">Add task</button>
+      </div>
+      <small>Group tasks you own also appear in your personal plan and reminders.</small>
+    </form>
+
     <div class="stack">
       ${
         tasks.length
           ? tasks
               .map(
                 (t) => `
-                  <div class="card" style="background:var(--bg);">
+                  <div class="card stack" style="background:var(--bg);">
                     <div class="nav-actions" style="justify-content: space-between;">
-                      <strong>${escapeHtml(t.title)}</strong>
-                      <select data-task-status="${escapeHtml(t.id)}" class="select" style="width:auto;">
+                      <input class="input" type="text" maxlength="160" value="${escapeHtml(t.title)}"
+                        data-task-title="${escapeHtml(t.id)}" aria-label="Task title" style="flex:1" />
+                      <select data-task-status="${escapeHtml(t.id)}" class="select" style="width:auto;" aria-label="Task status">
                         <option value="todo" ${t.status === "todo" ? "selected" : ""}>To do</option>
                         <option value="in_progress" ${t.status === "in_progress" ? "selected" : ""}>In progress</option>
                         <option value="done" ${t.status === "done" ? "selected" : ""}>Done</option>
                       </select>
                     </div>
-                    <small style="color:var(--muted)">Owner: ${escapeHtml(t.ownerName)} • ${escapeHtml(t.estimatedHours)}h</small>
+                    <div class="nav-actions">
+                      <select data-task-owner="${escapeHtml(t.id)}" class="select" aria-label="Task owner">
+                        ${members.map((m) => `<option value="${escapeHtml(m.uid)}" ${m.uid === t.ownerUid ? "selected" : ""}>${escapeHtml(m.name)}</option>`).join("")}
+                      </select>
+                      <input class="input" type="datetime-local" data-task-due="${escapeHtml(t.id)}"
+                        value="${escapeHtml(String(t.dueAt || "").slice(0, 16))}" aria-label="Task due date and time" />
+                      <button type="button" class="btn btn-secondary btn-small" data-task-save="${escapeHtml(t.id)}">Save</button>
+                      ${t.ownerUid === ctx.user.uid || group.createdBy === ctx.user.uid
+                        ? `<button type="button" class="btn btn-ghost btn-small" data-task-delete="${escapeHtml(t.id)}">Delete</button>`
+                        : ""}
+                    </div>
+                    <small style="color:var(--muted)">Owner: ${escapeHtml(t.ownerName)} • ${escapeHtml(t.estimatedHours)}h${t.dueAt ? ` • due ${escapeHtml(String(t.dueAt).slice(0, 10))}` : ""}</small>
                     <p style="margin:0.35rem 0 0;font-size:0.9rem;">${escapeHtml(t.description || "")}</p>
                   </div>
                 `
               )
               .join("")
-          : `<p class="status-text">No tasks yet. Paste a brief and click Split Tasks with AI.</p>`
+          : `<p class="status-text">No tasks yet. Paste a brief and click Split Tasks with AI, or add one by hand above.</p>`
       }
     </div>
   `;
@@ -149,14 +175,24 @@ async function openGroup(groupId) {
 
   document.getElementById("split-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const doneCount = tasks.filter((t) => t.status === "done").length;
+    if (doneCount && !window.confirm(
+      `Re-splitting keeps your ${doneCount} done task(s) and replaces the rest. Continue?`
+    )) return;
     const btn = document.getElementById("split-btn");
     btn.disabled = true;
     try {
-      await apiFetch(`/api/groups/${encodeURIComponent(groupId)}/split`, {
+      const res = await apiFetch(`/api/groups/${encodeURIComponent(groupId)}/split`, {
         method: "POST",
         body: JSON.stringify({ briefText: document.getElementById("brief-text").value.trim() }),
       });
-      showToast("Tasks split between your teammates", "success");
+      showToast(
+        res.preservedDone
+          ? `Tasks split. ${res.preservedDone} done task(s) kept.`
+          : "Tasks split between your teammates",
+        "success"
+      );
+      renderAiBudget();
       await openGroup(groupId);
       await loadGroups();
     } catch (err) {
@@ -173,6 +209,61 @@ async function openGroup(groupId) {
     } catch (err) {
       showToast(err.message, "error");
     }
+  });
+
+  document.getElementById("add-task-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await apiFetch(`/api/groups/${encodeURIComponent(groupId)}/tasks`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("new-task-title").value.trim(),
+          ownerUid: document.getElementById("new-task-owner").value,
+          dueAt: document.getElementById("new-task-due").value || null,
+        }),
+      });
+      showToast("Task added. It will appear in the owner's plan and reminders.", "success");
+      await openGroup(groupId);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+
+  detailEl.querySelectorAll("[data-task-save]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const taskId = btn.dataset.taskSave;
+      btn.disabled = true;
+      try {
+        await apiFetch(`/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(taskId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: detailEl.querySelector(`[data-task-title="${CSS.escape(taskId)}"]`)?.value.trim(),
+            ownerUid: detailEl.querySelector(`[data-task-owner="${CSS.escape(taskId)}"]`)?.value,
+            dueAt: detailEl.querySelector(`[data-task-due="${CSS.escape(taskId)}"]`)?.value || null,
+          }),
+        });
+        showToast("Task saved", "success");
+        await openGroup(groupId);
+      } catch (err) {
+        showToast(err.message, "error");
+        btn.disabled = false;
+      }
+    });
+  });
+
+  detailEl.querySelectorAll("[data-task-delete]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!window.confirm("Delete this task?")) return;
+      try {
+        await apiFetch(`/api/groups/${encodeURIComponent(groupId)}/tasks/${encodeURIComponent(btn.dataset.taskDelete)}`, {
+          method: "DELETE",
+        });
+        showToast("Task deleted", "success");
+        await openGroup(groupId);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
   });
 
   detailEl.querySelectorAll("[data-task-status]").forEach((sel) => {
@@ -200,7 +291,12 @@ async function init() {
   sectionSelect.innerHTML = (ctx.profile.sectionIds || [])
     .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
     .join("");
+  renderAiBudget();
   await loadGroups();
+  const groupParam = new URLSearchParams(window.location.search).get("group");
+  if (groupParam && !inviteToken) {
+    openGroup(groupParam).catch(() => {});
+  }
 
   if (inviteToken) {
     try {

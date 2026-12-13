@@ -7,6 +7,8 @@ bindTopbarActions();
 
 const runsList = document.getElementById("runs-list");
 const refreshBtn = document.getElementById("refresh-runs-btn");
+const filterAgent = document.getElementById("filter-agent");
+const filterType = document.getElementById("filter-type");
 
 /** "5 Dec, 7:42 pm" in the student's own locale. */
 function when(iso) {
@@ -16,8 +18,21 @@ function when(iso) {
     : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
+function fillFilter(select, values, allLabel) {
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = `<option value="">${allLabel}</option>` +
+    values.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+  select.value = values.includes(current) ? current : "";
+}
+
 async function loadRuns() {
-  const res = await apiFetch("/api/agents/runs?limit=100");
+  const params = new URLSearchParams({ limit: "100" });
+  if (filterAgent?.value) params.set("agent", filterAgent.value);
+  if (filterType?.value) params.set("type", filterType.value);
+  const res = await apiFetch(`/api/agents/runs?${params.toString()}`);
+  fillFilter(filterAgent, res.agents || [], "All agents");
+  fillFilter(filterType, res.types || [], "All types");
   const runs = res.runs || [];
   runsList.innerHTML = runs.length
     ? runs
@@ -30,17 +45,21 @@ async function loadRuns() {
               </div>
               <p class="run-what">${escapeHtml(r.outputSummary)}</p>
               <p class="run-meta">${escapeHtml(r.inputSummary)}</p>
-              <p class="run-meta">${escapeHtml(when(r.createdAt))}</p>
-              ${
-                r.undoable && !r.undone
-                  ? `<button class="btn btn-secondary btn-small" data-undo-run="${escapeHtml(r.id)}">Undo</button>`
-                  : ""
-              }
+              <p class="run-meta">${escapeHtml(when(r.createdAt))}${r.actionType ? `, ${escapeHtml(r.actionType)}` : ""}</p>
+              ${r.nonReversibleReason ? `<p class="run-meta">${escapeHtml(r.nonReversibleReason)}</p>` : ""}
+              <div class="nav-actions">
+                ${
+                  r.undoable && !r.undone
+                    ? `<button class="btn btn-secondary btn-small" data-undo-run="${escapeHtml(r.id)}">Undo</button>`
+                    : ""
+                }
+                ${r.deepLink ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(r.deepLink.href)}">${escapeHtml(r.deepLink.label)}</a>` : ""}
+              </div>
             </article>
           `
         )
         .join("")
-    : `<p class="status-text">Nothing yet. <a href="vault.html">Add your first lecture file</a> and it will show up here.</p>`;
+    : `<p class="status-text">Nothing matches. Clear the filters, or <a href="vault.html">add your first lecture file</a> and it will show up here.</p>`;
 
   runsList.querySelectorAll("[data-undo-run]").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -66,5 +85,7 @@ async function init() {
 }
 
 refreshBtn?.addEventListener("click", loadRuns);
+filterAgent?.addEventListener("change", loadRuns);
+filterType?.addEventListener("change", loadRuns);
 
 init();

@@ -2,6 +2,7 @@ import { apiFetch } from "../lib/api.js";
 import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
 import { bindTopbarActions, escapeHtml, initTheme, showToast } from "../lib/ui.js";
+import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
 bindTopbarActions();
@@ -232,12 +233,20 @@ function renderHeading() {
 
 function itemRow(item) {
   const category = CATEGORY_LABELS[item.category] || "Other";
+  const retryWhen = item.ingestRetry?.nextRetryAt
+    ? new Date(item.ingestRetry.nextRetryAt).toLocaleString(undefined, {
+        day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+      })
+    : "";
   const statusPill =
-    item.status === "needs_review"
-      ? `<span class="pill pill-warn">Needs review</span>`
-      : item.status === "processing"
-        ? `<span class="pill">Processing</span>`
-        : "";
+    item.status === "queued_retry"
+      ? `<span class="pill pill-warn">Queued for retry${retryWhen ? `, next try ${escapeHtml(retryWhen)}` : ""}</span>
+         <button type="button" class="btn btn-secondary btn-small" data-retry-ingest="${escapeHtml(item.id)}">Retry now</button>`
+      : item.status === "needs_review"
+        ? `<span class="pill pill-warn">Needs review</span>`
+        : item.status === "processing"
+          ? `<span class="pill">Processing</span>`
+          : "";
   const tags = (item.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join("");
   const visibilityLabel =
     item.visibility === "section"
@@ -273,7 +282,24 @@ function render() {
   renderList();
 }
 
-el.itemsList.addEventListener("click", (event) => {
+el.itemsList.addEventListener("click", async (event) => {
+  const retryBtn = event.target.closest("[data-retry-ingest]");
+  if (retryBtn) {
+    retryBtn.disabled = true;
+    try {
+      const result = await apiFetch(
+        `/api/vault/items/${encodeURIComponent(retryBtn.dataset.retryIngest)}/retry-ingest`,
+        { method: "POST" }
+      );
+      state.items = state.items.filter((i) => i.id !== retryBtn.dataset.retryIngest);
+      announceFiled(result);
+      renderAiBudget();
+    } catch (err) {
+      showToast(err.message, "error");
+      retryBtn.disabled = false;
+    }
+    return;
+  }
   const btn = event.target.closest("[data-open]");
   if (btn) openItem(btn.dataset.open);
 });
@@ -342,15 +368,18 @@ function announceFiled(result) {
   render();
   showUploadNextSteps(result);
   const failed = result.item.status === "needs_review";
+  const queued = result.item.status === "queued_retry";
   const shared = result.sharingStatus === "shared"
     ? ` Shared as ${result.item.visibility === "section" ? "Section" : "Public (university)"}.`
     : "";
   const message = result.sharingMessage
     ? `Filed in ${result.filedIn}. ${result.sharingMessage}`
-    : failed
-      ? `Saved to ${result.filedIn}, but the agents could not read it. Open it to check where it is filed.`
-      : `Filed in ${result.filedIn}.${shared}`;
-  showToast(message, failed || result.sharingMessage ? "error" : "success", result.undoRunId
+    : queued
+      ? `Saved. AI filing is paused, likely quota, so this is queued for retry instead of lost. ${result.item.ingestRetry?.nextRetryAt ? `Next try around ${new Date(result.item.ingestRetry.nextRetryAt).toLocaleString()}.` : ""} You can also choose Retry now on the item.`
+      : failed
+        ? `Saved to ${result.filedIn}, but the agents could not read it after several tries. Open it to check where it is filed.`
+        : `Filed in ${result.filedIn}.${shared}`;
+  showToast(message, failed || queued || result.sharingMessage ? "error" : "success", result.undoRunId
     ? { action: { label: "Undo", onClick: () => undoFiling(result.undoRunId) } }
     : {});
 }
@@ -639,6 +668,9 @@ function openItem(itemId) {
       : "",
   ];
   if (item.status === "needs_review") bits.push("needs review");
+  if (item.status === "queued_retry") {
+    bits.push(`queued for retry${item.ingestRetry?.nextRetryAt ? `, next try ${new Date(item.ingestRetry.nextRetryAt).toLocaleString()}` : ""}`);
+  }
   el.dialogMeta.textContent = bits.filter(Boolean).join(" · ");
   el.dialogDigest.innerHTML = renderDigest(item);
   fillVisibilityForm(item);
@@ -769,8 +801,11 @@ async function init() {
   state.user = ctx.user;
   state.profile = ctx.profile;
   try {
+    renderAiBudget();
     await loadItems();
     render();
+    const itemParam = new URLSearchParams(window.location.search).get("item");
+    if (itemParam && state.items.some((i) => i.id === itemParam)) openItem(itemParam);
   } catch (err) {
     el.tree.innerHTML = `<p class="status-text status-error">Could not load your vault: ${escapeHtml(err.message)}</p>`;
   }

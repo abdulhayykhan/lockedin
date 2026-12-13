@@ -132,6 +132,15 @@ async def ingest(
     return await orchestrator.ingest_vault_item(db, user, profile, payload)
 
 
+@router.post("/items/{item_id}/retry-ingest", dependencies=[Depends(enforce_llm_rate_limit)])
+async def retry_ingest(
+    item_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Retry filing for a queued item now, instead of waiting for the queue."""
+    profile = load_profile(db, user.uid)
+    return await orchestrator.retry_ingest_item(db, user, profile, item_id)
 
 
 @router.get("/items")

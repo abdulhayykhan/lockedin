@@ -14,7 +14,7 @@ PUBLIC_ITEM_FIELDS = (
     "week", "title", "tags", "category", "fileName", "mimeType", "sizeBytes",
     "url", "text", "summary", "keyPoints", "flashcards", "outline",
     "visibility", "sectionId", "status", "chunkCount", "filedBy", "confidence", "createdAt", "updatedAt",
-    "pinned", "contributorName",
+    "pinned", "contributorName", "ingestRetry",
 )
 
 

@@ -29,6 +29,7 @@ async function init() {
   document.getElementById("p-goals").value = p.goals || "";
   document.getElementById("p-visibility").value = p.privacy?.profileVisibility || "public";
   document.getElementById("p-email-reminders").checked = p.emailDeadlineReminders === true;
+  document.getElementById("p-email-conflicts").checked = p.emailConflictAlerts === true;
 
   document.getElementById("profile-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -42,6 +43,7 @@ async function init() {
           interests: csv(document.getElementById("p-interests").value),
           goals: document.getElementById("p-goals").value.trim(),
           emailDeadlineReminders: document.getElementById("p-email-reminders").checked,
+          emailConflictAlerts: document.getElementById("p-email-conflicts").checked,
           privacy: {
             profileVisibility: document.getElementById("p-visibility").value,
             allowMessages: "verified",

@@ -128,6 +128,13 @@
       <div id="coverage-list" class="stack"></div>
     </section>
 
+    <section class="card stack" aria-labelledby="weak-title">
+      <h2 id="weak-title">Weak topics</h2>
+      <p class="status-text">From your own quiz attempts, per course. A topic clears when you answer it correctly in a later quiz.</p>
+      <div id="weak-topics" class="stack"><p class="status-text">Loading weak topics…</p></div>
+      <p class="status-text" data-ai-budget hidden></p>
+    </section>
+
     <section class="grid-2">
       <div class="card stack">
         <h2>Ask the tutor</h2>
@@ -160,6 +167,13 @@
 
     <section class="card stack">
       <h2>Exam prep</h2>
+      <div class="form-field">
+        <label for="exam-prefill">Start from a confirmed Calendar exam</label>
+        <select id="exam-prefill" class="select">
+          <option value="">No confirmed exam selected</option>
+        </select>
+        <p id="exam-prefill-help" class="status-text">Only confirmed midterm and final deadlines from your Calendar appear here.</p>
+      </div>
       <form id="exam-form" class="grid-3" style="align-items: end;">
         <div class="form-field">
           <label for="exam-title">Exam title</label>

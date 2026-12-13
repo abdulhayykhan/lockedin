@@ -18,11 +18,16 @@ ADMIN_ROLES = ("university_admin", "platform_admin")
 
 
 def is_section_cr(section: dict[str, Any], uid: str, role: str) -> bool:
-    """The section's own CR, or an admin. A CR-role user only leads sections that name no other CR."""
+    """Only the approved CR named on the section, or an admin.
+
+    A self-declared ``cr`` role never grants authority: CR status comes from
+    the approved claim flow recording ``crUid`` (one CR per cohort,
+    propagated to its sections), or from an admin role.
+    """
     if role in ADMIN_ROLES:
         return True
     cr_uid = section.get("crUid")
-    return cr_uid == uid or (role == "cr" and not cr_uid)
+    return bool(cr_uid) and cr_uid == uid
 
 
 def get_section_or_403(
@@ -189,6 +194,7 @@ def sync_section_deadlines(
             "confirmedByCr": is_cr_publish,
             "conflictWith": conflict_with,
             "source": "cr" if is_cr_publish else "student",
+            "sourceText": (item.get("sourceText") or "")[:2000],
             "createdBy": actor_uid,
             "createdAt": now,
             "updatedAt": now,

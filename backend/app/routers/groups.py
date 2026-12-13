@@ -10,7 +10,7 @@ from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.genai import types
 
-from app.agents import group_project_manager, section_sync
+from app.agents import group_project_manager, moderation, section_sync
 from app.agents.orchestrator import resolve_upload_path
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
@@ -19,6 +19,7 @@ from app.models.collaboration import (
     AcceptInviteLinkRequest,
     CreateGroupRequest,
     GroupSplitRequest,
+    GroupTaskCreateRequest,
     GroupTaskUpdateRequest,
     InviteMemberRequest,
     RevokeInviteLinkRequest,
@@ -353,31 +354,51 @@ async def split_group_brief(
     )
 
     now = utc_now()
-    # Replace existing tasks with the newly split tasks
+    # Re-splitting never deletes finished work: done tasks stay, and new
+    # tasks that duplicate a done title are skipped.
+    preserved_done = []
     for old in ref.collection("tasks").stream():
-        old.reference.delete()
+        old_data = old.to_dict() or {}
+        if old_data.get("status") == "done":
+            preserved_done.append({"id": old.id, **old_data})
+        else:
+            old.reference.delete()
+    done_titles = {str(t.get("title") or "").strip().lower() for t in preserved_done}
+    used_ids = {t["id"] for t in preserved_done}
 
-    saved_tasks = []
+    saved_tasks = list(preserved_done)
     for t in split.tasks:
+        if t.title.strip().lower() in done_titles:
+            continue
+        task_id = t.id
+        suffix = 2
+        while task_id in used_ids:
+            task_id = f"{t.id}-{suffix}"
+            suffix += 1
+        used_ids.add(task_id)
+        owner_uid = t.ownerUid if t.ownerUid in (group.get("members") or []) else user.uid
+        owner_name = next(
+            (m["name"] for m in members if m["uid"] == owner_uid), t.ownerName
+        )
         t_doc = {
-            "id": t.id,
+            "id": task_id,
             "groupId": group_id,
             "uniId": uni_id,
             "title": t.title,
             "description": t.description,
-            "ownerUid": t.ownerUid,
-            "ownerName": t.ownerName,
+            "ownerUid": owner_uid,
+            "ownerName": owner_name,
             "dueAt": t.dueAt or due_at,
             "estimatedHours": t.estimatedHours,
             "status": "todo",
             "createdAt": now,
             "updatedAt": now,
         }
-        ref.collection("tasks").document(t.id).set(t_doc)
+        ref.collection("tasks").document(task_id).set(t_doc)
         saved_tasks.append(t_doc)
         tracker_service.create_direct_notification(
             db,
-            uid=t.ownerUid,
+            uid=owner_uid,
             uni_id=uni_id,
             title=f"Group Task Assigned: {group['name']}",
             body=f"{t.title} (due {t_doc['dueAt'] or 'TBD'})",
@@ -412,7 +433,70 @@ async def split_group_brief(
             "dueAt": due_at,
         }
     )
-    return {"group": group, "tasks": saved_tasks}
+    return {"group": group, "tasks": saved_tasks, "preservedDone": len(preserved_done)}
+
+
+def _check_due_at(due_at: Optional[str]) -> Optional[str]:
+    if due_at is None:
+        return None
+    from datetime import date, datetime
+
+    value = due_at.strip()
+    try:
+        if len(value) == 10:
+            date.fromisoformat(value)
+        else:
+            datetime.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(
+            status_code=400, detail="Use a due date like 2026-12-18 or 2026-12-18T17:00:00."
+        )
+    return value
+
+
+@router.post("/{group_id}/tasks")
+async def add_group_task(
+    group_id: str,
+    req: GroupTaskCreateRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Add a task by hand. Members only; shared text runs Moderation."""
+    profile = load_profile(db, user.uid)
+    uni_id = profile["uniId"]
+    ref, group = _get_group_or_403(db, group_id, user.uid, uni_id)
+    owner_uid = req.ownerUid or user.uid
+    if owner_uid not in (group.get("members") or []):
+        raise HTTPException(status_code=400, detail="Owner must be a group member.")
+    await moderation.enforce_moderation(
+        db, uid=user.uid, uni_id=uni_id,
+        text=f"{req.title}\n{req.description}".strip(),
+        context="group.task", trigger="group.task.add",
+    )
+    members = _load_member_profiles(db, group.get("members") or [])
+    now = utc_now()
+    task_ref = ref.collection("tasks").document()
+    task = {
+        "id": task_ref.id,
+        "groupId": group_id,
+        "uniId": uni_id,
+        "title": req.title.strip(),
+        "description": req.description.strip(),
+        "ownerUid": owner_uid,
+        "ownerName": next((m["name"] for m in members if m["uid"] == owner_uid), ""),
+        "dueAt": _check_due_at(req.dueAt) or group.get("dueAt"),
+        "estimatedHours": req.estimatedHours,
+        "status": "todo",
+        "createdAt": now,
+        "updatedAt": now,
+    }
+    task_ref.set(task)
+    record_run(
+        db, uid=user.uid, uni_id=uni_id, agent="Group Project Manager",
+        trigger="group.task.add", input_summary=f"Group '{group['name']}'",
+        output_summary=f"Added task '{task['title']}'", item_id=group_id,
+    )
+    return {"task": task}
 
 
 @router.patch("/{group_id}/tasks/{task_id}")
@@ -423,7 +507,7 @@ async def update_group_task(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Update a group task's status or assigned owner."""
+    """Edit a group task: status, owner, title, description, date, estimate."""
     profile = load_profile(db, user.uid)
     ref, group = _get_group_or_403(db, group_id, user.uid, profile["uniId"])
     t_ref = ref.collection("tasks").document(task_id)
@@ -441,9 +525,53 @@ async def update_group_task(
         updates["ownerUid"] = req.ownerUid
         owner_snap = db.collection("users").document(req.ownerUid).get()
         updates["ownerName"] = (owner_snap.to_dict() or {}).get("name", req.ownerUid)
+    if req.title is not None:
+        updates["title"] = req.title.strip()
+    if req.description is not None:
+        updates["description"] = req.description.strip()
+    if req.dueAt is not None:
+        updates["dueAt"] = _check_due_at(req.dueAt)
+    if req.estimatedHours is not None:
+        updates["estimatedHours"] = req.estimatedHours
+    if "title" in updates or "description" in updates:
+        await moderation.enforce_moderation(
+            db, uid=user.uid, uni_id=profile["uniId"],
+            text=f"{updates.get('title', data.get('title') or '')}\n"
+                 f"{updates.get('description', data.get('description') or '')}".strip(),
+            context="group.task", trigger="group.task.edit",
+        )
     t_ref.update(updates)
     data.update(updates)
     return {"task": {"id": snap.id, **data}}
+
+
+@router.delete("/{group_id}/tasks/{task_id}")
+async def delete_group_task(
+    group_id: str,
+    task_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Delete a task. Only its owner or the group creator, to prevent vandalism."""
+    profile = load_profile(db, user.uid)
+    ref, group = _get_group_or_403(db, group_id, user.uid, profile["uniId"])
+    t_ref = ref.collection("tasks").document(task_id)
+    snap = t_ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data:
+        raise HTTPException(status_code=404, detail="Group task not found.")
+    if user.uid not in (data.get("ownerUid"), group.get("createdBy")):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the task owner or the group creator can delete this task.",
+        )
+    t_ref.delete()
+    record_run(
+        db, uid=user.uid, uni_id=profile["uniId"], agent="Group Project Manager",
+        trigger="group.task.delete", input_summary=f"Group '{group['name']}'",
+        output_summary=f"Deleted task '{data.get('title')}'", item_id=group_id,
+    )
+    return {"deleted": task_id}
 
 
 @router.post("/{group_id}/nudge")

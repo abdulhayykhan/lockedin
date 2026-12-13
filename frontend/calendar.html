@@ -131,9 +131,43 @@
         </div>
       </form>
 
+      <p class="status-text" data-ai-budget hidden></p>
+      <details class="stack">
+        <summary>Add one deadline by hand</summary>
+        <form id="manual-form" class="grid-2">
+          <div class="form-field">
+            <label for="manual-title">Title</label>
+            <input id="manual-title" class="input" type="text" maxlength="140" required placeholder="Quiz 3" />
+          </div>
+          <div class="form-field">
+            <label for="manual-type">Type</label>
+            <select id="manual-type" class="select">
+              <option value="quiz">Quiz</option>
+              <option value="assignment" selected>Assignment</option>
+              <option value="presentation">Presentation</option>
+              <option value="lab">Lab</option>
+              <option value="midterm">Midterm</option>
+              <option value="final">Final exam</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="manual-course">Course</label>
+            <select id="manual-course" class="select" required></select>
+          </div>
+          <div class="form-field">
+            <label for="manual-due">Due date and time</label>
+            <input id="manual-due" class="input" type="datetime-local" required />
+          </div>
+          <button class="btn btn-secondary" type="submit">Add to review</button>
+          <p class="status-text">It goes through the same review and confirmation flow as extracted deadlines. Nothing is shared until you choose the share button.</p>
+        </form>
+      </details>
+
       <div id="extracted-preview" class="stack review hidden">
         <h3>Check these before sharing</h3>
-        <p class="status-text">Check the title, course and date. Remove anything wrong, then share. Nothing is shared until you choose the share button.</p>
+        <p class="status-text">Fix the title, type, course or due date and time right here, compare with the source, remove anything wrong, then share. Nothing is shared until you choose the share button.</p>
+        <div id="extracted-source" class="status-text"></div>
         <ul id="extracted-list" class="deadline-list"></ul>
         <div class="nav-actions">
           <button id="publish-btn" class="btn btn-primary" type="button">Share with section</button>
@@ -142,17 +176,55 @@
       </div>
     </section>
 
+    <section id="conflict-queue-card" class="card stack" hidden aria-labelledby="conflict-title">
+      <h2 id="conflict-title">Dates that disagree</h2>
+      <p class="status-text">Competing dates stay out of everyone's plan until the approved CR picks the official one.</p>
+      <div id="conflict-queue" class="stack"></div>
+    </section>
+
+    <section id="clash-card" class="card stack" hidden aria-labelledby="clash-title">
+      <h2 id="clash-title">Crowded days ahead</h2>
+      <div id="clash-warnings" class="stack"></div>
+    </section>
+
     <section class="grid-2">
-      <div class="card stack">
+      <div class="card stack" id="deadlines">
         <h2>Upcoming deadlines</h2>
         <p class="status-text"><span class="status-pill status-confirmed">Confirmed</span> means your CR confirmed it, or 3 classmates did. <span class="status-pill status-unconfirmed">Not confirmed yet</span> needs classmates to check the date. <span class="status-pill status-conflict">Dates disagree</span> means two different dates were shared; your CR picks the right one.</p>
         <ul id="deadlines-list" class="deadline-list"></ul>
       </div>
-      <div class="card stack">
+      <div class="card stack" id="plan">
         <h2>This week's plan</h2>
         <p id="plan-summary" class="status-text"></p>
         <div id="plan-tasks" class="stack"></div>
       </div>
+    </section>
+    <section class="card stack" aria-labelledby="guidance-title">
+      <h2 id="guidance-title">Attendance and GPA guidance</h2>
+      <p class="status-text">Based only on numbers you type in here. lockedin does not read your university attendance or grade records, so if these inputs are wrong or out of date, the guidance is too. Nothing here is official, and no numbers are shown until you enter your own.</p>
+      <form id="guidance-form" class="stack">
+        <div id="guidance-attendance" class="stack"></div>
+        <div class="grid-2">
+          <div class="form-field">
+            <label for="gpa-current">Current GPA (0 to 4)</label>
+            <input id="gpa-current" class="input" type="number" min="0" max="4" step="0.01" />
+          </div>
+          <div class="form-field">
+            <label for="gpa-target">Target GPA (0 to 4)</label>
+            <input id="gpa-target" class="input" type="number" min="0" max="4" step="0.01" />
+          </div>
+          <div class="form-field">
+            <label for="gpa-credits-done">Credits completed</label>
+            <input id="gpa-credits-done" class="input" type="number" min="0" step="1" />
+          </div>
+          <div class="form-field">
+            <label for="gpa-credits-next">Credits next term</label>
+            <input id="gpa-credits-next" class="input" type="number" min="0" step="1" />
+          </div>
+        </div>
+        <button class="btn btn-secondary" type="submit" style="width:fit-content;">Save my numbers</button>
+      </form>
+      <div id="guidance-result" class="stack"></div>
     </section>
   </main>
 
