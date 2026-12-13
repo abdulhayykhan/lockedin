@@ -256,6 +256,9 @@ async function init() {
     document.getElementById("admin-status").replaceChildren(
       statusText("Admin access denied. This surface is for authorized lockedin admins only.")
     );
+    document.querySelectorAll("main section.card").forEach((section, index) => {
+      if (index > 0) section.hidden = true;
+    });
     return;
   }
   document.getElementById("catalog-form").addEventListener("submit", async (e) => {

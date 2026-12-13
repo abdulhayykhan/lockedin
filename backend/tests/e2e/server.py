@@ -69,6 +69,9 @@ db.collection("vaultItems").document("e2e-shared").set(
         "summary": "Binary heap operations", "visibility": "university", "createdAt": "2026-12-01T00:00:00",
     }
 )
+db.collection("users").document("newbie").set(
+    {"uid": "newbie", "email": "newbie@nu.edu.pk", "uniId": "fast-nuces", "onboarded": False}
+)
 blob_store = FakeStorage()
 blob_types: dict[str, str] = {}
 

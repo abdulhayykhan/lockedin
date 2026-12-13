@@ -120,7 +120,7 @@ async function init() {
     }
   } catch (err) {
     statusEl.replaceChildren(
-      `Could not load your university catalog: ${err.message}. `,
+      `Could not load your university catalog: ${String(err.message).replace(/\.+$/, "")}. `,
       createEl("button", {
         className: "btn btn-secondary btn-small",
         text: "Try again",

@@ -132,7 +132,7 @@ async def create_group(
         "sectionId": req.sectionId,
         "courseId": req.courseId or section.get("courseId"),
         "name": req.name.strip(),
-        "dueAt": req.dueAt,
+        "dueAt": _check_due_at(req.dueAt),
         "createdBy": user.uid,
         "members": member_uids,
         "pendingInvites": pending_invites,
@@ -535,7 +535,7 @@ async def split_group_brief(
         raise HTTPException(status_code=400, detail="Provide brief text or upload a brief file.")
 
     members = _load_member_profiles(db, group.get("members") or [])
-    due_at = req.dueAt or group.get("dueAt")
+    due_at = _check_due_at(req.dueAt) or group.get("dueAt")
     split = await group_project_manager.run(
         parts,
         members=members,
@@ -579,7 +579,7 @@ async def split_group_brief(
             "description": t.description,
             "ownerUid": owner_uid,
             "ownerName": owner_name,
-            "dueAt": t.dueAt or due_at,
+            "dueAt": _check_due_at(t.dueAt) or due_at,
             "estimatedHours": t.estimatedHours,
             "status": "todo",
             "createdAt": now,

@@ -19,6 +19,7 @@ from app.models.social import (
     RoomMessageRequest,
 )
 from app.services import safety
+from app.services.gemini import GeminiUnavailableError
 from app.services.vault_store import load_profile
 from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 
@@ -238,10 +239,32 @@ async def get_study_buddy_suggestions(
                 continue
         candidates.append(card)
 
-    match_res = await study_buddy_match.run(profile, candidates[:50], user.uid)
+    try:
+        match_res = await study_buddy_match.run(profile, candidates[:50], user.uid)
+        ranked = match_res.suggestions
+    except GeminiUnavailableError:
+        # AI unavailable (missing key, quota): fall back to shared-course
+        # ranking so the People page still works instead of a 500.
+        my_courses = set(profile.get("courseIds") or profile.get("courses") or [])
+        ranked = []
+        for c in candidates[:50]:
+            shared = sorted(my_courses & set(c.get("courses") or []))
+            ranked.append(
+                type(
+                    "FallbackSuggestion",
+                    (),
+                    {
+                        "uid": c["uid"],
+                        "reason": "Shares your courses" if shared else "From your university",
+                        "sharedFocus": shared,
+                        "score": 60 + 10 * len(shared),
+                    },
+                )()
+            )
+        ranked.sort(key=lambda s: -s.score)
     by_uid = {c["uid"]: _public_card(c) for c in candidates}
     suggestions = []
-    for s in match_res.suggestions:
+    for s in ranked:
         if s.uid in by_uid:
             suggestions.append(
                 {

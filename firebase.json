@@ -3,12 +3,6 @@
     {
       "site": "lockedin-karachi-2026",
       "public": "firebase/hosting-redirect",
-      "rewrites": [
-        {
-          "source": "**",
-          "destination": "/index.html"
-        }
-      ],
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -23,18 +17,19 @@
               "value": "no-cache"
             }
           ]
+        }
+      ],
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://lockedin-khi.vercel.app/:splat",
+          "type": 301
         }
       ]
     },
     {
       "site": "lockedin-khi",
       "public": "firebase/hosting-redirect",
-      "rewrites": [
-        {
-          "source": "**",
-          "destination": "/index.html"
-        }
-      ],
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -49,6 +44,13 @@
               "value": "no-cache"
             }
           ]
+        }
+      ],
+      "redirects": [
+        {
+          "source": "**",
+          "destination": "https://lockedin-khi.vercel.app/:splat",
+          "type": 301
         }
       ]
     }

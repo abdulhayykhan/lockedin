@@ -34,6 +34,15 @@ _extra_origins = [
 ]
 allowed_origins = list(dict.fromkeys(DEFAULT_ALLOWED_ORIGINS + _extra_origins))
 # Compress JSON payloads (vault, deadline and feed lists) on the wire.
+@app.middleware("http")
+async def api_cache_headers(request, call_next):
+    response = await call_next(request)
+    public_api = {"/api/health", "/api/tenants/universities"}
+    if request.url.path.startswith("/api/") and request.url.path not in public_api:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,

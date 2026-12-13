@@ -853,6 +853,15 @@ async def update_preferences(
             prefs["categories"][category][channel] = bool(value)
     if req.quietHours is not None:
         quiet = {**prefs["quietHours"], **req.quietHours}
+        tz_name = str(quiet.get("timezone") or "Asia/Karachi")[:60]
+        try:
+            from zoneinfo import ZoneInfo
+
+            ZoneInfo(tz_name)
+        except Exception:
+            raise HTTPException(
+                status_code=400, detail="Quiet hours timezone must be a valid IANA timezone."
+            )
         for field in ("start", "end"):
             if safety._minutes(str(quiet.get(field) or "")) is None:
                 raise HTTPException(
@@ -862,7 +871,7 @@ async def update_preferences(
             "enabled": bool(quiet.get("enabled")),
             "start": quiet["start"],
             "end": quiet["end"],
-            "timezone": str(quiet.get("timezone") or "Asia/Karachi")[:60],
+            "timezone": tz_name,
         }
     db.collection("users").document(user.uid).update(
         {"notificationPreferences": prefs, "updatedAt": utc_now()}

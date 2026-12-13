@@ -130,6 +130,13 @@ async function init() {
   const existing = await waitForAuthState();
   if (existing && existing.emailVerified) {
     await redirectIfSignedIn(existing);
+  } else if (existing) {
+    const statusEl = document.getElementById("login-status");
+    if (statusEl) {
+      statusEl.textContent =
+        "You are signed in, but your email is not verified yet. Request a fresh code below to finish verifying.";
+      statusEl.className = "status-text";
+    }
   }
 }
 
