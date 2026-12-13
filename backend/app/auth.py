@@ -46,6 +46,9 @@ class CurrentUser:
     email: Optional[str]
     role: str = "student"
     uni_id: Optional[str] = None
+    # Firebase auth_time (epoch seconds) for recent-sign-in checks on
+    # sensitive actions such as password change and account deletion.
+    auth_time: Optional[int] = None
 
 
 def get_current_user(
@@ -89,4 +92,4 @@ def get_current_user(
         # User profile may not exist yet during onboarding.
         pass
 
-    return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id)
+    return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"))

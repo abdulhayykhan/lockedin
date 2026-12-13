@@ -351,6 +351,13 @@ async function init() {
   // Sensible default: whole section until the announcement names one course.
   if (cohorts.length) sectionSelect.value = `whole:${cohorts[0]}`;
 
+  let isCr = ["university_admin", "platform_admin"].includes(ctx.profile.role);
+  try {
+    const crStatus = await apiFetch("/api/cr/status");
+    isCr = isCr || (crStatus.cohorts || []).some((c) => c.isCr);
+  } catch { /* role label alone never grants CR */ }
+  ctx.isCr = isCr;
+  publishBtn.textContent = isCr ? "Share as confirmed" : "Share for classmates to confirm";
   const updateAudienceHelp = () => {
     const value = sectionSelect.value || "";
     const who = value.startsWith("whole:")

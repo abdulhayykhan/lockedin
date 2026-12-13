@@ -11,6 +11,8 @@ from app.auth import CurrentUser, get_current_user, get_db
 from app.models.collaboration import PinToggleRequest, ShareNoteRequest
 from app.services.vault_store import VAULT, item_share_text, load_profile, public_item
 from app.rate_limit import enforce_llm_rate_limit
+from app.services import safety
+from app.services.rollover import assert_section_writable
 from app.services.user_flow import with_contributor_names
 
 router = APIRouter(prefix="/api/sections", tags=["sections"])
@@ -55,10 +57,15 @@ async def get_section_space(
         .where(filter=FieldFilter("uniId", "==", uni_id))
         .stream()
     )
+    blocked = safety.blocked_uids(db, user.uid)
     shared_items = []
     past_papers = []
     for s in vault_snaps:
         d = s.to_dict() or {}
+        if d.get("uid") != user.uid and d.get("uid") in blocked:
+            continue
+        if d.get("mergedInto"):
+            continue
         vis = d.get("visibility", "private")
         if vis not in ("section", "university", "public"):
             continue
@@ -92,6 +99,8 @@ async def get_section_space(
         for s in db.collection("notesHub")
         .where(filter=FieldFilter("sectionId", "==", section_id))
         .stream()
+        if (s.to_dict() or {}).get("uid") == user.uid
+        or (s.to_dict() or {}).get("uid") not in blocked
     ]
     for note in notes:
         if note.get("authorName"):
@@ -99,6 +108,9 @@ async def get_section_space(
     notes.sort(key=lambda n: len(n.get("upvotes") or []), reverse=True)
 
     section = {**section, "memberCount": len(section.get("members") or [])}
+    from app.services.cr_claims import user_name
+
+    section = {**section, "crName": user_name(db, section.get("crUid"))}
     return {
         "section": section,
         "sharedItems": shared_items,
@@ -120,6 +132,7 @@ async def create_section_note(
     section = section_sync.get_section_or_403(
         db, uni_id, section_id, user.uid, require_cr=False
     )
+    assert_section_writable(profile, section_id)
     v_ref = None
     shared_text = ""
     if req.vaultItemId:
@@ -175,12 +188,14 @@ async def toggle_note_upvote(
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     section_sync.get_section_or_403(db, uni_id, section_id, user.uid, require_cr=False)
+    assert_section_writable(profile, section_id)
 
     ref = db.collection("notesHub").document(note_id)
     snap = ref.get()
     data = snap.to_dict() if snap.exists else None
     if not data or data.get("sectionId") != section_id or data.get("uniId") != uni_id:
         raise HTTPException(status_code=404, detail="Note not found.")
+    safety.assert_not_blocked(db, user.uid, data.get("uid"))
 
     upvotes = list(data.get("upvotes") or [])
     if user.uid in upvotes:

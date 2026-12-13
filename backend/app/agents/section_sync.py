@@ -50,13 +50,26 @@ def get_section_or_403(
             detail="You are not a member of this section.",
         )
 
+    archived_for_user = section_id in (user_data.get("archivedSectionIds") or []) and (
+        section_id not in (user_data.get("sectionIds") or [])
+    )
     if require_cr:
+        if archived_for_user and role not in ADMIN_ROLES:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This section is archived from a previous semester and is read-only, including for its former CR.",
+            )
         if not is_section_cr(data, uid, role):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only the Section CR or University Admin can publish confirmed deadlines directly.",
             )
-    return {"id": snap.id, **data}
+    return {
+        "id": snap.id,
+        **data,
+        "archivedForUser": archived_for_user,
+        "readOnly": archived_for_user,
+    }
 
 
 def cohort_id_of(section_id: str, course_id: str | None = None) -> str:
@@ -99,6 +112,17 @@ def get_cohort_or_403(db: Any, uni_id: str, cohort_id: str, uid: str, *, require
                             detail="You are not a member of this section.")
     section = {"id": cohort_id, "uniId": uni_id, "courseId": None, "members": members,
                "crUid": cr_uid, "audienceType": "whole_section", "cohortId": cohort_id}
+    archived_ids = set(user_data.get("archivedSectionIds") or [])
+    active_ids = set(user_data.get("sectionIds") or [])
+    section["archivedForUser"] = bool(archived_ids - active_ids) and cohort_id not in user_cohorts(
+        {**user_data, "sectionIds": list(active_ids)}
+    )
+    section["readOnly"] = section["archivedForUser"]
+    if require_cr and section["archivedForUser"] and role not in ADMIN_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This section is archived from a previous semester and is read-only, including for its former CR.",
+        )
     if require_cr and not is_section_cr(section, uid, role):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Only the Section CR or University Admin can publish confirmed deadlines directly.")

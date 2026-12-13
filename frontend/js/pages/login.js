@@ -35,6 +35,33 @@ const passwordSigninBtn = document.getElementById("password-signin-btn");
 const useCodeInsteadBtn = document.getElementById("use-code-instead-btn");
 
 let authMode = "code"; // "code" | "password"
+let codeTimer = null;
+
+function startCodeCountdown(expiresInSeconds, resendAfterSeconds) {
+  const guidance = document.getElementById("code-guidance");
+  const expiresAt = Date.now() + (expiresInSeconds || 600) * 1000;
+  const resendAt = Date.now() + (resendAfterSeconds || 45) * 1000;
+  window.clearInterval(codeTimer);
+  const tick = () => {
+    const now = Date.now();
+    const expiryLeft = Math.max(0, Math.round((expiresAt - now) / 1000));
+    const resendLeft = Math.max(0, Math.round((resendAt - now) / 1000));
+    const mins = Math.floor(expiryLeft / 60);
+    const secs = String(expiryLeft % 60).padStart(2, "0");
+    if (guidance) {
+      guidance.textContent =
+        expiryLeft > 0
+          ? `This code expires in ${mins}:${secs}.`
+          : "This code has expired. Resend a new code.";
+    }
+    resendCodeBtn.disabled = resendLeft > 0;
+    resendCodeBtn.textContent =
+      resendLeft > 0 ? `Resend code (${resendLeft}s)` : "Resend code";
+    if (expiryLeft <= 0 && resendLeft <= 0) window.clearInterval(codeTimer);
+  };
+  tick();
+  codeTimer = window.setInterval(tick, 1000);
+}
 
 async function redirectIfSignedIn(user) {
   const profile = await getUserProfile(user.uid);
@@ -212,7 +239,8 @@ async function requestCode() {
     } else {
       otpStep.hidden = false;
       codeRequestPanel.hidden = true;
-      statusEl.textContent = `6-digit sign-in code sent to ${email}. Check your inbox and enter it below.`;
+      startCodeCountdown(res.expiresInSeconds, res.resendAfterSeconds);
+      statusEl.textContent = `6-digit sign-in code sent to ${email}. Check your inbox (and spam or junk) and enter it below. ${res.guidance || ""}`;
       statusEl.className = "status-text status-ok";
       showToast("Verification code sent", "success");
       codeInput?.focus();
@@ -221,7 +249,7 @@ async function requestCode() {
     showError(err, "We couldn’t send the verification code. Try again.");
   } finally {
     submitBtn.disabled = false;
-    resendCodeBtn.disabled = false;
+    if (otpStep.hidden) resendCodeBtn.disabled = false;
   }
 }
 

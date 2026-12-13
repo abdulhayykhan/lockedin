@@ -55,6 +55,34 @@ class Settings(BaseSettings):
     otp_ip_max_per_hour: int = 20
     otp_ip_window_seconds: int = 3600
 
+    # Admin surface allowlists (comma-separated verified university emails).
+    # Platform admins see every tenant; university admins only their own.
+    # The existing Firestore roles platform_admin / university_admin also
+    # grant the same scopes. Empty allowlists grant nobody by email.
+    platform_admin_emails: str = ""
+    university_admin_emails: str = ""
+
+    # Moderation queue response expectation shown to reporters and admins.
+    moderation_response_hours: int = 72
+    moderation_urgent_response_hours: int = 24
+
+    # Semester rollover can be undone for this many days after confirming.
+    rollover_undo_days: int = 14
+
+    # Link curation fetch limits (SSRF-guarded; see services/link_curation.py).
+    link_fetch_enabled: bool = True
+    link_fetch_timeout_seconds: float = 6.0
+    link_fetch_max_bytes: int = 512 * 1024
+    link_fetch_max_redirects: int = 3
+
+    # Web Push (VAPID). Push stays off until an operator generates a key
+    # pair and sets these in the deployment environment; see
+    # docs/ADMIN-AND-SAFETY.md. The private key is server-side only.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""
+    push_max_per_user_per_day: int = 20
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

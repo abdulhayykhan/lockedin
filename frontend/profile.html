@@ -138,6 +138,15 @@
           <textarea id="p-goals" class="textarea" rows="2"></textarea>
         </div>
         <div class="form-field">
+          <label for="p-allow-messages">Who can message me</label>
+          <select id="p-allow-messages" class="select">
+            <option value="connections">Accepted connections only</option>
+            <option value="verified">Accepted connections (verified students)</option>
+            <option value="none">Nobody</option>
+          </select>
+          <p class="status-text">Direct messages are always connection-scoped. This setting can only narrow that, never widen it.</p>
+        </div>
+        <div class="form-field">
           <label for="p-email-reminders">
             <input id="p-email-reminders" type="checkbox" />
             Email me deadline reminders
@@ -201,6 +210,91 @@
         </div>
         <button id="a-save-btn" class="btn btn-primary" type="submit" style="width:fit-content;">Save academic details</button>
         <p id="a-status" class="status-text" aria-live="polite"></p>
+    <section class="card stack" id="cr-card">
+      <h2>Your section CR</h2>
+      <div id="cr-status" class="stack"><p class="status-text">Loading CR status...</p></div>
+    </section>
+
+    <section class="card stack">
+      <h2>Password</h2>
+      <p id="password-status" class="status-text">Loading password status...</p>
+      <form id="password-form" class="stack">
+        <div class="form-field">
+          <label for="p-new-password">Set or change password (at least 8 characters)</label>
+          <input id="p-new-password" class="input" type="password" autocomplete="new-password" minlength="8" required />
+          <p class="status-text">For safety this works within 10 minutes of signing in. A 6-digit code always works as recovery.</p>
+        </div>
+        <button class="btn btn-primary" type="submit" style="width:fit-content;">Save password</button>
+      </form>
+    </section>
+
+    <section class="card stack">
+      <h2>Notifications</h2>
+      <p class="status-text">Choose per category. In-app is on by default, email and push are opt-in. Quiet hours pause email and push, never your in-app list.</p>
+      <div id="notification-prefs" class="stack"></div>
+      <form id="quiet-form" class="grid-3">
+        <label><input id="quiet-enabled" type="checkbox" /> Quiet hours</label>
+        <label>From <input id="quiet-start" class="input" type="time" value="22:00" /></label>
+        <label>Until <input id="quiet-end" class="input" type="time" value="07:00" /></label>
+        <button class="btn btn-secondary" type="submit">Save quiet hours</button>
+      </form>
+      <div id="push-panel" class="stack"></div>
+    </section>
+
+    <section class="card stack">
+      <h2>Semester rollover</h2>
+      <div id="rollover-status" class="stack"></div>
+      <form id="rollover-form" class="stack">
+        <div class="grid-3">
+          <div class="form-field"><label for="roll-semester">New semester</label>
+            <input id="roll-semester" class="input" type="number" min="1" max="12" required /></div>
+          <div class="form-field"><label for="roll-section">New section</label>
+            <input id="roll-section" class="input" type="text" maxlength="20" required /></div>
+          <div class="form-field"><label for="roll-courses">New course codes (comma separated)</label>
+            <input id="roll-courses" class="input" type="text" placeholder="AI-3202, CS-3110" required /></div>
+        </div>
+        <div class="nav-actions">
+          <button id="roll-preview-btn" class="btn btn-secondary" type="button">Preview archive</button>
+          <button id="roll-confirm-btn" class="btn btn-primary" type="button" disabled>Confirm new semester</button>
+          <button id="roll-undo-btn" class="btn btn-ghost" type="button" hidden>Undo rollover</button>
+          <button id="roll-snooze-btn" class="btn btn-ghost" type="button">Remind me later</button>
+        </div>
+        <div id="rollover-preview" class="stack"></div>
+      </form>
+      <div class="nav-actions">
+        <button id="report-btn" class="btn btn-secondary" type="button">Generate semester report</button>
+      </div>
+      <div id="semester-report" class="stack"></div>
+    </section>
+
+    <section class="card stack">
+      <h2>Safety</h2>
+      <h3>Blocked students</h3>
+      <div id="blocked-list" class="stack"></div>
+      <h3>Your reports</h3>
+      <div id="my-reports" class="stack"></div>
+    </section>
+
+    <section class="card stack" id="admin-card" hidden>
+      <h2>Admin</h2>
+      <p class="status-text">You have admin access for lockedin operations.</p>
+      <a class="btn btn-primary" href="admin.html" style="width:fit-content;">Open admin surface</a>
+    </section>
+
+    <section class="card stack">
+      <h2>Your data</h2>
+      <p class="status-text">Export everything lockedin holds about you as JSON, or delete your account. Private data is deleted. Shared contributions are removed from shared surfaces. Deadlines and group tasks the section still needs stay, anonymized so they no longer name you. Moderation audit entries are kept anonymized for safety.</p>
+      <div class="nav-actions">
+        <button id="export-btn" class="btn btn-secondary" type="button">Download my data</button>
+      </div>
+      <form id="delete-form" class="stack">
+        <div class="grid-2">
+          <div class="form-field"><label for="delete-email">University email</label>
+            <input id="delete-email" class="input" type="email" required /></div>
+          <div class="form-field"><label for="delete-confirm">Type DELETE to confirm</label>
+            <input id="delete-confirm" class="input" type="text" required /></div>
+        </div>
+        <button class="btn btn-danger" type="submit" style="width:fit-content;">Delete my account</button>
       </form>
     </section>
   </main>

@@ -189,6 +189,16 @@
         <p id="items-empty" class="status-text" hidden>Nothing here yet. Add a file, link or note above, then ask the tutor or make a quiz from it.</p>
       </div>
     </section>
+    <section class="card stack">
+      <h2>Search all your material</h2>
+      <p class="status-text">Searches material you can access across semesters. Duplicates are grouped with the newest version first and every contributor credited. Archived terms are included only if you ask.</p>
+      <form id="vault-search-form" class="nav-actions">
+        <input id="vault-search-q" class="input" type="search" placeholder="Topic, title, or course" aria-label="Search material" style="flex:1" />
+        <label><input id="vault-search-archive" type="checkbox" checked /> Include archived semesters</label>
+        <button class="btn btn-primary" type="submit">Search</button>
+      </form>
+      <div id="vault-search-results" class="stack"></div>
+    </section>
   </main>
 
   <dialog id="item-dialog" class="vault-dialog" aria-labelledby="dialog-title">

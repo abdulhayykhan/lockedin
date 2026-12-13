@@ -74,6 +74,7 @@ async def list_universities(
                 "degrees": data.get("degrees", []),
                 "departments": data.get("departments", []),
                 "demoSeeded": data.get("demoSeeded", False),
+                "pilotStatus": data.get("pilotStatus") or "opening_soon",
             }
         )
     items.sort(key=lambda u: u["name"])
@@ -207,9 +208,10 @@ async def complete_onboarding(
         "photoUrl": payload.photoUrl,
         "privacy": {
             "profileVisibility": "university",
-            "allowMessages": "verified",
+            "allowMessages": "connections",
             "showActivity": True,
         },
+        "semesterStartedAt": now,
         "onboarded": True,
         "updatedAt": now,
     }

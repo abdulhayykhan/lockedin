@@ -28,6 +28,7 @@ class AskRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=2000)
     courseId: Optional[str] = Field(default=None, max_length=40)
     week: Optional[int] = Field(default=None, ge=1, le=20)
+    includeArchive: bool = False
 
 
 class QuizQuestion(BaseModel):
@@ -56,6 +57,7 @@ class QuizRequest(BaseModel):
     week: Optional[int] = Field(default=None, ge=1, le=20)
     numQuestions: int = Field(default=10, ge=1, le=20)
     topic: Optional[str] = Field(default=None, max_length=120)
+    includeArchive: bool = False
     # For mode="score"
     quizId: Optional[str] = Field(default=None, max_length=80)
     answers: list[int] = Field(default_factory=list)
@@ -85,6 +87,7 @@ class ExamPrepRequest(BaseModel):
     courseId: str = Field(..., min_length=1, max_length=40)
     examTitle: str = Field(default="Midterm / Final Exam", min_length=2, max_length=120)
     examDate: str = Field(..., min_length=8, max_length=32)
+    includeArchive: bool = False
     # Confirmed Calendar exam this plan was prefilled from, when linked.
     deadlineId: Optional[str] = Field(default=None, max_length=80)
 

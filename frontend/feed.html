@@ -121,6 +121,22 @@
       </form>
     </section>
 
+    <section class="card stack">
+      <div class="nav-actions" style="justify-content:space-between;">
+        <div class="nav-actions" role="group" aria-label="Feed view">
+          <button id="feed-view-all" class="btn btn-secondary" type="button" aria-pressed="true">All posts</button>
+          <button id="feed-view-saved" class="btn btn-ghost" type="button" aria-pressed="false">Saved</button>
+        </div>
+        <label>Order
+          <select id="feed-order" class="select" aria-label="Feed ordering">
+            <option value="newest">Newest first</option>
+            <option value="top">Most liked and saved</option>
+          </select>
+        </label>
+      </div>
+      <p id="feed-ordering" class="status-text">Newest first. No hidden ranking.</p>
+    </section>
+
     <section id="posts-list" class="stack"></section>
   </main>
 

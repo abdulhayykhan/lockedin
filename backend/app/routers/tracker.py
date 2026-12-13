@@ -401,6 +401,11 @@ async def propose_section_deadlines(
         db, uid=user.uid, uni_id=uni_id, items=[d.model_dump() for d in req.deadlines],
         whole_section=section.get("audienceType") == "whole_section",
     )
+    if section.get("readOnly"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This section is archived from a previous semester and is read-only.",
+        )
     sync_res = section_sync.sync_section_deadlines(
         db,
         uni_id=uni_id,
@@ -679,7 +684,11 @@ async def list_notifications(
         .where(filter=FieldFilter("uid", "==", user.uid))
         .stream()
     )
-    items = [{"id": s.id, **(s.to_dict() or {})} for s in snaps]
+    items = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in snaps
+        if not (s.to_dict() or {}).get("archived")
+    ]
     items.sort(key=lambda n: n.get("createdAt") or "", reverse=True)
     return {"notifications": items[:30]}
 
@@ -719,6 +728,14 @@ async def run_scheduled_job(
         from app.agents import orchestrator
 
         return await orchestrator.process_ingest_retry_queue(db)
+    if name == "push":
+        from app.services.safety import process_push_outbox
+
+        return {"job": name, **process_push_outbox(db)}
+    if name == "semester-reports":
+        from app.routers.account import process_queued_reports
+
+        return {"job": name, **process_queued_reports(db)}
     if name not in {"planner", "reminder"}:
         raise HTTPException(status_code=404, detail=f"Unknown job: {name}")
 

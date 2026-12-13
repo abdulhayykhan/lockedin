@@ -35,6 +35,8 @@ async def ask_study_tutor(
         week=req.week,
         query=req.question,
         limit=8,
+        current_semester=profile.get("semester"),
+        include_archive=req.includeArchive,
     )
     tutor_res = await study_tutor.run(req.question, passages, user.uid)
 
@@ -146,7 +148,19 @@ async def handle_quiz(
 
         if weak_topics:
             merged_weak = list(dict.fromkeys([*(profile.get("weakTopics") or []), *weak_topics]))[:12]
-            db.collection("users").document(user.uid).update({"weakTopics": merged_weak})
+            history = list(profile.get("weakTopicHistory") or [])
+            for topic in weak_topics:
+                entry = {
+                    "topic": topic,
+                    "courseId": quiz.get("courseId"),
+                    "semester": profile.get("semester"),
+                    "seenAt": now,
+                }
+                if entry not in history:
+                    history.append(entry)
+            db.collection("users").document(user.uid).update(
+                {"weakTopics": merged_weak, "weakTopicHistory": history[-50:]}
+            )
 
         record_run(
             db,
@@ -173,6 +187,8 @@ async def handle_quiz(
         week=req.week,
         query=req.topic or course_label,
         limit=10,
+        current_semester=profile.get("semester"),
+        include_archive=req.includeArchive,
     )
     gen = await quiz_generator.run(
         passages,
@@ -328,6 +344,8 @@ async def start_exam_prep(
         course_id=req.courseId,
         query=req.examTitle,
         limit=10,
+        current_semester=profile.get("semester"),
+        include_archive=req.includeArchive,
     )
     prep = await exam_prep.run(
         course_label=course_label,

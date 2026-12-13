@@ -9,6 +9,7 @@ class ProjectItem(BaseModel):
 
     title: str = Field(..., min_length=2, max_length=100)
     description: str = Field(default="", max_length=300)
+    agenda: str = Field(default="", max_length=1000)
     link: Optional[str] = Field(default=None, max_length=300)
 
 
@@ -78,6 +79,7 @@ class CreateRoomRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=100)
     topic: str = Field(..., min_length=2, max_length=80)
     description: str = Field(default="", max_length=300)
+    agenda: str = Field(default="", max_length=1000)
 
 
 class RoomMessageRequest(BaseModel):

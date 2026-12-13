@@ -34,6 +34,23 @@ async function init() {
     .join("");
 
   try {
+    const rollover = await apiFetch("/api/rollover/status").catch(() => null);
+    if (rollover?.promptSuggested) {
+      const banner = document.createElement("section");
+      banner.className = "card stack";
+      banner.innerHTML = `<h2>New semester?</h2>
+        <p class="status-text">${escapeHtml(rollover.promptReason || "")} Starting a new semester archives this term read-only and never deletes your material.</p>
+        <div class="nav-actions">
+          <a class="btn btn-primary" href="profile.html#rollover-status">Start next semester</a>
+          <button class="btn btn-ghost" type="button" data-rollover-snooze>Remind me later</button>
+        </div>`;
+      document.querySelector(".page-main")?.prepend(banner);
+      banner.querySelector("[data-rollover-snooze]")?.addEventListener("click", async () => {
+        await apiFetch("/api/rollover/snooze", { method: "POST", body: JSON.stringify({ days: 14 }) });
+        banner.remove();
+        showToast("We will remind you in 14 days", "success");
+      });
+    }
     const [dlRes, planRes, notifRes, activationRes, weakRes] = await Promise.all([
       apiFetch("/api/tracker/deadlines"),
       apiFetch("/api/tracker/plan"),

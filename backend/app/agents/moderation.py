@@ -67,6 +67,13 @@ async def enforce_moderation(
     Fails closed: if the agent cannot run, nothing is shared. Unclear content is
     filed as a report for a University Admin and is not published.
     """
+    from app.services.safety import sharing_restricted
+
+    if sharing_restricted(db, uid):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Sharing is paused on your account after a moderation review. Private material still works.",
+        )
     try:
         res = await run(text, context=context, user_id=uid)
     except Exception as exc:  # noqa: BLE001 - Gemini missing or failed: share nothing
@@ -101,16 +108,24 @@ async def enforce_moderation(
     )
 
     if res.decision == "escalate":
+        from app.services.safety import response_due_at
+
         db.collection("reports").add(
             {
                 "uniId": uni_id,
                 "uid": uid,
+                "reportedUid": uid,
+                "source": "moderation_escalation",
                 "context": context,
                 "itemId": item_id,
+                "targetId": item_id,
+                "targetType": "vault_item" if item_id else "profile",
                 "excerpt": text[:400],
                 "reason": res.reason,
                 "categories": res.categories,
+                "priority": "normal",
                 "status": "pending_university_admin",
+                "responseDueAt": response_due_at(),
                 "createdAt": now,
             }
         )

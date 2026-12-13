@@ -9,6 +9,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from app.agents import moderation, study_buddy_match
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
+from app.models.flow_c import RoomAgendaRequest
 from app.models.social import (
     CommentRequest,
     ConnectionRequestPayload,
@@ -17,6 +18,7 @@ from app.models.social import (
     ProfileUpdateRequest,
     RoomMessageRequest,
 )
+from app.services import safety
 from app.services.vault_store import load_profile
 from app.rate_limit import enforce_llm_rate_limit
 
@@ -44,6 +46,7 @@ def _match_candidate(uid: str, d: dict[str, Any]) -> dict[str, Any]:
         "projects": d.get("projects") or [],
         "badges": d.get("badges") or [],
         "reputation": d.get("reputation") or 0,
+        "semesterHighlights": d.get("semesterHighlights"),
         "privacy": d.get("privacy") or {"profileVisibility": "public"},
     }
 
@@ -162,8 +165,9 @@ async def get_study_buddy_suggestions(
     candidates: list[dict[str, Any]] = []
     search = (q or "").strip().lower()
 
+    blocked = safety.blocked_uids(db, user.uid)
     for snap in all_users:
-        if snap.id == user.uid:
+        if snap.id == user.uid or snap.id in blocked:
             continue
         d = snap.to_dict() or {}
         vis = (d.get("privacy") or {}).get("profileVisibility", "public")
@@ -232,6 +236,7 @@ async def send_connection_request(
     target_data = target_snap.to_dict() if target_snap.exists else None
     if not target_data or not target_data.get("onboarded"):
         raise HTTPException(status_code=404, detail="Target student not found.")
+    safety.assert_not_blocked(db, user.uid, req.targetUid)
 
     pair_id = "__".join(sorted([user.uid, req.targetUid]))
     conn_ref = db.collection("connections").document(pair_id)
@@ -269,11 +274,63 @@ async def accept_connection(
     data = snap.to_dict() if snap.exists else None
     if not data or data.get("toUid") != user.uid:
         raise HTTPException(status_code=404, detail="Connection request not found.")
+    safety.assert_not_blocked(db, user.uid, data.get("fromUid"))
     now = utc_now()
     ref.update({"status": "accepted", "updatedAt": now})
     data["status"] = "accepted"
     data["updatedAt"] = now
     return {"connection": data}
+
+
+@router.post("/social/connections/{conn_id}/decline")
+async def decline_connection(
+    conn_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Decline an incoming request (it disappears for both students)."""
+    load_profile(db, user.uid)
+    ref = db.collection("connections").document(conn_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("toUid") != user.uid or data.get("status") != "pending":
+        raise HTTPException(status_code=404, detail="Connection request not found.")
+    ref.delete()
+    return {"declined": True}
+
+
+@router.post("/social/connections/{conn_id}/withdraw")
+async def withdraw_connection(
+    conn_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Withdraw an outgoing pending request."""
+    load_profile(db, user.uid)
+    ref = db.collection("connections").document(conn_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("fromUid") != user.uid or data.get("status") != "pending":
+        raise HTTPException(status_code=404, detail="Connection request not found.")
+    ref.delete()
+    return {"withdrawn": True}
+
+
+@router.post("/social/connections/{conn_id}/remove")
+async def remove_connection(
+    conn_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Remove an accepted connection; direct messaging ends with it."""
+    load_profile(db, user.uid)
+    ref = db.collection("connections").document(conn_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or user.uid not in (data.get("users") or []):
+        raise HTTPException(status_code=404, detail="Connection not found.")
+    ref.delete()
+    return {"removed": True}
 
 
 @router.get("/social/connections")
@@ -288,7 +345,12 @@ async def list_connections(
         .where(filter=FieldFilter("users", "array_contains", user.uid))
         .stream()
     )
-    items = [{"id": s.id, **(s.to_dict() or {})} for s in snaps]
+    blocked = safety.blocked_uids(db, user.uid)
+    items = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in snaps
+        if not any(u in blocked for u in ((s.to_dict() or {}).get("users") or []))
+    ]
     return {"connections": items}
 
 
@@ -334,10 +396,12 @@ async def create_post(
 
 @router.get("/social/posts")
 async def list_posts(
+    view: str = Query(default="all", pattern="^(all|saved)$"),
+    order: str = Query(default="newest", pattern="^(newest|top)$"),
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """List visible posts for the student's feed."""
+    """List visible posts. Ordering is stated, never a hidden ranking."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     own_snaps = list(
@@ -360,19 +424,34 @@ async def list_posts(
         if _post_visible(d, uni_id):
             visible_snaps[snap.id] = (snap, d)
 
-    ordered = sorted(
-        visible_snaps.values(),
-        key=lambda pair: pair[1].get("createdAt") or "",
-        reverse=True,
-    )[:50]
+    blocked = safety.blocked_uids(db, user.uid)
+    pairs = [
+        pair
+        for pair in visible_snaps.values()
+        if pair[1].get("uid") not in blocked
+        and (view != "saved" or user.uid in (pair[1].get("saves") or []))
+    ]
+    if order == "top":
+        pairs.sort(
+            key=lambda pair: (
+                len(pair[1].get("likes") or []) + len(pair[1].get("saves") or []),
+                pair[1].get("createdAt") or "",
+            ),
+            reverse=True,
+        )
+        ordering = "Most liked and saved first, then newest. No hidden ranking."
+    else:
+        pairs.sort(key=lambda pair: pair[1].get("createdAt") or "", reverse=True)
+        ordering = "Newest first. No hidden ranking."
     posts = []
-    for snap, d in ordered:
+    for snap, d in pairs[:50]:
         comments = [
             {"id": c.id, **(c.to_dict() or {})}
             for c in snap.reference.collection("comments").limit(50).stream()
+            if (c.to_dict() or {}).get("uid") not in blocked
         ]
         posts.append({"id": snap.id, **d, "comments": comments})
-    return {"posts": posts}
+    return {"posts": posts, "view": view, "order": order, "ordering": ordering}
 
 
 @router.post("/social/posts/{post_id}/like")
@@ -383,6 +462,7 @@ async def toggle_post_like(
 ) -> dict[str, Any]:
     profile = load_profile(db, user.uid)
     ref, _, data = _load_visible_post(db, post_id, profile["uniId"])
+    safety.assert_not_blocked(db, user.uid, data.get("uid"))
     likes = list(data.get("likes") or [])
     if user.uid in likes:
         likes.remove(user.uid)
@@ -400,6 +480,7 @@ async def toggle_post_save(
 ) -> dict[str, Any]:
     profile = load_profile(db, user.uid)
     ref, _, data = _load_visible_post(db, post_id, profile["uniId"])
+    safety.assert_not_blocked(db, user.uid, data.get("uid"))
     saves = list(data.get("saves") or [])
     if user.uid in saves:
         saves.remove(user.uid)
@@ -418,6 +499,7 @@ async def add_post_comment(
 ) -> dict[str, Any]:
     profile = load_profile(db, user.uid)
     ref, _, data = _load_visible_post(db, post_id, profile["uniId"])
+    safety.assert_not_blocked(db, user.uid, data.get("uid"))
     await moderation.enforce_moderation(
         db,
         uid=user.uid,
@@ -439,6 +521,46 @@ async def add_post_comment(
     c_ref.set(c_doc)
     ref.update({"commentCount": firestore.Increment(1)})
     return {"comment": c_doc}
+
+
+@router.delete("/social/posts/{post_id}")
+async def delete_own_post(
+    post_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    load_profile(db, user.uid)
+    ref = db.collection("posts").document(post_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("uid") != user.uid:
+        raise HTTPException(status_code=404, detail="Post not found.")
+    for comment in ref.collection("comments").stream():
+        comment.reference.delete()
+    ref.delete()
+    return {"deleted": True}
+
+
+@router.delete("/social/posts/{post_id}/comments/{comment_id}")
+async def delete_own_comment(
+    post_id: str,
+    comment_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    load_profile(db, user.uid)
+    ref = (
+        db.collection("posts")
+        .document(post_id)
+        .collection("comments")
+        .document(comment_id)
+    )
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("uid") != user.uid:
+        raise HTTPException(status_code=404, detail="Comment not found.")
+    ref.delete()
+    return {"deleted": True}
 
 
 @router.get("/social/rooms")
@@ -484,6 +606,9 @@ async def create_room(
         "createdBy": user.uid,
         "uniId": profile["uniId"],
         "members": [user.uid],
+        "agenda": (getattr(req, "agenda", "") or "").strip(),
+        "summary": "",
+        "archived": False,
         "createdAt": utc_now(),
     }
     ref.set(room_doc)
@@ -501,8 +626,9 @@ async def join_room(
     ref = db.collection("rooms").document(room_id)
     snap = ref.get()
     data = snap.to_dict() if snap.exists else None
-    if not data:
+    if not data or data.get("archived"):
         raise HTTPException(status_code=404, detail="Study room not found.")
+    safety.assert_not_blocked(db, user.uid, data.get("createdBy"))
     ref.update({"members": firestore.ArrayUnion([user.uid])})
     members = list(data.get("members") or [])
     if user.uid not in members:
@@ -519,17 +645,30 @@ async def list_room_messages(
 ) -> dict[str, Any]:
     load_profile(db, user.uid)
     ref = db.collection("rooms").document(room_id)
-    if not ref.get().exists:
+    room_snap = ref.get()
+    room = room_snap.to_dict() if room_snap.exists else None
+    if not room:
         raise HTTPException(status_code=404, detail="Study room not found.")
+    if user.uid not in (room.get("members") or []):
+        raise HTTPException(status_code=403, detail="Join the room to read its chat.")
+    blocked = safety.blocked_uids(db, user.uid)
     msg_snaps = (
         ref.collection("messages")
         .order_by("createdAt", direction=firestore.Query.DESCENDING)
         .limit(100)
         .stream()
     )
-    msgs = [{"id": s.id, **(s.to_dict() or {})} for s in msg_snaps]
+    msgs = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in msg_snaps
+        if (s.to_dict() or {}).get("uid") not in blocked
+    ]
     msgs.sort(key=lambda m: m.get("createdAt") or "")
-    return {"messages": msgs}
+    return {
+        "messages": msgs,
+        "room": {"id": room_id, **room},
+        "refresh": "Messages load when you open or refresh the room; there is no live push in rooms yet.",
+    }
 
 
 @router.post("/social/rooms/{room_id}/messages", dependencies=[Depends(enforce_llm_rate_limit)])
@@ -542,8 +681,11 @@ async def post_room_message(
     profile = load_profile(db, user.uid)
     ref = db.collection("rooms").document(room_id)
     snap = ref.get()
-    if not snap.exists:
+    room = snap.to_dict() if snap.exists else None
+    if not room or room.get("archived"):
         raise HTTPException(status_code=404, detail="Study room not found.")
+    # Posting is an explicit join (backcompat with shipped clients);
+    # reading chat still requires membership.
     await moderation.enforce_moderation(
         db,
         uid=user.uid,
@@ -553,7 +695,7 @@ async def post_room_message(
         trigger="social.room_message",
         item_id=room_id,
     )
-    if user.uid not in ((snap.to_dict() or {}).get("members") or []):
+    if user.uid not in (room.get("members") or []):
         ref.update({"members": firestore.ArrayUnion([user.uid])})
     m_ref = ref.collection("messages").document()
     msg_doc = {
@@ -566,3 +708,103 @@ async def post_room_message(
     }
     m_ref.set(msg_doc)
     return {"message": msg_doc}
+
+
+@router.post("/social/rooms/{room_id}/leave")
+async def leave_room(
+    room_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    load_profile(db, user.uid)
+    ref = db.collection("rooms").document(room_id)
+    if not ref.get().exists:
+        raise HTTPException(status_code=404, detail="Study room not found.")
+    ref.update({"members": firestore.ArrayRemove([user.uid])})
+    return {"left": True}
+
+
+@router.delete("/social/rooms/{room_id}/messages/{message_id}")
+async def delete_own_room_message(
+    room_id: str,
+    message_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    load_profile(db, user.uid)
+    ref = db.collection("rooms").document(room_id).collection("messages").document(message_id)
+    snap = ref.get()
+    data = snap.to_dict() if snap.exists else None
+    if not data or data.get("uid") != user.uid:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    ref.delete()
+    return {"deleted": True}
+
+
+@router.patch("/social/rooms/{room_id}/agenda", dependencies=[Depends(enforce_llm_rate_limit)])
+async def update_room_agenda(
+    room_id: str,
+    req: RoomAgendaRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Room creator sets the agenda and, after the session, the summary."""
+    profile = load_profile(db, user.uid)
+    ref = db.collection("rooms").document(room_id)
+    snap = ref.get()
+    room = snap.to_dict() if snap.exists else None
+    if not room:
+        raise HTTPException(status_code=404, detail="Study room not found.")
+    if room.get("createdBy") != user.uid:
+        raise HTTPException(status_code=403, detail="Only the room creator can set the agenda.")
+    text = "\n".join(p for p in (req.agenda, req.summary or "") if p.strip())
+    if text.strip():
+        await moderation.enforce_moderation(
+            db,
+            uid=user.uid,
+            uni_id=profile["uniId"],
+            text=text,
+            context="room.agenda",
+            trigger="social.room_agenda",
+            item_id=room_id,
+        )
+    updates: dict[str, Any] = {"agenda": req.agenda.strip(), "updatedAt": utc_now()}
+    if req.summary is not None:
+        updates["summary"] = req.summary.strip()
+    ref.update(updates)
+    room.update(updates)
+    return {"room": {"id": room_id, **room}}
+
+
+@router.post("/social/rooms/{room_id}/summary")
+async def room_summary(
+    room_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Deterministic session summary: agenda, participation, top terms."""
+    load_profile(db, user.uid)
+    ref = db.collection("rooms").document(room_id)
+    snap = ref.get()
+    room = snap.to_dict() if snap.exists else None
+    if not room or user.uid not in (room.get("members") or []):
+        raise HTTPException(status_code=404, detail="Study room not found.")
+    messages = [s.to_dict() or {} for s in ref.collection("messages").stream()]
+    participants = sorted({m.get("authorName") or "Student" for m in messages})
+    import re
+    from collections import Counter
+
+    words = Counter()
+    for message in messages:
+        for word in re.split(r"\W+", (message.get("text") or "").lower()):
+            if len(word) >= 4:
+                words[word] += 1
+    summary = {
+        "agenda": room.get("agenda") or "",
+        "creatorSummary": room.get("summary") or "",
+        "messageCount": len(messages),
+        "participants": participants,
+        "topTerms": [word for word, _ in words.most_common(8)],
+        "generatedAt": utc_now(),
+    }
+    return {"summary": summary}
