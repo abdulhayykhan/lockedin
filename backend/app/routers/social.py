@@ -25,12 +25,17 @@ from app.rate_limit import enforce_llm_rate_limit
 router = APIRouter(prefix="/api", tags=["social"])
 
 
-# Fields Study Buddy Match may read but other students never see.
-PRIVATE_CARD_FIELDS = ("weakTopics", "privacy")
+# Fields other students never see on a peer card.
+PRIVATE_CARD_FIELDS = ("privacy",)
 
 
 def _match_candidate(uid: str, d: dict[str, Any]) -> dict[str, Any]:
-    """Profile fields given to the Study Buddy Match agent (includes private signals)."""
+    """Public profile fields for peer cards and Study Buddy Match.
+
+    Weak topics are private learning data: they are not included here,
+    so neither classmates nor the match prompt (platform or BYOK) can
+    ever receive another student's weak topics.
+    """
     return {
         "uid": uid,
         "name": d.get("name") or "Student",
@@ -42,7 +47,6 @@ def _match_candidate(uid: str, d: dict[str, Any]) -> dict[str, Any]:
         "interests": d.get("interests") or [],
         "goals": d.get("goals") or "",
         "courses": d.get("courses") or [],
-        "weakTopics": d.get("weakTopics") or [],
         "projects": d.get("projects") or [],
         "badges": d.get("badges") or [],
         "reputation": d.get("reputation") or 0,

@@ -9,7 +9,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from google.genai import types
 
 from app.agents import deadline_tracker, moderation, section_sync
-from app.agents.orchestrator import resolve_upload_path
+from app.agents.orchestrator import read_verified_upload, resolve_upload_path
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.config import get_settings
@@ -63,8 +63,8 @@ def _build_extract_parts(
         parts.append(types.Part(text=f"Announcement / message text:\n{req.text.strip()}"))
     path = resolve_upload_path(db, req.storagePath, req.contentHash, user, uni_id)
     if path:
-        data = storage.read_bytes(path, max_bytes)
         mime = (req.mimeType or "image/png").lower()
+        data = read_verified_upload(db, path, req.contentHash, mime, user, uni_id, max_bytes)
         if text_extract.gemini_reads_inline(mime):
             parts.append(types.Part.from_bytes(data=data, mime_type=mime))
         else:
@@ -738,6 +738,10 @@ async def run_scheduled_job(
         from app.agents import orchestrator
 
         return await orchestrator.process_ingest_retry_queue(db)
+    if name == "upload-orphans":
+        from app.services import uploads
+
+        return uploads.cleanup_expired_uploads(db)
     if name == "push":
         from app.services.safety import process_push_outbox
 

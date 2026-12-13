@@ -11,7 +11,7 @@ from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.vault import IngestRequest, MoveRequest
 from app.config import get_settings
-from app.services import file_blobs, storage
+from app.services import file_blobs, storage, uploads
 from app.services.vault_store import (
     VAULT,
     batch_get,
@@ -46,11 +46,15 @@ async def upload_url(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Issue a signed direct-upload URL, or report the file is already stored.
+    """Issue a signed direct-upload URL against a quota reservation.
 
     The browser uploads straight to the private Supabase bucket, so files
-    never pass through the API server or its body-size limit. Identical
-    content (same SHA-256) is stored once and shared by reference.
+    never pass through the API server or its body-size limit. There is
+    deliberately no content-hash dedupe shortcut here: answering whether
+    a hash already exists would leak other students' material, and a
+    hash alone is not proof the caller holds the file. Identical content
+    is still stored once, but only after ingest reads and hashes the
+    bytes this student actually uploaded.
     """
     import re
     import uuid
@@ -64,17 +68,24 @@ async def upload_url(
             status_code=413,
             detail=f"Files must be {settings.max_upload_mb} MB or smaller.",
         )
-    if payload.contentHash:
-        if not re.fullmatch(r"[0-9a-f]{64}", payload.contentHash):
-            raise HTTPException(status_code=400, detail="Invalid content hash.")
-        if file_blobs.get_blob(db, payload.contentHash):
-            return {"deduped": True, "contentHash": payload.contentHash}
     safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", payload.fileName).strip("_")[-120:] or "file"
     path = f"tenants/{profile['uniId']}/users/{user.uid}/vault/{uuid.uuid4()}/{safe_name}"
+    uploads.reserve_upload(
+        db,
+        uid=user.uid,
+        uni_id=profile["uniId"],
+        storage_path=path,
+        size_bytes=payload.sizeBytes,
+        mime_type=payload.mimeType.lower(),
+        file_name=safe_name,
+    )
     try:
         url = storage.create_signed_upload_url(path)
-    except storage.StorageNotConfigured as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        uploads.cancel_reservation(db, uid=user.uid, storage_path=path)
+        if isinstance(exc, storage.StorageNotConfigured):
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise
     return {"deduped": False, "storagePath": path, "uploadUrl": url}
 
 
@@ -220,6 +231,8 @@ async def move_item(
     """Move an item to another course/week (null course = Unsorted) and/or rename it."""
     profile = load_profile(db, user.uid)
     ref, data = get_owned_item(db, user.uid, item_id)
+    if data.get("uniId") != profile["uniId"]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
     courses = load_user_courses(db, profile)
     updates: dict[str, Any] = {**course_fields(courses, payload.courseId), "week": payload.week}
     if payload.title is not None:
@@ -227,6 +240,24 @@ async def move_item(
         if not title:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Title cannot be empty.")
         updates["title"] = title
+    # Renaming an already-shared item changes what classmates see, so the
+    # new title runs Moderation first and fails closed, exactly like the
+    # original share. Private renames stay instant.
+    if (
+        payload.title is not None
+        and updates.get("title") != data.get("title")
+        and data.get("visibility", "private") != "private"
+    ):
+        await enforce_llm_rate_limit(user)
+        await moderation.enforce_moderation(
+            db,
+            uid=user.uid,
+            uni_id=profile["uniId"],
+            text=updates["title"],
+            context=f"vault.rename ({data.get('visibility')})",
+            trigger="vault.rename",
+            item_id=item_id,
+        )
     updates["filedBy"] = "user"
     updates["updatedAt"] = utc_now()
     # Sharing was granted to one course section. Moving the item to another
@@ -376,6 +407,10 @@ async def delete_item(
     """Delete an item, its search chunks and its stored file."""
     ref, data = get_owned_item(db, user.uid, item_id)
     delete_item_chunks(db, user.uid, item_id)
-    file_blobs.release_blob(db, data.get("contentHash"), data.get("storagePath"))
+    file_blobs.release_blob(
+        db, data.get("contentHash"), data.get("storagePath"), ref_id=item_id
+    )
+    if data.get("kind") == "file":
+        uploads.release_used(db, uid=user.uid, size_bytes=data.get("sizeBytes"))
     ref.delete()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

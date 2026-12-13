@@ -157,10 +157,17 @@ def sync_section_deadlines(
     now = utc_now()
     existing_snaps = list(
         db.collection("deadlines")
+        .where(filter=FieldFilter("uniId", "==", uni_id))
         .where(filter=FieldFilter("sectionId", "==", section_id))
         .stream()
     )
-    existing = [{"id": s.id, **(s.to_dict() or {})} for s in existing_snaps]
+    # Section ids are only unique inside a university; never let another
+    # tenant's deadline conflict with, or be demoted by, this section.
+    existing = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in existing_snaps
+        if (s.to_dict() or {}).get("uniId") == uni_id
+    ]
 
     created: list[dict[str, Any]] = []
     conflicts: list[dict[str, Any]] = []

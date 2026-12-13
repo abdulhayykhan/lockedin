@@ -49,6 +49,7 @@ def _normalize_report(report_id: str, data: dict[str, Any]) -> dict[str, Any]:
         "reporterUid": data.get("reporterUid"),
         "reportedUid": data.get("reportedUid") or data.get("uid"),
         "uniId": data.get("uniId"),
+        "targetUniId": data.get("targetUniId") or data.get("uniId"),
         "targetType": data.get("targetType") or "vault_item",
         "targetId": data.get("targetId") or data.get("itemId"),
         "parentId": data.get("parentId"),
@@ -87,7 +88,10 @@ async def admin_overview(
         _normalize_report(s.id, s.to_dict() or {})
         for s in db.collection(safety.REPORTS).stream()
         if (s.to_dict() or {}).get("status") in PENDING_STATUSES
-        and _scope_allows(scope, (s.to_dict() or {}).get("uniId"))
+        and (
+            _scope_allows(scope, (s.to_dict() or {}).get("uniId"))
+            or _scope_allows(scope, (s.to_dict() or {}).get("targetUniId"))
+        )
     ]
     return {
         "scope": scope,
@@ -491,6 +495,7 @@ async def stale_cr_review(
                     "uid": snap.id,
                     "name": data.get("name"),
                     "uniId": data.get("uniId"),
+        "targetUniId": data.get("targetUniId") or data.get("uniId"),
                     "reason": "Profile says CR but no section records them; the label alone grants nothing",
                 }
             )
@@ -511,9 +516,12 @@ async def moderation_queue(
     reports = []
     for snap in db.collection(safety.REPORTS).stream():
         data = snap.to_dict() or {}
-        if uni_id and data.get("uniId") != uni_id:
+        if uni_id and uni_id not in (data.get("uniId"), data.get("targetUniId")):
             continue
-        if not _scope_allows(scope, data.get("uniId")):
+        if not (
+            _scope_allows(scope, data.get("uniId"))
+            or _scope_allows(scope, data.get("targetUniId"))
+        ):
             continue
         normalized = _normalize_report(snap.id, data)
         if status_filter and normalized["status"] != status_filter:
@@ -529,12 +537,68 @@ async def moderation_queue(
     }
 
 
-def _remove_reported_content(db: Any, report: dict[str, Any]) -> str:
+# Collections whose documents carry their own uniId, keyed by target type.
+_TARGET_COLLECTIONS = {
+    "post": "posts",
+    "room": "rooms",
+    "section_note": "notesHub",
+    "vault_item": VAULT,
+    "deadline": "deadlines",
+    "group": "groups",
+    "profile": "users",
+}
+# Message targets inherit the tenant of their parent document.
+_PARENT_COLLECTIONS = {
+    "comment": "posts",
+    "room_message": "rooms",
+}
+
+
+def _target_uni_id(db: Any, report: dict[str, Any]) -> Optional[str]:
+    """Tenant that actually owns the reported content, from the document.
+
+    A report's own uniId is the reporter's university, which differs
+    from the target's for cross-university public content. Authorization
+    must follow the target, and the stored targetUniId is only a hint:
+    the document itself is authoritative when it exists.
+    """
+    target_type = report.get("targetType")
+    target_id = report.get("targetId")
+    parent_id = report.get("parentId")
+    collection = _PARENT_COLLECTIONS.get(target_type) or _TARGET_COLLECTIONS.get(target_type)
+    doc_id = parent_id if target_type in _PARENT_COLLECTIONS else target_id
+    if collection and doc_id:
+        snap = db.collection(collection).document(doc_id).get()
+        if snap.exists:
+            return (snap.to_dict() or {}).get("uniId")
+    reported_uid = report.get("reportedUid")
+    if reported_uid:
+        snap = db.collection("users").document(reported_uid).get()
+        if snap.exists:
+            return (snap.to_dict() or {}).get("uniId")
+    return report.get("targetUniId") or report.get("uniId")
+
+
+def _remove_reported_content(
+    db: Any, report: dict[str, Any], allowed_uni_id: Optional[str]
+) -> str:
+    """Remove reported content only if it belongs to ``allowed_uni_id``.
+
+    ``allowed_uni_id=None`` means platform scope. A target whose
+    document tenant does not match is left untouched, so a report filed
+    in one university can never delete another university's content.
+    """
     target_type = report.get("targetType")
     target_id = report.get("targetId")
     parent_id = report.get("parentId")
     if not target_id:
         return "No content was attached to this report."
+    actual_uni = _target_uni_id(db, report)
+    if allowed_uni_id is not None and actual_uni != allowed_uni_id:
+        raise HTTPException(
+            status_code=403,
+            detail="This content belongs to another university; its own admins or a platform admin must act on it.",
+        )
     if target_type == "post":
         ref = db.collection("posts").document(target_id)
         for snap in ref.collection("comments").stream():
@@ -573,9 +637,12 @@ def _remove_reported_content(db: Any, report: dict[str, Any]) -> str:
                 chunk.reference.update({"visibility": "private", "sectionId": None})
         return "Vault item unshared back to private."
     if target_type == "direct_message" and parent_id:
-        db.collection("directThreads").document(parent_id).collection(
-            "messages"
-        ).document(target_id).delete()
+        thread_ref = db.collection("directThreads").document(parent_id)
+        thread_snap = thread_ref.get()
+        thread = thread_snap.to_dict() if thread_snap.exists else None
+        if not thread or report.get("reportedUid") not in (thread.get("users") or []):
+            return "No removable content for this target type."
+        thread_ref.collection("messages").document(target_id).delete()
         return "Direct message removed."
     if target_type == "profile":
         ref = db.collection("users").document(target_id)
@@ -609,11 +676,29 @@ async def resolve_report(
     data = snap.to_dict() if snap.exists else None
     if not data:
         raise HTTPException(status_code=404, detail="Report not found.")
-    safety.require_admin(db, user, data.get("uniId"))
+    scope = safety.require_admin(db, user)
+    if not (
+        _scope_allows(scope, data.get("uniId"))
+        or _scope_allows(scope, data.get("targetUniId"))
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="University admins can only act on their own university.",
+        )
     report = _normalize_report(report_id, data)
+    # Acting on content or on the reported student requires authority
+    # over the target's university, not just the reporter's. Dismissing
+    # a report from your own queue stays allowed.
+    target_uni = _target_uni_id(db, report)
+    if req.action != "dismiss" and not _scope_allows(scope, target_uni):
+        raise HTTPException(
+            status_code=403,
+            detail="This content belongs to another university; its own admins or a platform admin must act on it.",
+        )
+    allowed_uni = None if scope["scope"] == "platform" else scope["uniId"]
     outcome = ""
     if req.action == "remove_content":
-        outcome = _remove_reported_content(db, report)
+        outcome = _remove_reported_content(db, report, allowed_uni)
     elif req.action in ("warn", "restrict_sharing", "unrestrict_sharing"):
         reported_uid = report.get("reportedUid")
         if reported_uid:
@@ -634,7 +719,7 @@ async def resolve_report(
             create_direct_notification(
                 db,
                 uid=reported_uid,
-                uni_id=data.get("uniId"),
+                uni_id=target_uni or data.get("uniId"),
                 title="Moderation notice",
                 body=(
                     req.note.strip()

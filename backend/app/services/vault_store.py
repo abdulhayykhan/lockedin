@@ -149,7 +149,9 @@ def delete_item_chunks(db: Any, uid: str, item_id: str) -> int:
     return len(refs)
 
 
-SHARE_TEXT_LIMIT = 30000
+# Extracted text is capped at 300k chars (text_extract); moderation
+# reviews long shares in chunks, so nothing shared goes unreviewed.
+SHARE_TEXT_LIMIT = 400_000
 
 
 def item_share_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> str:

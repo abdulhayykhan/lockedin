@@ -4,6 +4,13 @@
 object plus a reference count of vault items using it. Extracted text and
 chunks live in Firestore per item, so study features keep working even if
 the original object is later removed.
+
+The hash is server-computed from bytes the student actually uploaded
+(proof of possession); it is never accepted as a claim on an existing
+object and never returned to clients. Refcount changes run in a
+Firestore transaction and are idempotent per vault item id (``ref_id``),
+so concurrent uploads/deletes and retries cannot lose or double-count a
+reference.
 """
 
 import hashlib
@@ -11,6 +18,7 @@ from typing import Any, Optional
 
 from app.agents.runs import utc_now
 from app.services import storage
+from app.services.txn import run_transaction
 
 FILE_BLOBS = "fileBlobs"
 
@@ -25,47 +33,101 @@ def get_blob(db: Any, digest: str) -> Optional[dict[str, Any]]:
     return data if data and data.get("storagePath") else None
 
 
-def register_blob(db: Any, digest: str, storage_path: str, size_bytes: int) -> str:
+def register_blob(
+    db: Any,
+    digest: str,
+    storage_path: str,
+    size_bytes: int,
+    ref_id: Optional[str] = None,
+) -> str:
     """Record one more reference; returns the canonical stored path.
 
-    If another upload of the same content won the race, the duplicate object
-    just uploaded is deleted and the existing path is returned instead.
+    If another upload of the same content won the race, the duplicate
+    object just uploaded is deleted (after the transaction commits) and
+    the existing path is returned instead. Registering the same
+    ``ref_id`` twice counts once.
     """
     ref = db.collection(FILE_BLOBS).document(digest)
-    snap = ref.get()
-    data = snap.to_dict() if snap.exists else None
-    if data and data.get("storagePath"):
-        canonical = data["storagePath"]
-        if canonical != storage_path:
-            storage.delete_blob(storage_path)
-        ref.update({"refCount": int(data.get("refCount") or 0) + 1, "updatedAt": utc_now()})
-        return canonical
-    ref.set({
-        "storagePath": storage_path,
-        "sizeBytes": size_bytes,
-        "refCount": 1,
-        "createdAt": utc_now(),
-        "updatedAt": utc_now(),
-    })
-    return storage_path
+
+    def _txn(txn: Any) -> tuple[str, Optional[str]]:
+        snap = txn.get(ref)
+        data = snap.to_dict() if snap.exists else None
+        if data and data.get("storagePath"):
+            canonical = data["storagePath"]
+            refs = list(data.get("refs") or [])
+            if ref_id and ref_id in refs:
+                return canonical, (storage_path if canonical != storage_path else None)
+            if ref_id:
+                refs.append(ref_id)
+            txn.update(
+                ref,
+                {
+                    "refCount": int(data.get("refCount") or 0) + 1,
+                    "refs": refs,
+                    "updatedAt": utc_now(),
+                },
+            )
+            return canonical, (storage_path if canonical != storage_path else None)
+        txn.set(
+            ref,
+            {
+                "storagePath": storage_path,
+                "sizeBytes": size_bytes,
+                "refCount": 1,
+                "refs": [ref_id] if ref_id else [],
+                "createdAt": utc_now(),
+                "updatedAt": utc_now(),
+            },
+        )
+        return storage_path, None
+
+    canonical, duplicate_path = run_transaction(db, _txn)
+    if duplicate_path:
+        storage.delete_blob(duplicate_path)
+    return canonical
 
 
-def release_blob(db: Any, digest: Optional[str], storage_path: Optional[str]) -> None:
-    """Drop one reference, deleting the object when the last item goes."""
+def release_blob(
+    db: Any,
+    digest: Optional[str],
+    storage_path: Optional[str],
+    ref_id: Optional[str] = None,
+) -> None:
+    """Drop one reference, deleting the object when the last item goes.
+
+    Idempotent per ``ref_id``: releasing an item that was already
+    released (or never registered, once every counted reference is a
+    known item) changes nothing. Legacy documents created before item
+    ids were tracked may have ``refCount`` above ``len(refs)``; those
+    un-tracked references are released by count.
+    """
     if not digest:
         if storage_path:
             storage.delete_blob(storage_path)
         return
     ref = db.collection(FILE_BLOBS).document(digest)
-    snap = ref.get()
-    data = snap.to_dict() if snap.exists else None
-    if not data:
-        if storage_path:
-            storage.delete_blob(storage_path)
-        return
-    remaining = int(data.get("refCount") or 1) - 1
-    if remaining <= 0:
-        storage.delete_blob(data.get("storagePath") or storage_path or "")
-        ref.delete()
-    else:
-        ref.update({"refCount": remaining, "updatedAt": utc_now()})
+
+    def _txn(txn: Any) -> Optional[str]:
+        snap = txn.get(ref)
+        data = snap.to_dict() if snap.exists else None
+        if not data:
+            return storage_path
+        refs = list(data.get("refs") or [])
+        ref_count = int(data.get("refCount") or 0)
+        if ref_id and ref_id in refs:
+            refs.remove(ref_id)
+        elif ref_id and ref_count <= len(refs):
+            return None  # Already released; do not double-decrement.
+        remaining = ref_count - 1
+        if remaining <= 0:
+            txn.delete(ref)
+            return data.get("storagePath") or storage_path
+        txn.update(
+            ref,
+            {"refCount": remaining, "refs": refs, "updatedAt": utc_now()},
+        )
+        return None
+
+    delete_path = run_transaction(db, _txn)
+    if delete_path:
+        storage.delete_blob(delete_path)

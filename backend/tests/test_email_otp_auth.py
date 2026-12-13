@@ -158,7 +158,9 @@ def test_send_code_enforces_per_ip_rate_limit(client, db, monkeypatch):
     seed_basic(db)
     monkeypatch.setattr(email_auth, "_send_via_smtp_sync", lambda *_: None)
 
-    headers = {"X-Forwarded-For": "203.0.113.10, 10.0.0.1"}
+    # Spoofed first entry differs per request in real attacks; the
+    # trusted edge appends the real client IP last, which is what counts.
+    headers = {"X-Forwarded-For": "1.2.3.4, 203.0.113.10"}
     r1 = client.post("/api/auth/send-code", json={"email": "s1@nu.edu.pk"}, headers=headers)
     r2 = client.post("/api/auth/send-code", json={"email": "s2@nu.edu.pk"}, headers=headers)
     r3 = client.post("/api/auth/send-code", json={"email": "s3@nu.edu.pk"}, headers=headers)

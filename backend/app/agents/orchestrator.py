@@ -24,7 +24,7 @@ from app.agents.runs import new_run_id, record_run, utc_now
 from app.auth import CurrentUser
 from app.config import get_settings
 from app.models.vault import IngestRequest, OrganizerResult
-from app.services import chunking, embeddings, file_blobs, link_curation, storage, text_extract
+from app.services import chunking, embeddings, file_blobs, link_curation, storage, text_extract, uploads
 from app.services.vault_store import (
     CHUNKS,
     VAULT,
@@ -117,16 +117,78 @@ def validate_storage_path(path: str, user: CurrentUser, uni_id: str) -> None:
 
 def resolve_upload_path(db: Any, storage_path: Optional[str], content_hash: Optional[str],
                         user: CurrentUser, uni_id: str) -> Optional[str]:
-    """Resolve a fresh upload path (tenant-checked) or a deduped content hash."""
+    """Resolve a fresh upload path (tenant-checked) for tracker/group files.
+
+    A bare content hash is never accepted: knowing a file's SHA-256 is
+    not proof of possessing it, and resolving it would hand one
+    student's stored object to anyone who learned the hash. The file
+    must have been uploaded into the caller's own vault folder, where
+    ingest/extract reads and verifies the actual bytes. ``content_hash``
+    is accepted only as a cross-check alongside ``storage_path`` by
+    callers that verify it against the bytes.
+    """
     if storage_path:
         validate_storage_path(storage_path, user, uni_id)
         return storage_path
     if content_hash:
-        blob = file_blobs.get_blob(db, content_hash)
-        if not blob:
-            raise HTTPException(status_code=400, detail="Upload the file again.")
-        return blob["storagePath"]
+        raise HTTPException(
+            status_code=400,
+            detail="Upload the file again. A content hash alone cannot be used.",
+        )
     return None
+
+def read_verified_upload(
+    db: Any,
+    storage_path: str,
+    content_hash: Optional[str],
+    mime_type: str,
+    user: CurrentUser,
+    uni_id: str,
+    max_bytes: int,
+) -> bytes:
+    """Read a tracker/group upload and verify it before any agent sees it.
+
+    Checks the reservation owner/tenant/declared size+type when one
+    exists, the actual byte size, magic bytes for the declared type,
+    and the client hash as a cross-check. Frees the pending quota
+    afterwards; the orphan sweep deletes the object at expiry.
+    """
+    validate_storage_path(storage_path, user, uni_id)
+    mime = (mime_type or "").lower()
+    if mime not in storage.ALLOWED_MIME_TYPES:
+        raise HTTPException(status_code=415, detail="This file type is not supported.")
+    reservation = uploads.get_reservation(db, storage_path)
+    if reservation is not None and (
+        reservation.get("uid") != user.uid or reservation.get("uniId") != uni_id
+    ):
+        raise HTTPException(status_code=403, detail="This upload belongs to another student.")
+    try:
+        data = storage.read_bytes(storage_path, max_bytes)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=400, detail="Upload the file again.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    if reservation is not None:
+        if len(data) > int(reservation.get("sizeBytes") or 0):
+            raise HTTPException(
+                status_code=413,
+                detail="The uploaded file is larger than the size declared for its upload slot.",
+            )
+        if (reservation.get("mimeType") or "") != mime:
+            raise HTTPException(
+                status_code=415,
+                detail="The uploaded file type does not match its upload slot.",
+            )
+    if not uploads.verify_object_bytes(data, mime):
+        raise HTTPException(
+            status_code=415, detail="The uploaded file does not match its declared type."
+        )
+    if content_hash and file_blobs.content_hash(data) != content_hash:
+        raise HTTPException(
+            status_code=400, detail="Uploaded file does not match its content hash."
+        )
+    uploads.mark_extracted(db, uid=user.uid, storage_path=storage_path)
+    return data
 
 
 def _load_content(req: IngestRequest, max_bytes: int, storage_path: str = "", link_result: Optional[dict[str, Any]] = None) -> tuple[list[types.Part], str, bytes]:
@@ -230,6 +292,7 @@ async def ingest_vault_item(
     profile: dict[str, Any],
     req: IngestRequest,
     _previous_attempts: int = 0,
+    _trusted_storage_path: Optional[str] = None,
 ) -> dict[str, Any]:
     """Create a vault item and run the ingest agent chain on it."""
     settings = get_settings()
@@ -241,13 +304,21 @@ async def ingest_vault_item(
     if req.kind == "file":
         if (req.mimeType or "").lower() not in storage.ALLOWED_MIME_TYPES:
             raise HTTPException(status_code=415, detail="This file type is not supported.")
-        if req.storagePath:
+        if _trusted_storage_path:
+            # Internal retry of an item this student already ingested and
+            # owns; ownership was checked by the caller. The bytes are
+            # still re-read and re-hashed below.
+            resolved_path = _trusted_storage_path
+        elif req.storagePath:
             validate_storage_path(req.storagePath, user, uni_id)
-        elif req.contentHash:
-            blob = file_blobs.get_blob(db, req.contentHash)
-            if not blob:
-                raise HTTPException(status_code=400, detail="Upload the file again.")
-            resolved_path = blob["storagePath"]
+        else:
+            # Hash-only ingest would let anyone who learns a SHA-256
+            # claim another student's stored file. Proof of possession
+            # means uploading the bytes into your own folder.
+            raise HTTPException(
+                status_code=400,
+                detail="Upload the file again. A content hash alone cannot be used.",
+            )
         if req.sizeBytes is not None and req.sizeBytes > max_bytes:
             raise HTTPException(
                 status_code=413,
@@ -279,7 +350,7 @@ async def ingest_vault_item(
         "mimeType": req.mimeType,
         "sizeBytes": req.sizeBytes,
         "storagePath": resolved_path,
-        "contentHash": req.contentHash,
+        "contentHash": None,
         "url": str(req.url) if req.url else None,
         "text": req.text if req.kind == "note" else None,
         "visibility": "private",
@@ -308,23 +379,54 @@ async def ingest_vault_item(
     try:
         parts, text, raw = _load_content(req, max_bytes, resolved_path or "", link_result)
         if req.kind == "file":
+            if not uploads.verify_object_bytes(raw, req.mimeType or ""):
+                raise HTTPException(
+                    status_code=415,
+                    detail="The uploaded file does not match its declared type.",
+                )
             digest = file_blobs.content_hash(raw)
             if req.contentHash and digest != req.contentHash:
                 raise HTTPException(status_code=400, detail="Uploaded file does not match its content hash.")
-            canonical = file_blobs.register_blob(db, digest, resolved_path or "", len(raw))
+            if not _trusted_storage_path:
+                reservation = uploads.get_reservation(db, resolved_path or "")
+                if reservation is not None:
+                    if reservation.get("uid") != user.uid or reservation.get("uniId") != uni_id:
+                        raise HTTPException(status_code=403, detail="This upload belongs to another student.")
+                    if len(raw) > int(reservation.get("sizeBytes") or 0):
+                        raise HTTPException(
+                            status_code=413,
+                            detail="The uploaded file is larger than the size declared for its upload slot.",
+                        )
+                    if (reservation.get("mimeType") or "") != (req.mimeType or "").lower():
+                        raise HTTPException(
+                            status_code=415,
+                            detail="The uploaded file type does not match its upload slot.",
+                        )
+            canonical = file_blobs.register_blob(
+                db, digest, resolved_path or "", len(raw), ref_id=item_id
+            )
+            if not _trusted_storage_path:
+                uploads.consume_reservation(
+                    db, uid=user.uid, storage_path=resolved_path or "", actual_size=len(raw)
+                )
             item.update({"storagePath": canonical, "contentHash": digest, "sizeBytes": len(raw)})
             item_ref.update({"storagePath": canonical, "contentHash": digest, "sizeBytes": len(raw)})
     except HTTPException:
         item_ref.delete()
+        if req.kind == "file" and req.storagePath and not _trusted_storage_path:
+            uploads.cancel_reservation(db, uid=user.uid, storage_path=req.storagePath)
+            storage.delete_blob(req.storagePath)
         raise
     except ValueError as exc:  # too large
         item_ref.delete()
-        if req.storagePath:
+        if req.storagePath and not _trusted_storage_path:
+            uploads.cancel_reservation(db, uid=user.uid, storage_path=req.storagePath)
             storage.delete_blob(req.storagePath)
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except Exception as exc:
         item_ref.delete()
-        if req.storagePath:
+        if req.storagePath and not _trusted_storage_path:
+            uploads.cancel_reservation(db, uid=user.uid, storage_path=req.storagePath)
             storage.delete_blob(req.storagePath)
         logger.exception("Could not read uploaded file")
         raise HTTPException(
@@ -527,7 +629,7 @@ async def ingest_vault_item(
                     " ".join(item.get("keyPoints") or []),
                     text or "",
                 ) if p
-            ).strip()[:30000]
+            ).strip()
             try:
                 await moderation.enforce_moderation(
                     db, uid=user.uid, uni_id=uni_id,
@@ -594,7 +696,7 @@ async def ingest_vault_item(
                 "nextRetryAt": next_retry,
                 "payload": {
                     "kind": req.kind,
-                    "contentHash": item.get("contentHash"),
+                    "storagePath": item.get("storagePath"),
                     "fileName": req.fileName,
                     "mimeType": req.mimeType,
                     "sizeBytes": item.get("sizeBytes"),
@@ -689,18 +791,26 @@ async def retry_ingest_item(
             detail="This item is no longer queued. Add it again to retry filing.",
         )
     payload = dict(queue.get("payload") or {})
-    # Files retry by content hash, so a deduped canonical path owned by the
-    # blob store is never treated as another student's upload.
-    payload["storagePath"] = None
+    # Legacy queue entries carried only a content hash; the owned item's
+    # own stored path is the trusted source either way. Ownership and
+    # tenant were verified above, and ingest re-reads/re-hashes bytes.
+    payload.pop("contentHash", None)
+    trusted_path = item.get("storagePath") if item.get("kind") == "file" else None
+    payload["storagePath"] = trusted_path
     req = IngestRequest(**payload)
     result = await ingest_vault_item(
-        db, user, profile, req, _previous_attempts=int(queue.get("attempts") or 0)
+        db,
+        user,
+        profile,
+        req,
+        _previous_attempts=int(queue.get("attempts") or 0),
+        _trusted_storage_path=trusted_path,
     )
     # The fresh item replaces the queued one; release the old blob reference.
     from app.services.vault_store import delete_item_chunks
 
     delete_item_chunks(db, user.uid, item_id)
-    file_blobs.release_blob(db, item.get("contentHash"), item.get("storagePath"))
+    file_blobs.release_blob(db, item.get("contentHash"), item.get("storagePath"), ref_id=item_id)
     item_ref.delete()
     queue_ref.delete()
     return result
@@ -760,7 +870,7 @@ async def curate_existing_link(db, user, profile, item_ref, data):
             db,
             uid=user.uid,
             uni_id=profile["uniId"],
-            text=result["text"][:30000],
+            text=result["text"],
             context=f"vault.link_curation ({data.get('visibility')})",
             trigger="vault.link_curate",
             item_id=item_ref.id,

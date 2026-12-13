@@ -228,6 +228,66 @@ class FakeBatch:
         self._ops = []
 
 
+class FakeTransaction:
+    """Transaction stand-in: buffered writes applied on _commit.
+
+    Implements the surface google.cloud.firestore.transactional drives
+    (_clean_up/_begin/_commit/_rollback, _read_only, _max_attempts, _id)
+    plus get/set/update/delete. Reads see committed state plus this
+    transaction's own buffered writes; rollback discards the buffer, so
+    code that raises inside a transaction does not half-commit in tests
+    either.
+    """
+
+    _read_only = False
+    _max_attempts = 5
+
+    def __init__(self, db: "FakeFirestore"):
+        self._db = db
+        self._id = None
+        self._writes: list = []
+
+    def _clean_up(self):
+        self._writes = []
+
+    def _begin(self, retry_id=None):
+        self._id = retry_id or _auto_id()
+        self._writes = []
+
+    def _apply(self, docs):
+        for kind, path, data, merge in self._writes:
+            if kind == "delete":
+                docs.pop(path, None)
+            elif kind == "set":
+                base = docs.get(path, {}) if merge else {}
+                docs[path] = _apply_transforms(base, data)
+            elif kind == "update":
+                if path not in docs:
+                    raise KeyError(f"No document to update: {'/'.join(path)}")
+                docs[path] = _apply_transforms(docs[path], data)
+
+    def _commit(self):
+        self._apply(self._db.docs)
+        self._writes = []
+
+    def _rollback(self):
+        self._writes = []
+
+    def get(self, ref: FakeDocRef) -> FakeSnapshot:
+        docs = copy.deepcopy(self._db.docs)
+        self._apply(docs)
+        return FakeSnapshot(ref, docs.get(ref.path_tuple))
+
+    def set(self, ref: FakeDocRef, data, merge: bool = False):
+        self._writes.append(("set", ref.path_tuple, copy.deepcopy(data), merge))
+
+    def update(self, ref: FakeDocRef, data):
+        self._writes.append(("update", ref.path_tuple, copy.deepcopy(data), False))
+
+    def delete(self, ref: FakeDocRef):
+        self._writes.append(("delete", ref.path_tuple, None, False))
+
+
 class FakeFirestore:
     def __init__(self):
         self.docs: dict[tuple[str, ...], dict[str, Any]] = {}
@@ -239,6 +299,9 @@ class FakeFirestore:
 
     def batch(self) -> FakeBatch:
         return FakeBatch()
+
+    def transaction(self) -> FakeTransaction:
+        return FakeTransaction(self)
 
     # Test helpers -------------------------------------------------------
     def all(self, collection: str) -> dict[str, dict[str, Any]]:

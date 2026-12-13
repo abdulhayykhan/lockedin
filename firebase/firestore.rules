@@ -1,208 +1,159 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // The browser talks to Firestore directly for exactly one thing:
+    // reading its own users/{uid} profile document after sign-in
+    // (frontend/js/lib/auth.js). Everything else goes through the
+    // backend API (Admin SDK, which bypasses these rules), where
+    // tenant, section, visibility, block, and moderation checks run
+    // and only public fields are returned.
+    //
+    // Direct client reads of vault items, posts, rooms, universities,
+    // agent runs, and the rest are therefore denied outright. In
+    // particular a vaultItems document contains the raw content hash
+    // and storage path, a universities document contains launch/admin
+    // fields, rooms/posts contain member and author uids, and
+    // agentRuns contain private input/output summaries; none of that
+    // may reach a browser through a direct read, even for content the
+    // backend would show in sanitized form.
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function hasUserDoc() {
-      return isSignedIn() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
-    function userData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function userUniId() {
-      return userData().uniId;
-    }
-
-    function userRole() {
-      return userData().role;
-    }
-
-    function isUniMember(uniId) {
-      return hasUserDoc() && userUniId() == uniId;
-    }
-
-    function isUniAdmin(uniId) {
-      return isUniMember(uniId) && userRole() in ['university_admin', 'platform_admin'];
-    }
-
-    function isSectionMember(uniId, sectionId) {
-      return isUniMember(uniId) &&
-        request.auth.uid in get(/databases/$(database)/documents/universities/$(uniId)/sections/$(sectionId)).data.members;
-    }
-
-    // Mirrors the backend: public posts are cross-university, anything else stays in the author's university.
-    function canReadPost(post) {
-      return hasUserDoc() && (post.visibility == 'public' || post.uniId == userUniId());
-    }
-
-    match /universities/{uniId} {
-      allow read: if isSignedIn();
-      allow write: if false;
-
-      match /courses/{courseId} {
-        allow read: if isUniMember(uniId);
-        allow create: if isUniMember(uniId) && request.resource.data.uniId == uniId;
-        allow update, delete: if isUniAdmin(uniId);
-      }
-
-      match /sections/{sectionId} {
-        allow read: if isUniMember(uniId) &&
-          (request.auth.uid in resource.data.members || isUniAdmin(uniId));
-        allow write: if false;
-      }
-    }
-
-    // A student reads only their own profile document. Other students see the public card
-    // the backend builds (no email, weak topics or section list). Every change goes through
-    // the backend, which runs Moderation and keeps role, university, courses, sections,
-    // badges and reputation out of the student's hands.
+    // A student reads only their own profile document. Other students
+    // see the public card the backend builds (no email, weak topics or
+    // section list). Every change goes through the backend, which runs
+    // Moderation and keeps role, university, courses, sections, badges
+    // and reputation out of the student's hands.
     match /users/{userId} {
       allow read: if isSignedIn() && request.auth.uid == userId;
       allow write: if false;
     }
 
-    match /communities/{communityId} {
-      allow read: if hasUserDoc() && resource.data.uniId == userUniId();
-      allow write: if false;
+    // Backend-only collections. Listed explicitly so the intent is
+    // auditable; the catch-all below denies anything not named.
+    match /universities/{uniId} {
+      allow read, write: if false;
+
+      match /courses/{courseId} {
+        allow read, write: if false;
+      }
+
+      match /sections/{sectionId} {
+        allow read, write: if false;
+      }
     }
 
-    // Vault items are created, moved, shared and deleted only through the backend, which
-    // runs Moderation before sharing and keeps search chunks and stored files in step.
-    // Section items are readable by that section's members only.
     match /vaultItems/{itemId} {
-      allow read: if isSignedIn() && (
-        resource.data.uid == request.auth.uid ||
-        (resource.data.visibility == 'section' && isSectionMember(resource.data.uniId, resource.data.sectionId)) ||
-        (resource.data.visibility == 'university' && isUniMember(resource.data.uniId)) ||
-        (resource.data.visibility == 'public' && hasUserDoc())
-      );
-      allow write: if false;
+      allow read, write: if false;
     }
 
-    // Embedding chunks are read only by the backend (Admin SDK).
     match /chunks/{chunkId} {
       allow read, write: if false;
     }
 
+    match /fileBlobs/{digest} {
+      allow read, write: if false;
+    }
+
+    match /pendingUploads/{pendingId} {
+      allow read, write: if false;
+    }
+
+    match /uploadQuota/{userId} {
+      allow read, write: if false;
+    }
+
+    match /communities/{communityId} {
+      allow read, write: if false;
+    }
+
     match /deadlines/{deadlineId} {
-      allow read: if isSignedIn() && hasUserDoc() &&
-        resource.data.uniId == userUniId() &&
-        request.auth.uid in get(/databases/$(database)/documents/universities/$(resource.data.uniId)/sections/$(resource.data.sectionId)).data.members;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /plans/{planId} {
-      allow read: if isSignedIn() && (planId == request.auth.uid || resource.data.uid == request.auth.uid);
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /notifications/{notifId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /quizzes/{quizId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /quizAttempts/{attemptId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /examPlans/{planId} {
-      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /notesHub/{noteId} {
-      allow read: if isSectionMember(resource.data.uniId, resource.data.sectionId);
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /groups/{groupId} {
-      allow read: if isSignedIn() && request.auth.uid in resource.data.members;
-      allow write: if false;
+      allow read, write: if false;
 
       match /tasks/{taskId} {
-        allow read: if isSignedIn() &&
-          request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
-        allow write: if false;
+        allow read, write: if false;
       }
     }
 
     match /connections/{connId} {
-      allow read: if isSignedIn() && request.auth.uid in resource.data.users;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /posts/{postId} {
-      allow read: if canReadPost(resource.data);
-      allow write: if false;
+      allow read, write: if false;
 
       match /comments/{commentId} {
-        allow read: if canReadPost(get(/databases/$(database)/documents/posts/$(postId)).data);
-        allow write: if false;
+        allow read, write: if false;
       }
     }
 
     match /rooms/{roomId} {
-      allow read: if hasUserDoc();
-      allow write: if false;
+      allow read, write: if false;
 
       match /messages/{msgId} {
-        allow read: if isSignedIn() &&
-          request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.members;
-        allow write: if false;
+        allow read, write: if false;
       }
     }
 
     match /questions/{questionId} {
-      allow read: if hasUserDoc() && (
-        resource.data.uniId == userUniId() || resource.data.visibility == 'public'
-      );
-      allow write: if false;
+      allow read, write: if false;
 
       match /answers/{answerId} {
-        allow read: if hasUserDoc() && (
-          get(/databases/$(database)/documents/questions/$(questionId)).data.uniId == userUniId() ||
-          get(/databases/$(database)/documents/questions/$(questionId)).data.visibility == 'public'
-        );
-        allow write: if false;
+        allow read, write: if false;
       }
     }
 
     match /conversations/{convId} {
-      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
-      allow write: if false;
+      allow read, write: if false;
 
       match /messages/{msgId} {
-        allow read: if isSignedIn() &&
-          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participants;
-        allow write: if false;
+        allow read, write: if false;
+      }
+    }
+
+    match /directThreads/{threadId} {
+      allow read, write: if false;
+
+      match /messages/{msgId} {
+        allow read, write: if false;
       }
     }
 
     match /reports/{reportId} {
-      allow read: if hasUserDoc() && (
-        userRole() == 'platform_admin' ||
-        (userRole() == 'university_admin' && resource.data.uniId == userUniId())
-      );
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /agentRuns/{runId} {
-      allow read: if isSignedIn() && (
-        resource.data.uid == request.auth.uid ||
-        (hasUserDoc() && userRole() in ['university_admin', 'platform_admin'] && resource.data.uniId == userUniId())
-      );
-      allow write: if false;
+      allow read, write: if false;
     }
 
     // Encrypted personal AI keys and assistant chat history are

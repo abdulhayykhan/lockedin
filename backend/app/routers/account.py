@@ -1,5 +1,6 @@
 """Password, rollover, semester report, export/deletion, vault search."""
 
+import hashlib
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from firebase_admin import auth as fb_auth
 from google.cloud.firestore_v1.base_query import FieldFilter
 
+from app.agents import moderation
 from app.agents.runs import utc_now
 from app.auth import CurrentUser, get_current_user, get_db, init_firebase
 from app.models.flow_c import (
@@ -496,10 +498,13 @@ async def search_vault(
             or (raw.get("url") or "").strip().lower()
             or f"{raw.get('courseId')}:{_normalized_title(raw.get('title'))}"
         )
+        # The grouping key can be a raw content hash; clients only ever
+        # see an opaque digest of it, never the hash itself.
+        opaque_key = hashlib.sha256(str(key).encode("utf-8")).hexdigest()[:16]
         group = groups.setdefault(
             key,
             {
-                "key": key,
+                "key": opaque_key,
                 "primary": entry,
                 "versions": [],
                 "contributors": [],
@@ -535,8 +540,10 @@ async def merge_duplicates(
     tags are unioned and contributor credit stays on the primary. Other
     students' copies are never merged or touched.
     """
-    load_profile(db, user.uid)
+    profile = load_profile(db, user.uid)
     ref, primary = get_owned_item(db, user.uid, item_id)
+    if primary.get("uniId") != profile["uniId"]:
+        raise HTTPException(status_code=404, detail="Item not found.")
     own = [
         {"id": s.id, **(s.to_dict() or {})}
         for s in db.collection(VAULT)
@@ -564,11 +571,32 @@ async def merge_duplicates(
         )
         if same_hash or same_url or same_title:
             duplicates.append(item)
-    tags = list(primary.get("tags") or [])
+    tags = [
+        " ".join(str(t).split())[:30]
+        for t in (primary.get("tags") or [])
+        if str(t).strip()
+    ]
+    new_tags: list[str] = []
     for duplicate in duplicates:
         for tag in duplicate.get("tags") or []:
-            if tag not in tags:
-                tags.append(tag)
+            clean = " ".join(str(tag).split())[:30]
+            if clean and clean not in tags and clean not in new_tags:
+                new_tags.append(clean)
+    # Tags merged onto an already-shared item become visible to
+    # classmates, so new tags run Moderation first and fail closed.
+    if new_tags and primary.get("visibility", "private") != "private":
+        await enforce_llm_rate_limit(user)
+        await moderation.enforce_moderation(
+            db,
+            uid=user.uid,
+            uni_id=profile["uniId"],
+            text=" ".join(new_tags),
+            context=f"vault.merge_tags ({primary.get('visibility')})",
+            trigger="vault.merge_duplicates",
+            item_id=item_id,
+        )
+    tags = (tags + new_tags)[:12]
+    for duplicate in duplicates:
         db.collection(VAULT).document(duplicate["id"]).update(
             {
                 "mergedInto": item_id,
@@ -577,8 +605,8 @@ async def merge_duplicates(
                 "updatedAt": utc_now(),
             }
         )
-    ref.update({"tags": tags[:12], "updatedAt": utc_now()})
-    primary["tags"] = tags[:12]
+    ref.update({"tags": tags, "updatedAt": utc_now()})
+    primary["tags"] = tags
     return {
         "item": public_item(item_id, primary),
         "mergedCount": len(duplicates),

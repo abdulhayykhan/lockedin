@@ -14,17 +14,23 @@ from app.config import get_settings
 class ModerationResult(BaseModel):
     """Structured decision from the Moderation agent."""
 
-    decision: Literal["allow", "block", "escalate"] = "allow"
-    reason: str = Field(default="Content looks safe and relevant.", max_length=240)
-    categories: list[str] = Field(default_factory=list)
+    # No default decision: a reply that omits it fails validation and
+    # enforce_moderation fails closed instead of silently allowing.
+    decision: Literal["allow", "block", "escalate"]
+    reason: str = Field(default="", max_length=240)
+    categories: list[str] = Field(default_factory=list, max_length=10)
 
 
-# Matches the most text any share sends (vault_store.SHARE_TEXT_LIMIT).
+# One agent turn reviews at most this many chars; longer shares are
+# reviewed in consecutive chunks (see run) up to a hard cap, beyond
+# which the share escalates instead of publishing unreviewed text.
 MAX_REVIEW_CHARS = 30000
+MAX_TOTAL_REVIEW_CHARS = 400_000
+_DECISION_RANK = {"allow": 0, "escalate": 1, "block": 2}
 
 
-async def run(text: str, *, context: str, user_id: str) -> ModerationResult:
-    """Evaluate shared text for spam, abuse, hate speech, or off-topic abuse."""
+async def _run_chunk(text: str, *, context: str, user_id: str) -> ModerationResult:
+    """Evaluate one chunk of shared text for spam, abuse, or off-topic abuse."""
     settings = get_settings()
     agent = build_structured_agent(
         name="moderation",
@@ -45,11 +51,40 @@ async def run(text: str, *, context: str, user_id: str) -> ModerationResult:
     prompt = (
         f"Context: {context}\n\n"
         "Content to review, between the markers:\n"
-        f"<<<CONTENT\n{text[:MAX_REVIEW_CHARS]}\nCONTENT>>>"
+        f"<<<CONTENT\n{text}\nCONTENT>>>"
     )
     return await run_structured_agent(
         agent, [types.Part(text=prompt)], ModerationResult, user_id=user_id
     )
+
+
+async def run(text: str, *, context: str, user_id: str) -> ModerationResult:
+    """Evaluate shared text, chunking long content so all of it is reviewed.
+
+    The worst chunk decision wins (block over escalate over allow).
+    Text beyond the hard cap escalates for human review rather than
+    publishing a tail nobody checked.
+    """
+    if len(text) > MAX_TOTAL_REVIEW_CHARS:
+        return ModerationResult(
+            decision="escalate",
+            reason="Shared content is too long to safety-check in full.",
+            categories=["too_long"],
+        )
+    chunks = [
+        text[start : start + MAX_REVIEW_CHARS]
+        for start in range(0, max(len(text), 1), MAX_REVIEW_CHARS)
+    ]
+    worst: ModerationResult | None = None
+    for index, chunk in enumerate(chunks):
+        chunk_context = context if len(chunks) == 1 else f"{context} (part {index + 1}/{len(chunks)})"
+        result = await _run_chunk(chunk, context=chunk_context, user_id=user_id)
+        if worst is None or _DECISION_RANK[result.decision] > _DECISION_RANK[worst.decision]:
+            worst = result
+        if worst.decision == "block":
+            break
+    assert worst is not None
+    return worst
 
 
 async def enforce_moderation(

@@ -97,10 +97,14 @@ async def get_section_space(
     notes = [
         {"id": s.id, **(s.to_dict() or {})}
         for s in db.collection("notesHub")
+        .where(filter=FieldFilter("uniId", "==", uni_id))
         .where(filter=FieldFilter("sectionId", "==", section_id))
         .stream()
-        if (s.to_dict() or {}).get("uid") == user.uid
-        or (s.to_dict() or {}).get("uid") not in blocked
+        if (s.to_dict() or {}).get("uniId") == uni_id
+        and (
+            (s.to_dict() or {}).get("uid") == user.uid
+            or (s.to_dict() or {}).get("uid") not in blocked
+        )
     ]
     for note in notes:
         if note.get("authorName"):
@@ -139,7 +143,7 @@ async def create_section_note(
         v_ref = db.collection(VAULT).document(req.vaultItemId)
         v_snap = v_ref.get()
         v_data = v_snap.to_dict() if v_snap.exists else None
-        if not v_data or v_data.get("uid") != user.uid:
+        if not v_data or v_data.get("uid") != user.uid or v_data.get("uniId") != uni_id:
             raise HTTPException(status_code=404, detail="Vault item not found.")
         shared_text = item_share_text(db, user.uid, req.vaultItemId, v_data)
 

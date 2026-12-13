@@ -8,9 +8,13 @@ BYOK: when the student has connected their own provider key, that key is
 tried first through the adapter in ``app.services.byok`` (Gemini keeps
 file parts; Groq, OpenAI and OpenRouter are text-only here). Any auth,
 quota, provider or validation failure falls back to the platform keys
-inside the normal platform rate budget. The Moderation agent is the one
-exception: it always runs on platform keys and fails closed, so a
-personal key can never bypass or weaken a safety check.
+inside the normal platform rate budget. Platform-only agents are the
+exception: Moderation (a personal key must never bypass or weaken a
+safety check) and the multi-student agents Study Buddy Match and Group
+Project Manager (other students' data must never be sent to the
+requesting student's personal provider account). Platform-only calls
+by a BYOK student are charged to the platform budget, since the route
+budget they consumed was the higher BYOK one.
 """
 
 import asyncio
@@ -35,6 +39,7 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 APP_NAME = "lockedin"
+PLATFORM_ONLY_AGENTS = frozenset({"moderation", "study_buddy_match", "group_project_manager"})
 OUTPUT_KEY = "result"
 
 
@@ -186,8 +191,8 @@ async def _try_byok(
     ``attempted`` is True when a key was connected and tried, even when
     it failed, so the caller can charge the platform fallback budget.
     """
-    # Moderation is platform-only, and non-string models are test fakes.
-    if agent.name == "moderation" or not isinstance(agent.model, str) or not user_id:
+    # Platform-only agents and non-string models (test fakes) never use BYOK.
+    if agent.name in PLATFORM_ONLY_AGENTS or not isinstance(agent.model, str) or not user_id:
         return False, None
     from app.services import byok
 
@@ -196,11 +201,15 @@ async def _try_byok(
     from app.auth import get_db
 
     try:
-        credential = byok.load_credential(get_db(), user_id)
+        db = get_db()
+        credential = byok.load_credential(db, user_id)
     except Exception:  # noqa: BLE001 - no database, no BYOK; platform path decides
         return False, None
     if credential is None:
-        return False, None
+        # A stored but undecryptable credential still means the route
+        # may have charged the BYOK bucket; report attempted so the
+        # platform fallback is charged to the platform budget.
+        return byok.has_key_document(db, user_id), None
     try:
         raw = await byok.complete_structured(
             credential, instruction=agent.instruction, parts=parts, schema=schema
@@ -234,6 +243,18 @@ async def run_structured_agent(
     byok_attempted, byok_result = await _try_byok(agent, parts, schema, user_id)
     if byok_result is not None:
         return byok_result
+    if agent.name in PLATFORM_ONLY_AGENTS and user_id and isinstance(agent.model, str):
+        # This call runs on platform keys. A student with a working
+        # personal key consumed the higher BYOK route budget, so charge
+        # the platform budget here; without a key the route already did.
+        try:
+            from app.auth import get_db
+            from app.services import byok
+
+            if byok.has_connected_key(get_db(), user_id):
+                byok_attempted = True
+        except Exception:  # noqa: BLE001 - no database, no extra charge
+            pass
     if byok_attempted:
         from app.rate_limit import enforce_platform_fallback_budget
 

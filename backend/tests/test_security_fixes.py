@@ -220,7 +220,8 @@ def test_buddy_cards_hide_private_fields(client, db, stubs, monkeypatch):
     from app.agents import study_buddy_match
 
     db.collection("users").document("carol").update(
-        {"name": "Carol", "weakTopics": ["Recursion"], "privacy": {"profileVisibility": "public"}}
+        {"name": "Carol", "weakTopics": ["Recursion"], "goals": "Secret goal",
+         "privacy": {"profileVisibility": "public"}}
     )
     seen: list[dict] = []
 
@@ -230,7 +231,8 @@ def test_buddy_cards_hide_private_fields(client, db, stubs, monkeypatch):
 
     monkeypatch.setattr(study_buddy_match, "run", fake_match)
     body = client.get("/api/people/suggestions", headers=auth("alice")).json()
-    assert any(c.get("weakTopics") == ["Recursion"] for c in seen)  # the agent still matches on them
+    # Other students' weak topics never reach the agent or its prompt.
+    assert seen and all("weakTopics" not in c for c in seen)
     for card in body["peers"] + body["suggestions"]:
         assert "weakTopics" not in card and "privacy" not in card and "email" not in card
 

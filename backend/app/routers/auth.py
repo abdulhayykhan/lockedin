@@ -1,5 +1,6 @@
 """Authentication routes for 6-digit university email OTP verification."""
 
+import ipaddress
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -44,12 +45,26 @@ def _upsert_verified_firebase_user(email: str, password: str | None) -> tuple[st
 
 
 def _extract_client_ip(request: Request) -> str:
-    real_ip = (request.headers.get("x-real-ip") or "").strip()
-    if real_ip:
-        return real_ip
-    forwarded = (request.headers.get("x-forwarded-for") or "").strip()
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """Client IP for OTP rate limits, trusting only configured proxy hops.
+
+    Forwarding headers are client-controlled up to the trusted edge:
+    with ``trusted_proxy_hops=1`` (Vercel), the real client address is
+    the last X-Forwarded-For entry the edge appended, and any entries
+    a client prepended to spoof its address are ignored. With 0 hops,
+    forwarding headers are ignored entirely. X-Real-IP is never
+    trusted on its own.
+    """
+    settings = get_settings()
+    hops = settings.trusted_proxy_hops
+    if hops > 0:
+        forwarded = (request.headers.get("x-forwarded-for") or "").strip()
+        entries = [e.strip() for e in forwarded.split(",") if e.strip()]
+        if len(entries) >= hops:
+            candidate = entries[-hops]
+            try:
+                return str(ipaddress.ip_address(candidate))
+            except ValueError:
+                pass
     return request.client.host if request.client else ""
 
 
@@ -82,12 +97,13 @@ async def send_verification_code(
 @router.post("/verify-code", response_model=VerifyCodeResponse)
 async def verify_verification_code(
     payload: VerifyCodeRequest,
+    request: Request,
     db: Any = Depends(get_db),
 ) -> VerifyCodeResponse:
     """Verify the 6-digit email code, mark user email_verified=True, and mint a Firebase custom token."""
     uni = resolve_university_by_email(db, payload.email)
     settings = get_settings()
-    verify_email_otp(db, settings, payload.email, payload.code)
+    verify_email_otp(db, settings, payload.email, payload.code, client_ip=_extract_client_ip(request))
 
     try:
         uid, password_set = _upsert_verified_firebase_user(payload.email, payload.password)

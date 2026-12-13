@@ -18,6 +18,17 @@ class Settings(BaseSettings):
 
     # Largest vault upload accepted (signed direct upload to Supabase Storage).
     max_upload_mb: int = 30
+    # Per-student logical storage quota (own vault items) and caps on
+    # signed-upload reservations that have not been ingested yet, so one
+    # account cannot fill the shared bucket with orphaned objects.
+    max_user_storage_mb: int = 500
+    max_pending_uploads: int = 10
+    pending_upload_ttl_seconds: int = 7200
+    # Number of trusted reverse-proxy hops in front of the API (Vercel
+    # edge = 1). The client IP is read that many entries from the end of
+    # X-Forwarded-For; entries a client prepends itself are ignored.
+    # 0 means trust no forwarding headers at all.
+    trusted_proxy_hops: int = 1
 
     # Supabase Storage holds uploaded files in a private bucket, because
     # Firebase Cloud Storage now requires the Blaze plan. Server-side only.
@@ -60,6 +71,11 @@ class Settings(BaseSettings):
     otp_max_attempts: int = 5
     otp_ip_max_per_hour: int = 20
     otp_ip_window_seconds: int = 3600
+    otp_verify_ip_max_per_hour: int = 60
+    # Server secret keying the OTP HMAC. Empty falls back to other
+    # server-only secrets (SMTP password, scheduler/cron/BYOK secrets);
+    # OTP issue refuses to run with no secret available at all.
+    otp_hmac_secret: str = ""
 
     # Admin surface allowlists (comma-separated verified university emails).
     # Platform admins see every tenant; university admins only their own.

@@ -254,7 +254,17 @@ def public_status(db: Any, uid: str) -> dict[str, Any]:
 
 
 def has_connected_key(db: Any, uid: str) -> bool:
-    """Cheap existence check for rate-limit bucket selection."""
+    """True only when a stored key actually decrypts and validates.
+
+    Rate-limit bucket selection uses this: a corrupt or undecryptable
+    credential (rotated server key, tampered document) must not earn
+    the higher BYOK budget while its calls fall back to platform keys.
+    """
+    return load_credential(db, uid) is not None
+
+
+def has_key_document(db: Any, uid: str) -> bool:
+    """True when any credential document exists, decryptable or not."""
     if not encryption_configured():
         return False
     try:

@@ -8,11 +8,12 @@ import secrets
 import smtplib
 import time
 from email.message import EmailMessage
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import HTTPException, status
 
 from app.config import Settings
+from app.services.txn import run_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -30,15 +31,39 @@ def otp_doc_id(email: str) -> str:
     return hashlib.sha256(email.encode("utf-8")).hexdigest()
 
 
-def hash_otp(salt: str, code: str) -> str:
-    """Compute a salted SHA-256 digest of a 6-digit OTP."""
-    return hashlib.sha256(f"{salt}:{code}".encode("utf-8")).hexdigest()
+def _otp_secret(settings: Settings) -> str:
+    """Server-only secret keying OTP HMACs, or "" when none is configured."""
+    for value in (
+        settings.otp_hmac_secret,
+        settings.smtp_password,
+        settings.scheduler_secret,
+        settings.cron_secret,
+        settings.byok_encryption_key,
+    ):
+        if value:
+            return value
+    return ""
+
+
+def hash_otp(salt: str, code: str, email: str = "", secret: str = "") -> str:
+    """HMAC-SHA256 of a 6-digit OTP, bound to salt and email.
+
+    Keyed with a server secret so a leaked OTP document cannot be
+    brute-forced offline over the 900k code space. Without a secret
+    this falls back to a plain salted digest for direct unit use only;
+    issue/verify always pass the configured secret and refuse to run
+    without one.
+    """
+    message = f"{salt}:{email.strip().lower()}:{code}".encode("utf-8")
+    if secret:
+        return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
+    return hashlib.sha256(message).hexdigest()
 
 
 def build_otp_message(sender: str, recipient: str, code: str, uni_name: str, ttl_minutes: int) -> EmailMessage:
     """Build a clean plain-text + HTML email without action links that trigger M365 filters."""
     msg = EmailMessage()
-    msg["Subject"] = f"{code} is your lockedin sign-in code"
+    msg["Subject"] = "Your lockedin sign-in code"
     msg["From"] = sender
     msg["To"] = recipient
 
@@ -185,27 +210,20 @@ async def send_deadline_reminder_email(
     await asyncio.to_thread(_send_message_via_smtp_sync, settings, message)
 
 
-def _enforce_ip_rate_limit(db: Any, settings: Settings, client_ip: str, now: float) -> None:
-    """Cap total OTP dispatches per source IP within a rolling window."""
-    if not client_ip or settings.otp_ip_max_per_hour <= 0:
-        return
-    ref = db.collection(IP_RATE_COLLECTION).document(otp_doc_id(f"ip:{client_ip}"))
-    snap = ref.get()
-    if not snap.exists:
-        ref.set({"windowStartEpoch": now, "count": 1})
-        return
-    data = snap.to_dict() or {}
-    window_start = float(data.get("windowStartEpoch") or 0)
+def _ip_limit_outcome(
+    txn: Any, ref: Any, *, limit: int, window_seconds: int, now: float
+) -> bool:
+    """Atomically count one hit in a fixed window. True when over limit."""
+    snap = txn.get(ref)
+    data = snap.to_dict() if snap.exists else None
+    if not data or now - float(data.get("windowStartEpoch") or 0) >= window_seconds:
+        txn.set(ref, {"windowStartEpoch": now, "count": 1})
+        return False
     count = int(data.get("count") or 0)
-    if now - window_start >= settings.otp_ip_window_seconds:
-        ref.set({"windowStartEpoch": now, "count": 1})
-        return
-    if count >= settings.otp_ip_max_per_hour:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many verification code requests from this network. Try again later.",
-        )
-    ref.update({"count": count + 1})
+    if count >= limit:
+        return True
+    txn.update(ref, {"count": count + 1})
+    return False
 
 
 async def issue_email_otp(
@@ -215,88 +233,149 @@ async def issue_email_otp(
     uni: dict[str, Any],
     client_ip: str = "",
 ) -> int:
-    """Generate, send, and store a hashed single-use 6-digit OTP for a validated university email."""
+    """Generate, store, and send a hashed single-use 6-digit OTP.
+
+    Cooldown, per-IP dispatch cap, and the OTP document itself are
+    written in one transaction before sending, so concurrent requests
+    cannot each pass the cooldown or IP check. If delivery then fails,
+    the reservation is removed (only if it is still this code) so the
+    student can retry immediately.
+    """
     if not smtp_is_configured(settings):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Direct email code delivery is not configured.",
+        )
+    secret = _otp_secret(settings)
+    if not secret:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Direct email code delivery is not configured.",
         )
 
     now = time.time()
-    doc_ref = db.collection(OTP_COLLECTION).document(otp_doc_id(email))
-    existing = doc_ref.get()
-    if existing.exists:
-        data = existing.to_dict() or {}
-        last_sent = float(data.get("lastSentAtEpoch") or 0)
-        elapsed = now - last_sent
-        if elapsed < settings.otp_resend_cooldown_seconds:
-            wait_sec = max(1, int(settings.otp_resend_cooldown_seconds - elapsed))
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Please wait {wait_sec}s before requesting another code.",
-            )
-
-    _enforce_ip_rate_limit(db, settings, client_ip, now)
     code = f"{secrets.randbelow(900000) + 100000:06d}"
     salt = secrets.token_hex(16)
-    await send_otp_email(settings, email, code, uni.get("name", "your university"))
-
-    doc_ref.set(
-        {
-            "email": email,
-            "uniId": uni["id"],
-            "salt": salt,
-            "codeHash": hash_otp(salt, code),
-            "attempts": 0,
-            "lastSentAtEpoch": now,
-            "expiresAtEpoch": now + settings.otp_ttl_seconds,
-        }
+    code_hash = hash_otp(salt, code, email, secret)
+    doc_ref = db.collection(OTP_COLLECTION).document(otp_doc_id(email))
+    ip_ref = (
+        db.collection(IP_RATE_COLLECTION).document(otp_doc_id(f"ip:{client_ip}"))
+        if client_ip and settings.otp_ip_max_per_hour > 0
+        else None
     )
+
+    def _reserve(txn: Any) -> Optional[tuple[int, int]]:
+        snap = txn.get(doc_ref)
+        if snap.exists:
+            data = snap.to_dict() or {}
+            elapsed = now - float(data.get("lastSentAtEpoch") or 0)
+            if elapsed < settings.otp_resend_cooldown_seconds:
+                wait = max(1, int(settings.otp_resend_cooldown_seconds - elapsed))
+                return (429, wait)
+        if ip_ref is not None and _ip_limit_outcome(
+            txn,
+            ip_ref,
+            limit=settings.otp_ip_max_per_hour,
+            window_seconds=settings.otp_ip_window_seconds,
+            now=now,
+        ):
+            return (429, 0)
+        txn.set(
+            doc_ref,
+            {
+                "email": email,
+                "uniId": uni["id"],
+                "salt": salt,
+                "codeHash": code_hash,
+                "attempts": 0,
+                "lastSentAtEpoch": now,
+                "expiresAtEpoch": now + settings.otp_ttl_seconds,
+            },
+        )
+        return None
+
+    outcome = run_transaction(db, _reserve)
+    if outcome is not None:
+        _, wait = outcome
+        if wait:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Please wait {wait}s before requesting another code.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many verification code requests from this network. Try again later.",
+        )
+    try:
+        await send_otp_email(settings, email, code, uni.get("name", "your university"))
+    except Exception:
+        def _rollback(txn: Any) -> None:
+            snap = txn.get(doc_ref)
+            data = snap.to_dict() if snap.exists else None
+            if data and data.get("codeHash") == code_hash:
+                txn.delete(doc_ref)
+
+        run_transaction(db, _rollback)
+        raise
     return settings.otp_ttl_seconds
 
 
-def verify_email_otp(db: Any, settings: Settings, email: str, code: str) -> None:
-    """Verify and consume a single-use 6-digit OTP; raises HTTPException on mismatch/expiry."""
+def verify_email_otp(
+    db: Any, settings: Settings, email: str, code: str, client_ip: str = ""
+) -> None:
+    """Verify and consume a single-use 6-digit OTP.
+
+    Attempt counting, expiry, consumption, and the per-IP verify cap
+    all happen in one transaction, so parallel guesses cannot exceed
+    the attempt limit. The outcome is raised only after commit.
+    """
+    secret = _otp_secret(settings)
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Direct email code delivery is not configured.",
+        )
     now = time.time()
     doc_ref = db.collection(OTP_COLLECTION).document(otp_doc_id(email))
-    snap = doc_ref.get()
-    if not snap.exists:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No active code found for this email. Request a new sign-in code.",
-        )
+    ip_ref = (
+        db.collection(IP_RATE_COLLECTION).document(otp_doc_id(f"verify-ip:{client_ip}"))
+        if client_ip and settings.otp_verify_ip_max_per_hour > 0
+        else None
+    )
 
-    data = snap.to_dict() or {}
-    if now > float(data.get("expiresAtEpoch") or 0):
-        doc_ref.delete()
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This verification code has expired. Request a new code.",
-        )
+    def _verify(txn: Any) -> tuple[int, str]:
+        if ip_ref is not None and _ip_limit_outcome(
+            txn,
+            ip_ref,
+            limit=settings.otp_verify_ip_max_per_hour,
+            window_seconds=settings.otp_ip_window_seconds,
+            now=now,
+        ):
+            return (429, "Too many verification attempts from this network. Try again later.")
+        snap = txn.get(doc_ref)
+        if not snap.exists:
+            return (400, "No active code found for this email. Request a new sign-in code.")
+        data = snap.to_dict() or {}
+        if now > float(data.get("expiresAtEpoch") or 0):
+            txn.delete(doc_ref)
+            return (400, "This verification code has expired. Request a new code.")
+        attempts = int(data.get("attempts") or 0)
+        if attempts >= settings.otp_max_attempts:
+            txn.delete(doc_ref)
+            return (429, "Too many incorrect attempts. Request a new verification code.")
+        expected = str(data.get("codeHash") or "")
+        actual = hash_otp(str(data.get("salt") or ""), code, email, secret)
+        if not hmac.compare_digest(expected, actual):
+            next_attempts = attempts + 1
+            if next_attempts >= settings.otp_max_attempts:
+                txn.delete(doc_ref)
+                return (429, "Too many incorrect attempts. Request a new verification code.")
+            txn.update(doc_ref, {"attempts": next_attempts})
+            remaining = settings.otp_max_attempts - next_attempts
+            return (400, f"Incorrect verification code ({remaining} attempts left).")
+        txn.delete(doc_ref)
+        return (200, "")
 
-    attempts = int(data.get("attempts") or 0)
-    if attempts >= settings.otp_max_attempts:
-        doc_ref.delete()
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many incorrect attempts. Request a new verification code.",
-        )
-
-    expected = str(data.get("codeHash") or "")
-    actual = hash_otp(str(data.get("salt") or ""), code)
-    if not hmac.compare_digest(expected, actual):
-        next_attempts = attempts + 1
-        if next_attempts >= settings.otp_max_attempts:
-            doc_ref.delete()
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many incorrect attempts. Request a new verification code.",
-            )
-        doc_ref.update({"attempts": next_attempts})
-        remaining = settings.otp_max_attempts - next_attempts
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Incorrect verification code ({remaining} attempts left).",
-        )
-
-    doc_ref.delete()
+    status_code, detail = run_transaction(db, _verify)
+    if status_code != 200:
+        raise HTTPException(status_code=status_code, detail=detail)

@@ -18,7 +18,7 @@ from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.agents.runs import utc_now
-from app.services import file_blobs, safety
+from app.services import file_blobs, safety, storage
 from app.services.vault_store import CHUNKS, VAULT, delete_item_chunks, public_item
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,8 @@ _OWNED_COLLECTIONS = (
     "pushOutbox",
     "assistantConversations",
     "byokKeys",
+    "pendingUploads",
+    "uploadQuota",
 )
 
 
@@ -215,12 +217,19 @@ def delete_account(
     for item in _docs(db, VAULT, "uid", uid):
         try:
             delete_item_chunks(db, uid, item["id"])
-            file_blobs.release_blob(db, item.get("contentHash"), item.get("storagePath"))
+            file_blobs.release_blob(db, item.get("contentHash"), item.get("storagePath"), ref_id=item["id"])
         except Exception as exc:  # noqa: BLE001 - keep deleting, report honestly
             failures.append(f"vault file cleanup: {exc}")
         db.collection(VAULT).document(item["id"]).delete()
         vault_deleted += 1
     summary["vaultItemsDeleted"] = vault_deleted
+    # Pending/extracted upload objects that never became vault items.
+    for pending in _docs(db, "pendingUploads", "uid", uid):
+        if pending.get("storagePath"):
+            try:
+                storage.delete_blob(pending["storagePath"])
+            except Exception as exc:  # noqa: BLE001
+                failures.append(f"pending upload cleanup: {exc}")
     _delete_owned(db, CHUNKS, "uid", uid)
 
     summary["sectionNotesDeleted"] = _delete_owned(db, "notesHub", "uid", uid)

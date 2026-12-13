@@ -1,4 +1,11 @@
-"""Study Buddy Match agent (#26): matches peers across universities by courses, weak topics, and goals."""
+"""Study Buddy Match agent (#26): matches peers across universities by courses and skills.
+
+Only public profile signals of other students (name, university,
+courses, skills) enter the prompt. Their weak topics and goals are
+private and are never sent, and this multi-student agent always runs
+on platform keys (see agents/runtime.py), never on the requesting
+student's personal BYOK key.
+"""
 
 from typing import Any
 
@@ -21,15 +28,15 @@ async def run(
     settings = get_settings()
     cand_lines = "\n".join(
         f"- uid={c['uid']} name={c.get('name')} uni={c.get('uniName', c.get('uniId'))} "
-        f"courses={','.join(c.get('courses') or [])} weak={','.join(c.get('weakTopics') or [])} "
-        f"skills={','.join(c.get('skills') or [])} goals={c.get('goals', '')}"
+        f"courses={','.join(c.get('courses') or [])} "
+        f"skills={','.join(c.get('skills') or [])}"
         for c in candidates[:25]
     )
 
     agent = build_structured_agent(
         name="study_buddy_match",
         model=settings.gemini_fast_model,
-        description="Suggests compatible study buddies across Karachi universities based on shared courses, weak topics, skills, and goals.",
+        description="Suggests compatible study buddies across Karachi universities based on shared courses and skills.",
         instruction=(
             "You are the lockedin Study Buddy Match agent.\n"
             "Select up to 5 best study partners for the student from the candidate list (same or different universities).\n"

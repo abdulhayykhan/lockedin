@@ -151,8 +151,8 @@ class IngestRequest(BaseModel):
 
     @model_validator(mode="after")
     def _required_fields(self) -> "IngestRequest":
-        if self.kind == "file" and not ((self.storagePath or self.contentHash) and self.fileName and self.mimeType):
-            raise ValueError("File items need storagePath or contentHash, fileName and mimeType.")
+        if self.kind == "file" and not (self.storagePath and self.fileName and self.mimeType):
+            raise ValueError("File items need storagePath, fileName and mimeType.")
         if self.kind == "link" and not self.url:
             raise ValueError("Link items need a url.")
         if self.kind == "note" and not (self.text and self.text.strip()):

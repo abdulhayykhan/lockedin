@@ -1,4 +1,4 @@
-"""Signed-upload, dedupe, size limit and download authorization tests."""
+"""Signed-upload, proof-of-possession dedupe, size limit and download tests."""
 
 import hashlib
 
@@ -40,22 +40,37 @@ def test_upload_url_rejects_oversize_and_bad_type(client):
 
 def test_identical_file_is_stored_once_and_refcounted(client, db, fake_storage):
     alice_item, path = _ingest_alice(client, fake_storage)
+    # No dedupe oracle: knowing the hash neither reveals that the file
+    # exists nor grants access to it. Bob gets a normal upload slot.
     grant = client.post("/api/vault/upload-url", headers=auth("bob"), json={
         "fileName": "lecture9.pdf", "mimeType": "application/pdf",
         "sizeBytes": len(DATA), "contentHash": DIGEST})
-    assert grant.json() == {"deduped": True, "contentHash": DIGEST}
-    res = client.post("/api/vault/ingest", headers=auth("bob"), json={
+    assert grant.status_code == 200, grant.text
+    assert grant.json()["deduped"] is False
+    assert "contentHash" not in grant.json()
+    # Hash-only ingest is rejected: a hash is not proof of possession.
+    claimed = client.post("/api/vault/ingest", headers=auth("bob"), json={
         "kind": "file", "contentHash": DIGEST, "fileName": "lecture9.pdf",
         "mimeType": "application/pdf", "sizeBytes": len(DATA)})
+    assert claimed.status_code == 422, claimed.text
+    # Bob uploads his own copy; the server hashes the bytes and stores
+    # the object once, deleting Bob's duplicate upload.
+    bob_path = grant.json()["storagePath"]
+    fake_storage.blobs[bob_path] = DATA
+    res = client.post("/api/vault/ingest", headers=auth("bob"), json={
+        "kind": "file", "storagePath": bob_path, "contentHash": DIGEST,
+        "fileName": "lecture9.pdf", "mimeType": "application/pdf",
+        "sizeBytes": len(DATA)})
     assert res.status_code == 200, res.text
     bob_item = res.json()["item"]["id"]
+    assert "contentHash" not in res.json()["item"]
     assert db.all("fileBlobs")[DIGEST]["refCount"] == 2
     assert list(fake_storage.blobs) == [path]
     # Deleting one copy keeps the shared object for the other student.
     assert client.delete(f"/api/vault/items/{alice_item}", headers=auth("alice")).status_code == 204
-    assert fake_storage.deleted == [] and db.all("fileBlobs")[DIGEST]["refCount"] == 1
+    assert fake_storage.deleted == [bob_path] and db.all("fileBlobs")[DIGEST]["refCount"] == 1
     assert client.delete(f"/api/vault/items/{bob_item}", headers=auth("bob")).status_code == 204
-    assert fake_storage.deleted == [path] and db.all("fileBlobs") == {}
+    assert fake_storage.deleted == [bob_path, path] and db.all("fileBlobs") == {}
 
 
 def test_download_url_authorization(client, db, fake_storage):
