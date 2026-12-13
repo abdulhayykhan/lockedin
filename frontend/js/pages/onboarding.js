@@ -1,6 +1,13 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import {
+  bindTopbarActions,
+  createEl,
+  createOption,
+  initTheme,
+  reportAsyncError,
+  showToast,
+} from "../lib/ui.js";
 import { pendingInvitePath } from "../lib/invite.js";
 import { createSectionPicker } from "../lib/section-picker.js";
 import { renderByokPanel } from "../lib/byok.js";
@@ -23,12 +30,19 @@ const customCourses = [];
 let sectionPicker = null;
 
 function renderCustomCourses() {
-  customCoursesList.innerHTML = customCourses
-    .map(
-      (c, idx) =>
-        `<span class="pill">${escapeHtml(c.code)}, ${escapeHtml(c.title)} <button type="button" data-idx="${idx}" class="pill-remove" aria-label="Remove ${escapeHtml(c.code)}">×</button></span>`
+  customCoursesList.replaceChildren(
+    ...customCourses.map((c, idx) =>
+      createEl("span", { className: "pill" }, [
+        `${c.code}, ${c.title} `,
+        createEl("button", {
+          className: "pill-remove",
+          text: "×",
+          attrs: { type: "button", "aria-label": `Remove ${c.code}` },
+          dataset: { idx },
+        }),
+      ])
     )
-    .join("");
+  );
 
   customCoursesList.querySelectorAll("button[data-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -62,9 +76,7 @@ async function init() {
 
     const catalog = await apiFetch(`/api/tenants/${encodeURIComponent(uniInfo.uniId)}/catalog`);
     const degrees = catalog.university?.degrees || ["BSCS", "BSSE", "BSAI"];
-    degreeSelect.innerHTML = degrees
-      .map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`)
-      .join("");
+    degreeSelect.replaceChildren(...degrees.map((d) => createOption(d, d)));
 
     const semesterSelect = document.getElementById("semester-select");
     sectionPicker = createSectionPicker(document.getElementById("section-picker"), {
@@ -82,25 +94,40 @@ async function init() {
     saveBtn.disabled = false;
     const courses = catalog.courses || [];
     if (courses.length === 0) {
-      coursesList.innerHTML = `<p class="status-text">No preloaded courses yet for this campus, add yours below!</p>`;
+      coursesList.replaceChildren(
+        createEl("p", {
+          className: "status-text",
+          text: "No preloaded courses yet for this campus, add yours below!",
+        })
+      );
     } else {
-      coursesList.innerHTML = courses
-        .map(
-          (c) => `
-            <label class="course-check">
-              <input type="checkbox" name="courseIds" value="${escapeHtml(c.id)}" />
-              <span>
-                <strong>${escapeHtml(c.code)}</strong>, ${escapeHtml(c.title)}<br />
-                <small style="color: var(--muted);">Sem ${escapeHtml(c.semester ?? "-")} • ${escapeHtml(c.department ?? "")}</small>
-              </span>
-            </label>
-          `
+      coursesList.replaceChildren(
+        ...courses.map((c) =>
+          createEl("label", { className: "course-check" }, [
+            createEl("input", { attrs: { type: "checkbox", name: "courseIds", value: c.id } }),
+            createEl("span", {}, [
+              createEl("strong", { text: c.code }),
+              `, ${c.title}`,
+              createEl("br"),
+              createEl("small", {
+                text: `Sem ${c.semester ?? "-"} • ${c.department ?? ""}`,
+                style: { color: "var(--muted)" },
+              }),
+            ]),
+          ])
         )
-        .join("");
+      );
     }
   } catch (err) {
-    statusEl.innerHTML = `Could not load your university catalog: ${escapeHtml(err.message)}. ` +
-      `<button class="btn btn-secondary btn-small" type="button" data-onboarding-retry>Try again</button>`;
+    statusEl.replaceChildren(
+      `Could not load your university catalog: ${err.message}. `,
+      createEl("button", {
+        className: "btn btn-secondary btn-small",
+        text: "Try again",
+        attrs: { type: "button" },
+        dataset: { onboardingRetry: "" },
+      })
+    );
     statusEl.className = "status-text status-error";
     statusEl.querySelector("[data-onboarding-retry]")?.addEventListener("click", () => {
       statusEl.textContent = "Loading your university catalog…";
@@ -176,10 +203,15 @@ form?.addEventListener("submit", async (e) => {
       return;
     }
     // First-day next action instead of dropping a new student on Home cold.
-    statusEl.innerHTML =
-      `You're in. Next: <a href="vault.html">add your first lecture file</a>, ` +
-      `<a href="section.html">check your section material</a>, or ` +
-      `<a href="dashboard.html">open Home</a> for your getting-started checklist.`;
+    statusEl.replaceChildren(
+      "You're in. Next: ",
+      createEl("a", { text: "add your first lecture file", attrs: { href: "vault.html" } }),
+      ", ",
+      createEl("a", { text: "check your section material", attrs: { href: "section.html" } }),
+      ", or ",
+      createEl("a", { text: "open Home", attrs: { href: "dashboard.html" } }),
+      " for your getting-started checklist."
+    );
     statusEl.className = "status-text status-ok";
     showToast("You're all set", "success");
     saveBtn.textContent = "Saved";

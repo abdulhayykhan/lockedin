@@ -87,15 +87,6 @@ export function bindTopbarActions() {
   }
 }
 
-export function escapeHtml(str) {
-  return String(str ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 /**
  * Build an element without parsing markup. Server and user values only ever
  * reach the page as text nodes, attribute values, or dataset values through

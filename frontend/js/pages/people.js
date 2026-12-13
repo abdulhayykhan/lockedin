@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -24,30 +24,64 @@ async function loadPeople(query = "") {
   const sugRes = sugResult.status === "fulfilled" ? sugResult.value : { suggestions: [] };
   const connRes = connResult.status === "fulfilled" ? connResult.value : { connections: [] };
   if (sugResult.status === "rejected") {
-    suggestionsEl.innerHTML = `<p class="status-text status-error">Could not load study buddy suggestions: ${escapeHtml(sugResult.reason?.message || "request failed")}.</p>`;
+    suggestionsEl.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not load study buddy suggestions: ${sugResult.reason?.message || "request failed"}.`,
+      })
+    );
   }
   if (connResult.status === "rejected") {
-    connectionsEl.innerHTML = `<p class="status-text status-error">Could not load connections: ${escapeHtml(connResult.reason?.message || "request failed")}.</p>`;
+    connectionsEl.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not load connections: ${connResult.reason?.message || "request failed"}.`,
+      })
+    );
   }
   const suggestions = sugRes.suggestions || [];
-  if (sugResult.status === "fulfilled") suggestionsEl.innerHTML = suggestions.length
-    ? suggestions.map((s) => `
-            <div class="card stack" style="background:var(--bg);">
-              <div class="nav-actions" style="justify-content:space-between;">
-                <strong>${escapeHtml(s.name)}</strong>
-                <span class="badge">${escapeHtml(s.uniName || s.uniId)}</span>
-              </div>
-              <small style="color:var(--muted)">${escapeHtml(s.reason || "")}</small>
-              ${s.semesterHighlights ? `<small>Semester ${escapeHtml(s.semesterHighlights.semester)}: ${escapeHtml(s.semesterHighlights.materialContributed ?? 0)} shared item(s), ${escapeHtml(s.semesterHighlights.upvotesEarned ?? 0)} upvote(s)</small>` : ""}
-              <div class="pill-list">
-                ${(s.skills || []).map((sk) => `<span class="pill">${escapeHtml(sk)}</span>`).join("")}
-              </div>
-              <div class="nav-actions">
-                <button class="btn btn-primary" data-connect="${escapeHtml(s.uid)}">Connect</button>
-                ${safetyButtons({ targetType: "profile", targetId: s.uid, authorUid: s.uid, currentUid: ctx.user.uid })}
-              </div>
-            </div>`).join("")
-    : `<p class="status-text">No study buddy matches yet.</p>`;
+  if (sugResult.status === "fulfilled") {
+    suggestionsEl.replaceChildren(
+      ...(suggestions.length
+        ? suggestions.map((s) =>
+            createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
+              createEl(
+                "div",
+                { className: "nav-actions", style: { justifyContent: "space-between" } },
+                [
+                  createEl("strong", { text: s.name }),
+                  createEl("span", { className: "badge", text: s.uniName || s.uniId }),
+                ]
+              ),
+              createEl("small", { text: s.reason || "", style: { color: "var(--muted)" } }),
+              s.semesterHighlights
+                ? createEl("small", {
+                    text: `Semester ${s.semesterHighlights.semester}: ${s.semesterHighlights.materialContributed ?? 0} shared item(s), ${s.semesterHighlights.upvotesEarned ?? 0} upvote(s)`,
+                  })
+                : null,
+              createEl(
+                "div",
+                { className: "pill-list" },
+                (s.skills || []).map((sk) => createEl("span", { className: "pill", text: sk }))
+              ),
+              createEl("div", { className: "nav-actions" }, [
+                createEl("button", {
+                  className: "btn btn-primary",
+                  text: "Connect",
+                  dataset: { connect: s.uid },
+                }),
+                safetyButtonsElement({
+                  targetType: "profile",
+                  targetId: s.uid,
+                  authorUid: s.uid,
+                  currentUid: ctx.user.uid,
+                }),
+              ]),
+            ])
+          )
+        : [createEl("p", { className: "status-text", text: "No study buddy matches yet." })])
+    );
+  }
   suggestionsEl.querySelectorAll("[data-connect]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
@@ -62,35 +96,71 @@ async function loadPeople(query = "") {
   bindSafetyActions(suggestionsEl, () => loadPeople(searchInput.value.trim()));
 
   const conns = connRes.connections || [];
-  if (connResult.status === "fulfilled") connectionsEl.innerHTML = conns.length
-    ? conns.map((c) => {
-          const otherUid = c.fromUid === ctx.user.uid ? c.toUid : c.fromUid;
-          const otherName = c.fromUid === ctx.user.uid ? c.toName : c.fromName;
-          const otherUni = c.fromUid === ctx.user.uid ? c.toUni : c.fromUni;
-          const isIncoming = c.toUid === ctx.user.uid && c.status === "pending";
-          const isOutgoing = c.fromUid === ctx.user.uid && c.status === "pending";
-          return `
-            <div class="card" style="background:var(--bg);">
-              <div class="nav-actions" style="justify-content:space-between;">
-                <div>
-                  <strong>${escapeHtml(otherName)}</strong><br />
-                  <small style="color:var(--muted)">${escapeHtml(otherUni || "")}</small>
-                </div>
-                <span class="badge">${escapeHtml(c.status)}</span>
-              </div>
-              <div class="nav-actions" style="margin-top:0.5rem;">
-                ${isIncoming ? `<button class="btn btn-primary" data-accept="${escapeHtml(c.id)}">Accept</button>
-                                <button class="btn btn-ghost" data-decline="${escapeHtml(c.id)}">Decline</button>` : ""}
-                ${isOutgoing ? `<button class="btn btn-ghost" data-withdraw="${escapeHtml(c.id)}">Withdraw</button>` : ""}
-                ${c.status === "accepted" ? `<button class="btn btn-secondary" data-message="${escapeHtml(otherUid)}">Message</button>
-                                <a class="btn btn-ghost" href="groups.html">Invite to a group</a>
-                                <a class="btn btn-ghost" href="rooms.html">Meet in a room</a>
-                                <button class="btn btn-ghost" data-remove="${escapeHtml(c.id)}">Remove</button>` : ""}
-                ${safetyButtons({ targetType: "profile", targetId: otherUid, authorUid: otherUid, currentUid: ctx.user.uid })}
-              </div>
-            </div>`;
-        }).join("")
-    : `<p class="status-text">No connections yet. Accepting a connection unlocks direct messages here.</p>`;
+  if (connResult.status === "fulfilled") {
+    connectionsEl.replaceChildren(
+      ...(conns.length
+        ? conns.map((c) => {
+            const otherUid = c.fromUid === ctx.user.uid ? c.toUid : c.fromUid;
+            const otherName = c.fromUid === ctx.user.uid ? c.toName : c.fromName;
+            const otherUni = c.fromUid === ctx.user.uid ? c.toUni : c.fromUni;
+            const isIncoming = c.toUid === ctx.user.uid && c.status === "pending";
+            const isOutgoing = c.fromUid === ctx.user.uid && c.status === "pending";
+            const actions = [];
+            if (isIncoming) {
+              actions.push(
+                createEl("button", { className: "btn btn-primary", text: "Accept", dataset: { accept: c.id } }),
+                createEl("button", { className: "btn btn-ghost", text: "Decline", dataset: { decline: c.id } })
+              );
+            }
+            if (isOutgoing) {
+              actions.push(
+                createEl("button", { className: "btn btn-ghost", text: "Withdraw", dataset: { withdraw: c.id } })
+              );
+            }
+            if (c.status === "accepted") {
+              actions.push(
+                createEl("button", {
+                  className: "btn btn-secondary",
+                  text: "Message",
+                  dataset: { message: otherUid },
+                }),
+                createEl("a", { className: "btn btn-ghost", text: "Invite to a group", attrs: { href: "groups.html" } }),
+                createEl("a", { className: "btn btn-ghost", text: "Meet in a room", attrs: { href: "rooms.html" } }),
+                createEl("button", { className: "btn btn-ghost", text: "Remove", dataset: { remove: c.id } })
+              );
+            }
+            actions.push(
+              safetyButtonsElement({
+                targetType: "profile",
+                targetId: otherUid,
+                authorUid: otherUid,
+                currentUid: ctx.user.uid,
+              })
+            );
+            return createEl("div", { className: "card", style: { background: "var(--bg)" } }, [
+              createEl(
+                "div",
+                { className: "nav-actions", style: { justifyContent: "space-between" } },
+                [
+                  createEl("div", {}, [
+                    createEl("strong", { text: otherName }),
+                    createEl("br"),
+                    createEl("small", { text: otherUni || "", style: { color: "var(--muted)" } }),
+                  ]),
+                  createEl("span", { className: "badge", text: c.status }),
+                ]
+              ),
+              createEl("div", { className: "nav-actions", style: { marginTop: "0.5rem" } }, actions),
+            ]);
+          })
+        : [
+            createEl("p", {
+              className: "status-text",
+              text: "No connections yet. Accepting a connection unlocks direct messages here.",
+            }),
+          ])
+    );
+  }
 
   const act = async (path) => {
     try {
@@ -120,13 +190,36 @@ async function loadThreads() {
   if (!threadsEl) return;
   const res = await apiFetch("/api/messages/threads");
   const threads = res.threads || [];
-  threadsEl.innerHTML = threads.length
-    ? threads.map((t) => `
-        <div class="card nav-actions" style="background:var(--bg);justify-content:space-between;">
-          <span><strong>${escapeHtml(t.otherName)}</strong> <small style="color:var(--muted)">${escapeHtml(t.otherUniName || "")}</small></span>
-          <button class="btn btn-secondary" data-thread="${escapeHtml(t.otherUid)}">Open${t.unread ? ` (${escapeHtml(t.unread)} unread)` : ""}</button>
-        </div>`).join("")
-    : `<p class="status-text">No message threads yet. Connect with a study buddy first.</p>`;
+  threadsEl.replaceChildren(
+    ...(threads.length
+      ? threads.map((t) =>
+          createEl(
+            "div",
+            {
+              className: "card nav-actions",
+              style: { background: "var(--bg)", justifyContent: "space-between" },
+            },
+            [
+              createEl("span", {}, [
+                createEl("strong", { text: t.otherName }),
+                " ",
+                createEl("small", { text: t.otherUniName || "", style: { color: "var(--muted)" } }),
+              ]),
+              createEl("button", {
+                className: "btn btn-secondary",
+                text: `Open${t.unread ? ` (${t.unread} unread)` : ""}`,
+                dataset: { thread: t.otherUid },
+              }),
+            ]
+          )
+        )
+      : [
+          createEl("p", {
+            className: "status-text",
+            text: "No message threads yet. Connect with a study buddy first.",
+          }),
+        ])
+  );
   threadsEl.querySelectorAll("[data-thread]").forEach((b) =>
     b.addEventListener("click", () => { openDm(b.dataset.thread).catch(reportAsyncError); }));
 }
@@ -141,20 +234,53 @@ async function openDm(otherUid) {
     showToast(`Messages opened, but marking them read failed: ${err.message}`, "error");
   }
   const messages = res.messages || [];
-  dmPanel.innerHTML = `
-    <strong>Messages with ${escapeHtml(res.otherName)}</strong>
-    <div class="stack" style="max-height:320px;overflow:auto;">
-      ${messages.length ? messages.map((m) => `
-        <div class="card" style="padding:0.65rem;background:var(--bg);">
-          <small><strong>${escapeHtml(m.authorName)}</strong></small>
-          <div>${escapeHtml(m.text)}</div>
-          ${m.uid !== ctx.user.uid ? safetyButtons({ targetType: "direct_message", targetId: m.id, parentId: res.threadId, authorUid: m.uid, currentUid: ctx.user.uid }) : ""}
-        </div>`).join("") : `<p class="status-text">Say hello. Messages are safety-checked before sending.</p>`}
-    </div>
-    <form id="dm-form" class="nav-actions">
-      <input id="dm-input" class="input" type="text" placeholder="Type a message..." style="flex:1" required maxlength="2000" />
-      <button class="btn btn-primary" type="submit">Send</button>
-    </form>`;
+  dmPanel.replaceChildren(
+    createEl("strong", { text: `Messages with ${res.otherName}` }),
+    createEl(
+      "div",
+      { className: "stack", style: { maxHeight: "320px", overflow: "auto" } },
+      messages.length
+        ? messages.map((m) =>
+            createEl(
+              "div",
+              { className: "card", style: { padding: "0.65rem", background: "var(--bg)" } },
+              [
+                createEl("small", {}, [createEl("strong", { text: m.authorName })]),
+                createEl("div", { text: m.text }),
+                m.uid !== ctx.user.uid
+                  ? safetyButtonsElement({
+                      targetType: "direct_message",
+                      targetId: m.id,
+                      parentId: res.threadId,
+                      authorUid: m.uid,
+                      currentUid: ctx.user.uid,
+                    })
+                  : null,
+              ]
+            )
+          )
+        : [
+            createEl("p", {
+              className: "status-text",
+              text: "Say hello. Messages are safety-checked before sending.",
+            }),
+          ]
+    ),
+    createEl("form", { className: "nav-actions", attrs: { id: "dm-form" } }, [
+      createEl("input", {
+        className: "input",
+        style: { flex: "1" },
+        attrs: {
+          id: "dm-input",
+          type: "text",
+          placeholder: "Type a message...",
+          required: true,
+          maxlength: "2000",
+        },
+      }),
+      createEl("button", { className: "btn btn-primary", text: "Send", attrs: { type: "submit" } }),
+    ])
+  );
   document.getElementById("dm-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = document.getElementById("dm-input");
@@ -167,7 +293,7 @@ async function openDm(otherUid) {
     } catch (err) { showToast(err.message, "error"); }
   });
   bindSafetyActions(dmPanel, async () => {
-    dmPanel.innerHTML = "";
+    dmPanel.replaceChildren();
     await loadPeople(searchInput.value.trim());
     await loadThreads();
   });

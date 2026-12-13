@@ -1,7 +1,7 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -15,23 +15,37 @@ let activeRoom = null;
 async function loadRooms() {
   const res = await apiFetch("/api/social/rooms");
   const rooms = (res.rooms || []).filter((r) => !r.archived);
-  roomsList.innerHTML = rooms.length
-    ? rooms.map((r) => `
-            <div class="card" style="background:var(--bg);">
-              <div class="nav-actions" style="justify-content:space-between;">
-                <strong>${escapeHtml(r.name)}</strong>
-                <span class="badge">${escapeHtml(r.topic)}</span>
-              </div>
-              <small style="color:var(--muted)">${escapeHtml(r.memberCount ?? 0)} member(s)${r.isMember ? " • you are in this room" : ""}</small>
-              ${r.agenda ? `<p class="status-text">Agenda: ${escapeHtml(r.agenda)}</p>` : ""}
-              ${r.summary ? `<p class="status-text">Summary: ${escapeHtml(r.summary)}</p>` : ""}
-              <div class="nav-actions" style="margin-top:0.5rem;">
-                <button class="btn btn-secondary" data-join-room="${escapeHtml(r.id)}">Join &amp; Open Chat</button>
-                ${r.isMember ? `<button class="btn btn-ghost" data-leave-room="${escapeHtml(r.id)}">Leave</button>` : ""}
-                ${r.isCreator ? "" : safetyButtons({ targetType: "room", targetId: r.id, currentUid: ctx.user.uid })}
-              </div>
-            </div>`).join("")
-    : `<p class="status-text">No study rooms yet.</p>`;
+  roomsList.replaceChildren(
+    ...(rooms.length
+      ? rooms.map((r) =>
+          createEl("div", { className: "card", style: { background: "var(--bg)" } }, [
+            createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+              createEl("strong", { text: r.name }),
+              createEl("span", { className: "badge", text: r.topic }),
+            ]),
+            createEl("small", {
+              text: `${r.memberCount ?? 0} member(s)${r.isMember ? " • you are in this room" : ""}`,
+              style: { color: "var(--muted)" },
+            }),
+            r.agenda ? createEl("p", { className: "status-text", text: `Agenda: ${r.agenda}` }) : null,
+            r.summary ? createEl("p", { className: "status-text", text: `Summary: ${r.summary}` }) : null,
+            createEl("div", { className: "nav-actions", style: { marginTop: "0.5rem" } }, [
+              createEl("button", {
+                className: "btn btn-secondary",
+                text: "Join & Open Chat",
+                dataset: { joinRoom: r.id },
+              }),
+              r.isMember
+                ? createEl("button", { className: "btn btn-ghost", text: "Leave", dataset: { leaveRoom: r.id } })
+                : null,
+              r.isCreator
+                ? null
+                : safetyButtonsElement({ targetType: "room", targetId: r.id, currentUid: ctx.user.uid }),
+            ]),
+          ])
+        )
+      : [createEl("p", { className: "status-text", text: "No study rooms yet." })])
+  );
   roomsList.querySelectorAll("[data-join-room]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
@@ -46,7 +60,10 @@ async function loadRooms() {
       try {
         await apiFetch(`/api/social/rooms/${encodeURIComponent(btn.dataset.leaveRoom)}/leave`, { method: "POST" });
         showToast("Left the room", "success");
-        roomChat.innerHTML = `<h2>Chat</h2><p class="status-text">Join a room to start chatting.</p>`;
+        roomChat.replaceChildren(
+          createEl("h2", { text: "Chat" }),
+          createEl("p", { className: "status-text", text: "Join a room to start chatting." })
+        );
         await loadRooms();
       } catch (err) { showToast(err.message, "error"); }
     });
@@ -59,51 +76,110 @@ async function openRoom(roomId) {
   const msgs = res.messages || [];
   activeRoom = res.room || {};
   const isCreator = Boolean(activeRoom.isCreator);
-  roomChat.innerHTML = `
-    <div class="nav-actions" style="justify-content:space-between;">
-      <strong>${escapeHtml(activeRoom.name || "Room Messages")}</strong>
-      <span class="nav-actions">
-        <button id="room-summary-btn" class="btn btn-ghost" type="button">Session summary</button>
-        <button id="refresh-chat-btn" class="btn btn-ghost" type="button">Refresh</button>
-      </span>
-    </div>
-    ${activeRoom.agenda ? `<p class="status-text">Agenda: ${escapeHtml(activeRoom.agenda)}</p>` : ""}
-    ${activeRoom.summary ? `<p class="status-text">Summary: ${escapeHtml(activeRoom.summary)}</p>` : ""}
-    <p class="status-text">${escapeHtml(res.refresh || "")}</p>
-    <div id="room-summary-out" class="stack"></div>
-    <div class="stack" style="max-height:360px;overflow:auto;">
-      ${msgs.length ? msgs.map((m) => `
-                  <div class="card" style="padding:0.65rem;background:var(--bg);">
-                    <small><strong>${escapeHtml(m.authorName)}</strong> (${escapeHtml(m.uniName || "")})</small>
-                    <div>${escapeHtml(m.text)}</div>
-                    ${m.uid === ctx.user.uid
-                      ? `<button class="btn btn-ghost" data-delete-msg="${escapeHtml(m.id)}">Delete</button>`
-                      : safetyButtons({ targetType: "room_message", targetId: m.id, parentId: roomId, authorUid: m.uid, currentUid: ctx.user.uid })}
-                  </div>`).join("")
-        : `<p class="status-text">Say hello to start studying together!</p>`}
-    </div>
-    <form id="chat-send-form" class="nav-actions">
-      <input id="chat-msg-input" class="input" type="text" placeholder="Type a message..." style="flex:1" required />
-      <button class="btn btn-primary" type="submit">Send</button>
-    </form>
-    ${isCreator ? `<form id="agenda-form" class="stack">
-             <label>Agenda <input id="agenda-input" class="input" type="text" maxlength="1000" value="${escapeHtml(activeRoom.agenda || "")}" /></label>
-             <label>Summary after the session <textarea id="summary-input" class="textarea" rows="2" maxlength="2000">${escapeHtml(activeRoom.summary || "")}</textarea></label>
-             <button class="btn btn-secondary" type="submit" style="width:fit-content;">Save agenda and summary</button>
-           </form>` : ""}`;
+  const agendaInput = createEl("input", {
+    className: "input",
+    attrs: { id: "agenda-input", type: "text", maxlength: "1000" },
+  });
+  agendaInput.value = activeRoom.agenda || "";
+  const summaryInput = createEl("textarea", {
+    className: "textarea",
+    attrs: { id: "summary-input", rows: "2", maxlength: "2000" },
+  });
+  summaryInput.value = activeRoom.summary || "";
+  roomChat.replaceChildren(
+    ...[
+    createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+      createEl("strong", { text: activeRoom.name || "Room Messages" }),
+      createEl("span", { className: "nav-actions" }, [
+        createEl("button", {
+          className: "btn btn-ghost",
+          text: "Session summary",
+          attrs: { id: "room-summary-btn", type: "button" },
+        }),
+        createEl("button", {
+          className: "btn btn-ghost",
+          text: "Refresh",
+          attrs: { id: "refresh-chat-btn", type: "button" },
+        }),
+      ]),
+    ]),
+    activeRoom.agenda
+      ? createEl("p", { className: "status-text", text: `Agenda: ${activeRoom.agenda}` })
+      : null,
+    activeRoom.summary
+      ? createEl("p", { className: "status-text", text: `Summary: ${activeRoom.summary}` })
+      : null,
+    createEl("p", { className: "status-text", text: res.refresh || "" }),
+    createEl("div", { className: "stack", attrs: { id: "room-summary-out" } }),
+    createEl(
+      "div",
+      { className: "stack", style: { maxHeight: "360px", overflow: "auto" } },
+      msgs.length
+        ? msgs.map((m) =>
+            createEl("div", { className: "card", style: { padding: "0.65rem", background: "var(--bg)" } }, [
+              createEl("small", {}, [
+                createEl("strong", { text: m.authorName }),
+                ` (${m.uniName || ""})`,
+              ]),
+              createEl("div", { text: m.text }),
+              m.uid === ctx.user.uid
+                ? createEl("button", {
+                    className: "btn btn-ghost",
+                    text: "Delete",
+                    dataset: { deleteMsg: m.id },
+                  })
+                : safetyButtonsElement({
+                    targetType: "room_message",
+                    targetId: m.id,
+                    parentId: roomId,
+                    authorUid: m.uid,
+                    currentUid: ctx.user.uid,
+                  }),
+            ])
+          )
+        : [createEl("p", { className: "status-text", text: "Say hello to start studying together!" })]
+    ),
+    createEl("form", { className: "nav-actions", attrs: { id: "chat-send-form" } }, [
+      createEl("input", {
+        className: "input",
+        style: { flex: "1" },
+        attrs: { id: "chat-msg-input", type: "text", placeholder: "Type a message...", required: true },
+      }),
+      createEl("button", { className: "btn btn-primary", text: "Send", attrs: { type: "submit" } }),
+    ]),
+    isCreator
+      ? createEl("form", { className: "stack", attrs: { id: "agenda-form" } }, [
+          createEl("label", {}, ["Agenda ", agendaInput]),
+          createEl("label", {}, ["Summary after the session ", summaryInput]),
+          createEl("button", {
+            className: "btn btn-secondary",
+            text: "Save agenda and summary",
+            style: { width: "fit-content" },
+            attrs: { type: "submit" },
+          }),
+        ])
+      : null,
+    ].filter(Boolean)
+  );
   document.getElementById("refresh-chat-btn")?.addEventListener("click", () => { openRoom(roomId).catch(reportAsyncError); });
   document.getElementById("room-summary-btn")?.addEventListener("click", async () => {
     const out = document.getElementById("room-summary-out");
     try {
       const data = await apiFetch(`/api/social/rooms/${encodeURIComponent(roomId)}/summary`, { method: "POST" });
       const s = data.summary || {};
-      out.innerHTML = `<div class="card stack" style="background:var(--bg);">
-        <strong>Session summary</strong>
-        <small>${escapeHtml(s.messageCount ?? 0)} message(s) from ${escapeHtml((s.participants || []).join(", ") || "nobody yet")}</small>
-        ${s.agenda ? `<small>Agenda: ${escapeHtml(s.agenda)}</small>` : ""}
-        ${s.creatorSummary ? `<small>${escapeHtml(s.creatorSummary)}</small>` : ""}
-        ${(s.topTerms || []).length ? `<small>Top terms: ${escapeHtml(s.topTerms.join(", "))}</small>` : ""}
-      </div>`;
+      out.replaceChildren(
+        createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
+          createEl("strong", { text: "Session summary" }),
+          createEl("small", {
+            text: `${s.messageCount ?? 0} message(s) from ${(s.participants || []).join(", ") || "nobody yet"}`,
+          }),
+          s.agenda ? createEl("small", { text: `Agenda: ${s.agenda}` }) : null,
+          s.creatorSummary ? createEl("small", { text: s.creatorSummary }) : null,
+          (s.topTerms || []).length
+            ? createEl("small", { text: `Top terms: ${s.topTerms.join(", ")}` })
+            : null,
+        ])
+      );
     } catch (err) { showToast(err.message, "error"); }
   });
   document.getElementById("chat-send-form")?.addEventListener("submit", async (e) => {
@@ -167,5 +243,10 @@ roomForm?.addEventListener("submit", async (e) => {
 });
 
 init().catch((err) => {
-  roomsList.innerHTML = `<p class="status-text status-error">Could not load study rooms: ${escapeHtml(err.message)}. Reload to try again.</p>`;
+  roomsList.replaceChildren(
+    createEl("p", {
+      className: "status-text status-error",
+      text: `Could not load study rooms: ${err.message}. Reload to try again.`,
+    })
+  );
 });

@@ -1,5 +1,5 @@
 import { getUserProfile, waitForAuthState } from "./auth.js";
-import { escapeHtml } from "./ui.js";
+import { createEl } from "./ui.js";
 
 /**
  * Guard a page: redirect signed-out users to login.html and
@@ -40,17 +40,23 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
 
 function showGuardFailure(err) {
   const main = document.getElementById("main") || document.body;
-  const section = document.createElement("section");
-  section.className = "card stack";
-  section.setAttribute("role", "alert");
-  section.innerHTML = `
-    <h1>We could not check your sign-in</h1>
-    <p class="status-text">${escapeHtml(err?.message || "The check failed.")}</p>
-    <p class="status-text">You have not been signed out. Check your connection and try again.</p>
-    <div class="nav-actions">
-      <button class="btn btn-primary" type="button" data-guard-retry>Try again</button>
-      <a class="btn btn-secondary" href="login.html">Go to sign in</a>
-    </div>`;
+  const section = createEl("section", { className: "card stack", attrs: { role: "alert" } }, [
+    createEl("h1", { text: "We could not check your sign-in" }),
+    createEl("p", { className: "status-text", text: err?.message || "The check failed." }),
+    createEl("p", {
+      className: "status-text",
+      text: "You have not been signed out. Check your connection and try again.",
+    }),
+    createEl("div", { className: "nav-actions" }, [
+      createEl("button", {
+        className: "btn btn-primary",
+        text: "Try again",
+        attrs: { type: "button" },
+        dataset: { guardRetry: "" },
+      }),
+      createEl("a", { className: "btn btn-secondary", text: "Go to sign in", attrs: { href: "login.html" } }),
+    ]),
+  ]);
   section.querySelector("[data-guard-retry]")?.addEventListener("click", () => {
     window.location.reload();
   });

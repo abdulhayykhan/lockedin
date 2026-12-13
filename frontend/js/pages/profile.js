@@ -1,6 +1,14 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
+import {
+  bindTopbarActions,
+  createEl,
+  createOption,
+  initTheme,
+  reportAsyncError,
+  safeHref,
+  showToast,
+} from "../lib/ui.js";
 import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js";
 import { renderByokPanel } from "../lib/byok.js";
 
@@ -25,29 +33,72 @@ async function loadCr() {
   try {
     const res = await apiFetch("/api/cr/status");
     const cohorts = res.cohorts || [];
-    el.innerHTML = cohorts.length
-      ? cohorts.map((c) => `
-          <div class="card stack" style="background:var(--bg);">
-            <strong>${escapeHtml(c.cohortId)}</strong>
-            <p class="status-text">${c.crUid
-              ? `CR: ${escapeHtml(c.crName || "a classmate")}${c.isCr ? " (you)" : ""}`
-              : "No CR yet. Nobody becomes CR by declaring it: a claim needs 3 classmate approvals or an admin approval."}</p>
-            ${(c.claims || []).map((claim) => `
-              <div class="nav-actions" style="justify-content:space-between;">
-                <span>${escapeHtml(claim.claimantName)} claimed CR (${escapeHtml(claim.approvals)} of ${escapeHtml(claim.approvalsRequired)})</span>
-                ${claim.isMine
-                  ? `<button class="btn btn-ghost" data-cr-withdraw="${escapeHtml(claim.id)}">Withdraw</button>`
+    if (cohorts.length) {
+      el.replaceChildren(
+        ...cohorts.map((c) => {
+          const children = [
+            createEl("strong", { text: c.cohortId }),
+            createEl("p", {
+              className: "status-text",
+              text: c.crUid
+                ? `CR: ${c.crName || "a classmate"}${c.isCr ? " (you)" : ""}`
+                : "No CR yet. Nobody becomes CR by declaring it: a claim needs 3 classmate approvals or an admin approval.",
+            }),
+          ];
+          for (const claim of c.claims || []) {
+            children.push(
+              createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+                createEl("span", {
+                  text: `${claim.claimantName} claimed CR (${claim.approvals} of ${claim.approvalsRequired})`,
+                }),
+                claim.isMine
+                  ? createEl("button", { className: "btn btn-ghost", text: "Withdraw", dataset: { crWithdraw: claim.id } })
                   : claim.approvedByMe
-                    ? `<span class="badge">You approved</span>`
-                    : `<button class="btn btn-primary" data-cr-approve="${escapeHtml(claim.id)}">Approve as CR</button>`}
-              </div>`).join("")}
-            <div class="nav-actions">
-              ${c.canClaim ? `<button class="btn btn-secondary" data-cr-claim="${escapeHtml(c.cohortId)}">Claim CR role</button>` : ""}
-              ${c.isCr ? `<button class="btn btn-ghost" data-cr-resign="${escapeHtml(c.cohortId)}">Resign as CR</button>` : ""}
-              <a class="btn btn-ghost" href="section.html${c.sectionIds?.[0] ? `?section=${encodeURIComponent(c.sectionIds[0])}` : ""}">Open Section Space</a>
-            </div>
-          </div>`).join("")
-      : `<p class="status-text">Join a section first; CR claims happen inside your own section.</p>`;
+                    ? createEl("span", { className: "badge", text: "You approved" })
+                    : createEl("button", {
+                        className: "btn btn-primary",
+                        text: "Approve as CR",
+                        dataset: { crApprove: claim.id },
+                      }),
+              ])
+            );
+          }
+          children.push(
+            createEl("div", { className: "nav-actions" }, [
+              c.canClaim
+                ? createEl("button", {
+                    className: "btn btn-secondary",
+                    text: "Claim CR role",
+                    dataset: { crClaim: c.cohortId },
+                  })
+                : null,
+              c.isCr
+                ? createEl("button", {
+                    className: "btn btn-ghost",
+                    text: "Resign as CR",
+                    dataset: { crResign: c.cohortId },
+                  })
+                : null,
+              createEl("a", {
+                className: "btn btn-ghost",
+                text: "Open Section Space",
+                attrs: {
+                  href: `section.html${c.sectionIds?.[0] ? `?section=${encodeURIComponent(c.sectionIds[0])}` : ""}`,
+                },
+              }),
+            ])
+          );
+          return createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, children);
+        })
+      );
+    } else {
+      el.replaceChildren(
+        createEl("p", {
+          className: "status-text",
+          text: "Join a section first; CR claims happen inside your own section.",
+        })
+      );
+    }
     el.querySelectorAll("[data-cr-claim]").forEach((b) =>
       b.addEventListener("click", async () => {
         try {
@@ -80,7 +131,7 @@ async function loadCr() {
         } catch (err) { showToast(err.message, "error"); }
       }));
   } catch (err) {
-    el.innerHTML = `<p class="status-text">${escapeHtml(err.message)}</p>`;
+    el.replaceChildren(createEl("p", { className: "status-text", text: err.message }));
   }
 }
 
@@ -104,15 +155,26 @@ async function loadPreferences() {
   const res = await apiFetch("/api/notifications/preferences");
   const prefs = res.preferences;
   const el = document.getElementById("notification-prefs");
-  el.innerHTML = Object.entries(prefs.categories).map(([category, channels]) => `
-    <div class="nav-actions" style="justify-content:space-between;">
-      <strong>${escapeHtml(CATEGORY_LABELS[category] || category)}</strong>
-      <span class="nav-actions">
-        ${["inApp", "email", "push"].map((channel) => `
-          <label><input type="checkbox" data-pref-category="${escapeHtml(category)}" data-pref-channel="${channel}" ${channels[channel] ? "checked" : ""} />
-          ${channel === "inApp" ? "In-app" : channel === "email" ? "Email" : "Push"}</label>`).join("")}
-      </span>
-    </div>`).join("");
+  el.replaceChildren(
+    ...Object.entries(prefs.categories).map(([category, channels]) =>
+      createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+        createEl("strong", { text: CATEGORY_LABELS[category] || category }),
+        createEl(
+          "span",
+          { className: "nav-actions" },
+          ["inApp", "email", "push"].map((channel) =>
+            createEl("label", {}, [
+              createEl("input", {
+                attrs: { type: "checkbox", checked: Boolean(channels[channel]) },
+                dataset: { prefCategory: category, prefChannel: channel },
+              }),
+              ` ${channel === "inApp" ? "In-app" : channel === "email" ? "Email" : "Push"}`,
+            ])
+          )
+        ),
+      ])
+    )
+  );
   el.querySelectorAll("[data-pref-category]").forEach((box) =>
     box.addEventListener("change", async () => {
       try {
@@ -134,15 +196,34 @@ async function loadPreferences() {
 
   const pushEl = document.getElementById("push-panel");
   if (!res.push.configured) {
-    pushEl.innerHTML = `<p class="status-text">${escapeHtml(res.push.blocker || "Push is not switched on yet.")}</p>`;
+    pushEl.replaceChildren(
+      createEl("p", { className: "status-text", text: res.push.blocker || "Push is not switched on yet." })
+    );
   } else {
-    pushEl.innerHTML = `
-      <p class="status-text">Push is available. ${escapeHtml(res.push.subscriptions)} device(s) subscribed. Turn on Push per category above, then enable this device.</p>
-      <div class="nav-actions">
-        <button id="push-enable" class="btn btn-secondary" type="button" style="width:fit-content;">Enable push on this device</button>
-        <button id="push-disable" class="btn btn-ghost" type="button" style="width:fit-content;">Disable push on this device</button>
-      </div>
-      <p class="status-text" id="push-device-status" aria-live="polite"></p>`;
+    pushEl.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: `Push is available. ${res.push.subscriptions} device(s) subscribed. Turn on Push per category above, then enable this device.`,
+      }),
+      createEl("div", { className: "nav-actions" }, [
+        createEl("button", {
+          className: "btn btn-secondary",
+          text: "Enable push on this device",
+          style: { width: "fit-content" },
+          attrs: { id: "push-enable", type: "button" },
+        }),
+        createEl("button", {
+          className: "btn btn-ghost",
+          text: "Disable push on this device",
+          style: { width: "fit-content" },
+          attrs: { id: "push-disable", type: "button" },
+        }),
+      ]),
+      createEl("p", {
+        className: "status-text",
+        attrs: { id: "push-device-status", "aria-live": "polite" },
+      })
+    );
     document.getElementById("push-disable")?.addEventListener("click", async (event) => {
       const btn = event.currentTarget;
       btn.disabled = true;
@@ -204,11 +285,14 @@ async function loadPreferences() {
 async function loadRollover() {
   const res = await apiFetch("/api/rollover/status");
   const el = document.getElementById("rollover-status");
-  el.innerHTML = `
-    <p class="status-text">You are in semester ${escapeHtml(res.semester)} section ${escapeHtml(res.sectionName || "")}.
-    ${(res.archivedTerms || []).length ? `Archived terms: ${res.archivedTerms.map((t) => `semester ${escapeHtml(t.semester)}`).join(", ")}.` : ""}
-    ${res.promptSuggested ? escapeHtml(res.promptReason || "") : ""}
-    ${res.snoozed ? `Rollover reminder snoozed until ${escapeHtml(String(res.snoozedUntil).slice(0, 10))}.` : ""}</p>`;
+  const rolloverText =
+    `You are in semester ${res.semester} section ${res.sectionName || ""}. ` +
+    ((res.archivedTerms || []).length
+      ? `Archived terms: ${res.archivedTerms.map((t) => `semester ${t.semester}`).join(", ")}. `
+      : "") +
+    (res.promptSuggested ? `${res.promptReason || ""} ` : "") +
+    (res.snoozed ? `Rollover reminder snoozed until ${String(res.snoozedUntil).slice(0, 10)}.` : "");
+  el.replaceChildren(createEl("p", { className: "status-text", text: rolloverText.trim() }));
   document.getElementById("roll-semester").value = (res.semester || 1) + 1;
   const undoBtn = document.getElementById("roll-undo-btn");
   undoBtn.hidden = !res.canUndo;
@@ -229,38 +313,76 @@ async function loadReport() {
   try {
     res = await apiFetch("/api/rollover/report");
   } catch (err) {
-    el.innerHTML = `<p class="status-text status-error">Could not load your semester report: ${escapeHtml(err.message)}.</p>`;
+    el.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not load your semester report: ${err.message}.`,
+      })
+    );
     return;
   }
   const report = res.report;
   if (!report) {
-    el.innerHTML = `<p class="status-text">No semester report yet. Reports are queued and rate-aware, and publishing highlights is opt-in.</p>`;
+    el.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "No semester report yet. Reports are queued and rate-aware, and publishing highlights is opt-in.",
+      })
+    );
     return;
   }
   if (report.status !== "ready") {
-    el.innerHTML = `<p class="status-text">Semester ${escapeHtml(report.semester)} report is ${escapeHtml(report.status)}.</p>`;
+    el.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: `Semester ${report.semester} report is ${report.status}.`,
+      })
+    );
     return;
   }
   const d = report.data || {};
-  el.innerHTML = `
-    <div class="card stack" style="background:var(--bg);">
-      <strong>Semester ${escapeHtml(report.semester)} report</strong>
-      <small>${escapeHtml(d.materialContributed ?? 0)} shared item(s), ${escapeHtml(d.upvotesEarned ?? 0)} upvote(s), ${escapeHtml(d.deadlinesConfirmed ?? 0)} of ${escapeHtml(d.deadlinesTotal ?? 0)} deadlines confirmed, ${escapeHtml(d.quizAttempts ?? 0)} quiz attempt(s).</small>
-      ${(d.weakTopicsCarried || []).length ? `<small>Weak topics carried forward: ${escapeHtml(d.weakTopicsCarried.join(", "))}</small>` : ""}
-      ${(d.carryForwardSuggestions || []).map((s) => `
-        <div class="nav-actions" style="justify-content:space-between;">
-          <a href="${escapeHtml(safeHref(s.href, "dashboard.html"))}">${escapeHtml(s.label)}</a>
-          <button class="btn btn-ghost" data-dismiss-suggestion="${escapeHtml(s.id)}">Dismiss</button>
-        </div>`).join("")}
-      <label><input id="report-publish" type="checkbox" ${report.publishHighlights ? "checked" : ""} />
-        Publish highlights on my profile (opt-in)</label>
-      <label>Highlight visibility
-        <select id="report-visibility" class="select">
-          <option value="private" ${report.visibility === "private" ? "selected" : ""}>Only me</option>
-          <option value="university" ${report.visibility === "university" ? "selected" : ""}>My university only</option>
-          <option value="public" ${report.visibility === "public" ? "selected" : ""}>Everyone</option>
-        </select></label>
-    </div>`;
+  const reportChildren = [
+    createEl("strong", { text: `Semester ${report.semester} report` }),
+    createEl("small", {
+      text: `${d.materialContributed ?? 0} shared item(s), ${d.upvotesEarned ?? 0} upvote(s), ${d.deadlinesConfirmed ?? 0} of ${d.deadlinesTotal ?? 0} deadlines confirmed, ${d.quizAttempts ?? 0} quiz attempt(s).`,
+    }),
+  ];
+  if ((d.weakTopicsCarried || []).length) {
+    reportChildren.push(
+      createEl("small", { text: `Weak topics carried forward: ${d.weakTopicsCarried.join(", ")}` })
+    );
+  }
+  for (const suggestion of d.carryForwardSuggestions || []) {
+    reportChildren.push(
+      createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+        createEl("a", { text: suggestion.label, attrs: { href: safeHref(suggestion.href, "dashboard.html") } }),
+        createEl("button", {
+          className: "btn btn-ghost",
+          text: "Dismiss",
+          dataset: { dismissSuggestion: suggestion.id },
+        }),
+      ])
+    );
+  }
+  reportChildren.push(
+    createEl("label", {}, [
+      createEl("input", {
+        attrs: { id: "report-publish", type: "checkbox", checked: Boolean(report.publishHighlights) },
+      }),
+      " Publish highlights on my profile (opt-in)",
+    ]),
+    createEl("label", {}, [
+      "Highlight visibility ",
+      createEl("select", { className: "select", attrs: { id: "report-visibility" } }, [
+        createOption("private", "Only me", report.visibility === "private"),
+        createOption("university", "My university only", report.visibility === "university"),
+        createOption("public", "Everyone", report.visibility === "public"),
+      ]),
+    ])
+  );
+  el.replaceChildren(
+    createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, reportChildren)
+  );
   el.querySelectorAll("[data-dismiss-suggestion]").forEach((b) =>
     b.addEventListener("click", async () => {
       try {
@@ -297,15 +419,33 @@ async function loadSafety() {
   const blocksRes = blocksResult.status === "fulfilled" ? blocksResult.value : { blocks: [] };
   const reportsRes = reportsResult.status === "fulfilled" ? reportsResult.value : { reports: [] };
   const blocksEl = document.getElementById("blocked-list");
-  blocksEl.innerHTML = (blocksRes.blocks || []).length
-    ? blocksRes.blocks.map((b) => `
-        <div class="nav-actions" style="justify-content:space-between;">
-          <span>${escapeHtml(b.name)} <small style="color:var(--muted)">${escapeHtml(b.uniName || "")}</small></span>
-          <button class="btn btn-ghost" data-unblock="${escapeHtml(b.targetUid)}">Unblock</button>
-        </div>`).join("")
-    : `<p class="status-text">You have not blocked anyone. Blocking takes effect immediately and can be undone here.</p>`;
+  if ((blocksRes.blocks || []).length) {
+    blocksEl.replaceChildren(
+      ...blocksRes.blocks.map((b) =>
+        createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+          createEl("span", {}, [
+            `${b.name} `,
+            createEl("small", { text: b.uniName || "", style: { color: "var(--muted)" } }),
+          ]),
+          createEl("button", { className: "btn btn-ghost", text: "Unblock", dataset: { unblock: b.targetUid } }),
+        ])
+      )
+    );
+  } else {
+    blocksEl.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "You have not blocked anyone. Blocking takes effect immediately and can be undone here.",
+      })
+    );
+  }
   if (blocksResult.status === "rejected") {
-    blocksEl.innerHTML = `<p class="status-text status-error">Could not load blocked students: ${escapeHtml(blocksResult.reason?.message || "request failed")}.</p>`;
+    blocksEl.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not load blocked students: ${blocksResult.reason?.message || "request failed"}.`,
+      })
+    );
   }
   blocksEl.querySelectorAll("[data-unblock]").forEach((b) =>
     b.addEventListener("click", async () => {
@@ -316,12 +456,32 @@ async function loadSafety() {
       } catch (err) { showToast(err.message, "error"); }
     }));
   const reportsEl = document.getElementById("my-reports");
-  reportsEl.innerHTML = (reportsRes.reports || []).length
-    ? reportsRes.reports.map((r) => `
-        <p class="status-text">${escapeHtml(r.targetType)} report, ${escapeHtml(r.category)}: ${escapeHtml(r.status)}${r.responseDueAt ? `, review aimed by ${escapeHtml(String(r.responseDueAt).slice(0, 10))}` : ""}</p>`).join("")
-    : reportsResult.status === "rejected"
-      ? `<p class="status-text status-error">Could not load your reports: ${escapeHtml(reportsResult.reason?.message || "request failed")}.</p>`
-      : `<p class="status-text">No reports yet. ${escapeHtml(reportsRes.responseExpectation || "")}</p>`;
+  if ((reportsRes.reports || []).length) {
+    reportsEl.replaceChildren(
+      ...reportsRes.reports.map((r) =>
+        createEl("p", {
+          className: "status-text",
+          text:
+            `${r.targetType} report, ${r.category}: ${r.status}` +
+            (r.responseDueAt ? `, review aimed by ${String(r.responseDueAt).slice(0, 10)}` : ""),
+        })
+      )
+    );
+  } else if (reportsResult.status === "rejected") {
+    reportsEl.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not load your reports: ${reportsResult.reason?.message || "request failed"}.`,
+      })
+    );
+  } else {
+    reportsEl.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: `No reports yet. ${reportsRes.responseExpectation || ""}`,
+      })
+    );
+  }
 }
 
 async function init() {
@@ -335,10 +495,11 @@ async function init() {
   document.getElementById("profile-badge").textContent = `${p.uniName} • ${p.role}`;
   document.getElementById("profile-name").textContent = p.name || p.email;
   document.getElementById("profile-meta").textContent = `${p.degree} • Semester ${p.semester} • Section ${p.sectionName}`;
-  document.getElementById("profile-stats").innerHTML = `
-    <span class="pill">Vault items: ${escapeHtml(stats.vaultItems ?? 0)}</span>
-    <span class="pill">Feed posts: ${escapeHtml(stats.posts ?? 0)}</span>
-    <span class="pill">Reputation: ${escapeHtml(p.reputation ?? 0)}</span>`;
+  document.getElementById("profile-stats").replaceChildren(
+    createEl("span", { className: "pill", text: `Vault items: ${stats.vaultItems ?? 0}` }),
+    createEl("span", { className: "pill", text: `Feed posts: ${stats.posts ?? 0}` }),
+    createEl("span", { className: "pill", text: `Reputation: ${p.reputation ?? 0}` })
+  );
   document.getElementById("p-name").value = p.name || "";
   document.getElementById("p-skills").value = (p.skills || []).join(", ");
   document.getElementById("p-interests").value = (p.interests || []).join(", ");
@@ -410,15 +571,34 @@ async function init() {
         method: "POST", body: JSON.stringify(rolloverPayload()),
       });
       const el = document.getElementById("rollover-preview");
-      el.innerHTML = `
-        <div class="card stack" style="background:var(--bg);">
-          <strong>Archive preview: semester ${escapeHtml(rolloverPreview.currentSemester)} to ${escapeHtml(rolloverPreview.newSemester)}</strong>
-          <small>${escapeHtml(rolloverPreview.archive.deadlineCount)} old deadline(s), ${escapeHtml(rolloverPreview.archive.vaultItemCount)} vault item(s), ${escapeHtml(rolloverPreview.archive.groupCount)} group(s) will be archived read-only. Nothing is deleted. Undo is available for ${escapeHtml(rolloverPreview.undoWindowDays)} days.</small>
-          <ul>${(rolloverPreview.consequences || []).map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>
-          ${(rolloverPreview.archive.unresolvedConflicts || []).length
-            ? `<p class="status-text">Unresolved conflicts: ${rolloverPreview.archive.unresolvedConflicts.map((c) => escapeHtml(c.title)).join(", ")}. ${rolloverPreview.requiresConflictHandover ? "As outgoing CR you must resolve or hand over each with a note; confirming will ask for the note." : ""}</p>`
-            : ""}
-        </div>`;
+      const previewChildren = [
+        createEl("strong", {
+          text: `Archive preview: semester ${rolloverPreview.currentSemester} to ${rolloverPreview.newSemester}`,
+        }),
+        createEl("small", {
+          text: `${rolloverPreview.archive.deadlineCount} old deadline(s), ${rolloverPreview.archive.vaultItemCount} vault item(s), ${rolloverPreview.archive.groupCount} group(s) will be archived read-only. Nothing is deleted. Undo is available for ${rolloverPreview.undoWindowDays} days.`,
+        }),
+        createEl(
+          "ul",
+          {},
+          (rolloverPreview.consequences || []).map((c) => createEl("li", { text: c }))
+        ),
+      ];
+      if ((rolloverPreview.archive.unresolvedConflicts || []).length) {
+        previewChildren.push(
+          createEl("p", {
+            className: "status-text",
+            text:
+              `Unresolved conflicts: ${rolloverPreview.archive.unresolvedConflicts.map((c) => c.title).join(", ")}. ` +
+              (rolloverPreview.requiresConflictHandover
+                ? "As outgoing CR you must resolve or hand over each with a note; confirming will ask for the note."
+                : ""),
+          })
+        );
+      }
+      el.replaceChildren(
+        createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, previewChildren)
+      );
       document.getElementById("roll-confirm-btn").disabled = false;
     } catch (err) { showToast(err.message, "error"); }
   });
@@ -530,26 +710,36 @@ async function initAcademic(profile) {
 
   const catalog = await apiFetch(`/api/tenants/${encodeURIComponent(profile.uniId)}/catalog`);
   const degrees = catalog.university?.degrees || [profile.degree];
-  degreeSelect.innerHTML = degrees
-    .map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`)
-    .join("");
+  degreeSelect.replaceChildren(...degrees.map((d) => createOption(d, d)));
   degreeSelect.value = degrees.includes(profile.degree) ? profile.degree : degrees[0];
   semesterSelect.value = String(Math.min(8, Math.max(1, profile.semester || 1)));
 
   const enrolled = new Set(profile.courses || []);
   const courses = catalog.courses || [];
-  coursesList.innerHTML = courses.length
-    ? courses
-        .map(
-          (c) => `
-            <label class="course-check">
-              <input type="checkbox" name="a-courseIds" value="${escapeHtml(c.id)}" ${enrolled.has(c.id) ? "checked" : ""} />
-              <span><strong>${escapeHtml(c.code)}</strong> - ${escapeHtml(c.title)}<br />
-              <small>Sem ${escapeHtml(c.semester ?? "-")} - ${escapeHtml(c.department ?? "")}</small></span>
-            </label>`
-        )
-        .join("")
-    : `<p class="status-text">No preloaded courses yet for this campus. Add yours below.</p>`;
+  if (courses.length) {
+    coursesList.replaceChildren(
+      ...courses.map((c) =>
+        createEl("label", { className: "course-check" }, [
+          createEl("input", {
+            attrs: { type: "checkbox", name: "a-courseIds", value: c.id, checked: enrolled.has(c.id) },
+          }),
+          createEl("span", {}, [
+            createEl("strong", { text: c.code }),
+            ` - ${c.title}`,
+            createEl("br"),
+            createEl("small", { text: `Sem ${c.semester ?? "-"} - ${c.department ?? ""}` }),
+          ]),
+        ])
+      )
+    );
+  } else {
+    coursesList.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "No preloaded courses yet for this campus. Add yours below.",
+      })
+    );
+  }
 
   function selectedCourseIds() {
     return Array.from(document.querySelectorAll('input[name="a-courseIds"]:checked')).map(
@@ -591,7 +781,7 @@ async function initAcademic(profile) {
       );
     }
     lines.push("Your Vault, groups, and profile visibility do not change.");
-    consequencesEl.innerHTML = lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("");
+    consequencesEl.replaceChildren(...lines.map((l) => createEl("li", { text: l })));
   }
 
   picker = createSectionPicker(document.getElementById("a-section-picker"), {
@@ -619,12 +809,19 @@ async function initAcademic(profile) {
 
   const customList = document.getElementById("a-custom-courses-list");
   function renderCustom() {
-    customList.innerHTML = customCourses
-      .map(
-        (c, idx) =>
-          `<span class="pill">${escapeHtml(c.code)} - ${escapeHtml(c.title)} <button type="button" data-idx="${idx}" class="pill-remove" aria-label="Remove ${escapeHtml(c.code)}">x</button></span>`
+    customList.replaceChildren(
+      ...customCourses.map((c, idx) =>
+        createEl("span", { className: "pill" }, [
+          `${c.code} - ${c.title} `,
+          createEl("button", {
+            className: "pill-remove",
+            text: "x",
+            attrs: { type: "button", "aria-label": `Remove ${c.code}` },
+            dataset: { idx },
+          }),
+        ])
       )
-      .join("");
+    );
     customList.querySelectorAll("button[data-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         customCourses.splice(Number(btn.dataset.idx), 1);

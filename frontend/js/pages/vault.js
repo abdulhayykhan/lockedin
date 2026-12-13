@@ -1,7 +1,15 @@
 import { apiFetch } from "../lib/api.js";
 import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeExternalHref, showToast } from "../lib/ui.js";
+import {
+  bindTopbarActions,
+  createEl,
+  createOption,
+  initTheme,
+  reportAsyncError,
+  safeExternalHref,
+  showToast,
+} from "../lib/ui.js";
 import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
@@ -131,44 +139,78 @@ function treeButton(label, count, selection) {
   const { semester, courseId, week } = state.selected;
   const current =
     selection.semester === semester && selection.courseId === courseId && selection.week === week;
-  return `<button type="button" class="tree-btn" data-semester="${escapeHtml(selection.semester ?? "")}"
-    data-course="${selection.courseId === null ? "__all__" : escapeHtml(selection.courseId)}"
-    data-week="${escapeHtml(selection.week ?? "")}" ${current ? 'aria-current="true"' : ""}>
-    <span>${escapeHtml(label)}</span><span class="tree-count" aria-label="${escapeHtml(count)} item${count === 1 ? "" : "s"}">${escapeHtml(count)}</span>
-  </button>`;
+  return createEl(
+    "button",
+    {
+      className: "tree-btn",
+      attrs: { type: "button", "aria-current": current ? "true" : null },
+      dataset: {
+        semester: selection.semester ?? "",
+        course: selection.courseId === null ? "__all__" : selection.courseId,
+        week: selection.week ?? "",
+      },
+    },
+    [
+      createEl("span", { text: label }),
+      createEl("span", {
+        className: "tree-count",
+        text: count,
+        attrs: { "aria-label": `${count} item${count === 1 ? "" : "s"}` },
+      }),
+    ]
+  );
 }
 
 function renderTree() {
   const semesters = new Set([state.semester, ...state.items.map(semesterOf)].filter((s) => s != null));
   const sorted = [...semesters].sort((a, b) => b - a);
 
-  let html = `<ul><li>${treeButton("All material", state.items.length, { semester: null, courseId: null, week: null })}</li></ul>`;
+  const nodes = [
+    createEl("ul", {}, [
+      createEl("li", {}, [
+        treeButton("All material", state.items.length, { semester: null, courseId: null, week: null }),
+      ]),
+    ]),
+  ];
   for (const semester of sorted) {
     const semItems = state.items.filter((i) => semesterOf(i) === semester);
     // Enrolled courses first (catalog order), then any older courses found on items.
     const courseIds = new Set(semester === state.semester ? state.courses.map((c) => c.id) : []);
     semItems.forEach((i) => i.courseId && courseIds.add(i.courseId));
 
-    html += `<p class="tree-semester">Semester ${escapeHtml(semester)}</p><ul>`;
-    html += `<li>${treeButton("Everything this semester", semItems.length, { semester, courseId: null, week: null })}</li>`;
+    nodes.push(createEl("p", { className: "tree-semester", text: `Semester ${semester}` }));
+    const listItems = [
+      createEl("li", {}, [
+        treeButton("Everything this semester", semItems.length, { semester, courseId: null, week: null }),
+      ]),
+    ];
     for (const courseId of courseIds) {
       const courseItems = semItems.filter((i) => i.courseId === courseId);
       const weeks = [...new Set(courseItems.map((i) => i.week).filter(Boolean))].sort((a, b) => a - b);
-      html += `<li>${treeButton(courseLabel(courseId), courseItems.length, { semester, courseId, week: null })}`;
+      const courseLi = createEl("li", {}, [
+        treeButton(courseLabel(courseId), courseItems.length, { semester, courseId, week: null }),
+      ]);
       if (weeks.length) {
-        html += "<ul>";
-        for (const week of weeks) {
-          const count = courseItems.filter((i) => i.week === week).length;
-          html += `<li>${treeButton(`Week ${week}`, count, { semester, courseId, week })}</li>`;
-        }
-        html += "</ul>";
+        courseLi.appendChild(
+          createEl(
+            "ul",
+            {},
+            weeks.map((week) => {
+              const count = courseItems.filter((i) => i.week === week).length;
+              return createEl("li", {}, [treeButton(`Week ${week}`, count, { semester, courseId, week })]);
+            })
+          )
+        );
       }
-      html += "</li>";
+      listItems.push(courseLi);
     }
     const unsorted = semItems.filter((i) => !i.courseId).length;
-    html += `<li>${treeButton("Unsorted", unsorted, { semester, courseId: "", week: null })}</li></ul>`;
+    listItems.push(
+      createEl("li", {}, [treeButton("Unsorted", unsorted, { semester, courseId: "", week: null })])
+    );
+    nodes.push(createEl("ul", {}, listItems));
   }
-  el.tree.innerHTML = html;
+  el.tree.replaceChildren(...nodes);
 }
 
 el.tree.addEventListener("click", (event) => {
@@ -238,46 +280,72 @@ function itemRow(item) {
         day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
       })
     : "";
-  const statusPill =
-    item.status === "queued_retry"
-      ? `<span class="pill pill-warn">Queued for retry${retryWhen ? `, next try ${escapeHtml(retryWhen)}` : ""}</span>
-         <button type="button" class="btn btn-secondary btn-small" data-retry-ingest="${escapeHtml(item.id)}">Retry now</button>`
-      : item.status === "needs_review"
-        ? `<span class="pill pill-warn">Needs review</span>`
-        : item.status === "processing"
-          ? `<span class="pill">Processing</span>`
-          : "";
-  const tags = (item.tags || []).map((t) => `<span class="pill">#${escapeHtml(t)}</span>`).join("");
+  const pills = [];
+  if (item.status === "queued_retry") {
+    pills.push(
+      createEl("span", {
+        className: "pill pill-warn",
+        text: `Queued for retry${retryWhen ? `, next try ${retryWhen}` : ""}`,
+      }),
+      createEl("button", {
+        className: "btn btn-secondary btn-small",
+        text: "Retry now",
+        attrs: { type: "button" },
+        dataset: { retryIngest: item.id },
+      })
+    );
+  } else if (item.status === "needs_review") {
+    pills.push(createEl("span", { className: "pill pill-warn", text: "Needs review" }));
+  } else if (item.status === "processing") {
+    pills.push(createEl("span", { className: "pill", text: "Processing" }));
+  }
   const visibilityLabel =
     item.visibility === "section"
       ? "Shared with section"
       : item.visibility === "university" || item.visibility === "public"
         ? "Shared with university"
         : "Private";
-  const trust = [
-    item.pinned ? `<span class="pill">Pinned by CR</span>` : "",
-    `<span class="pill">${visibilityLabel}</span>`,
-    item.contributorName
-      ? `<span class="pill">${item.visibility === "private" ? "Added by" : "Shared by"} ${escapeHtml(item.contributorName)}</span>`
-      : "",
-    item.semester ? `<span class="pill">Semester ${escapeHtml(item.semester)}</span>` : "",
-    item.kind === "link" && item.linkStatus === "reference_only"
-      ? `<span class="pill pill-warn">Reference only, not read by the tutor</span>`
-      : item.kind === "link" && item.linkStatus === "fetched"
-        ? `<span class="pill">Link read and summarized</span>`
-        : "",
-  ].join("");
+  if (item.pinned) pills.push(createEl("span", { className: "pill", text: "Pinned by CR" }));
+  pills.push(createEl("span", { className: "pill", text: visibilityLabel }));
+  if (item.contributorName) {
+    pills.push(
+      createEl("span", {
+        className: "pill",
+        text: `${item.visibility === "private" ? "Added by" : "Shared by"} ${item.contributorName}`,
+      })
+    );
+  }
+  if (item.semester) pills.push(createEl("span", { className: "pill", text: `Semester ${item.semester}` }));
+  if (item.kind === "link" && item.linkStatus === "reference_only") {
+    pills.push(
+      createEl("span", { className: "pill pill-warn", text: "Reference only, not read by the tutor" })
+    );
+  } else if (item.kind === "link" && item.linkStatus === "fetched") {
+    pills.push(createEl("span", { className: "pill", text: "Link read and summarized" }));
+  }
+  for (const tag of item.tags || []) {
+    pills.push(createEl("span", { className: "pill", text: `#${tag}` }));
+  }
   const kind = item.kind === "file" ? formatBytes(item.sizeBytes) : item.kind === "link" ? "Link" : "Note";
-  return `<li class="vault-item" data-id="${escapeHtml(item.id)}">
-    <h3 class="vault-item-title"><button type="button" data-open="${escapeHtml(item.id)}">${escapeHtml(item.title || "Untitled")}</button></h3>
-    <div class="vault-item-meta">${escapeHtml(filedInLabel(item))} · ${escapeHtml(category)} · ${escapeHtml(kind)} · ${escapeHtml(formatDate(item.createdAt))}</div>
-    <div class="pill-list">${statusPill}${trust}${tags}</div>
-  </li>`;
+  return createEl("li", { className: "vault-item", dataset: { id: item.id } }, [
+    createEl("h3", { className: "vault-item-title" }, [
+      createEl("button", {
+        text: item.title || "Untitled",
+        attrs: { type: "button" },
+        dataset: { open: item.id },
+      }),
+    ]),
+    createEl("div", {
+      className: "vault-item-meta",
+      text: `${filedInLabel(item)} · ${category} · ${kind} · ${formatDate(item.createdAt)}`,
+    }),
+    createEl("div", { className: "pill-list" }, pills),
+  ]);
 }
 
 function renderList() {
   const items = itemsInSelection();
-  el.itemsList.innerHTML = items.map(itemRow).join("");
+  el.itemsList.replaceChildren(...items.map(itemRow));
   el.itemsEmpty.hidden = items.length > 0;
   el.itemsCount.textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
 }
@@ -331,10 +399,14 @@ function upsertItem(item) {
 }
 
 function addPending(label) {
-  const li = document.createElement("li");
-  li.className = "vault-item is-pending";
-  li.innerHTML = `<h3 class="vault-item-title">${escapeHtml(label)}</h3>
-    <div class="vault-item-meta" role="status">Uploading and filing… the Organizer is reading it.</div>`;
+  const li = createEl("li", { className: "vault-item is-pending" }, [
+    createEl("h3", { className: "vault-item-title", text: label }),
+    createEl("div", {
+      className: "vault-item-meta",
+      text: "Uploading and filing… the Organizer is reading it.",
+      attrs: { role: "status" },
+    }),
+  ]);
   el.pendingList.appendChild(li);
   return () => li.remove();
 }
@@ -361,10 +433,20 @@ function showUploadNextSteps(result) {
   text.textContent = hasDigest
     ? `Filed in ${result.filedIn}. Your summary and flashcards are ready, or study it with the tutor and a quiz.`
     : `Filed in ${result.filedIn}. Open it to check it, or study it with the tutor and a quiz.`;
-  actions.innerHTML = `
-    <button type="button" class="btn btn-primary" data-upload-open="${escapeHtml(item.id)}">${hasDigest ? "See summary and flashcards" : "Open item"}</button>
-    <a class="btn btn-secondary" href="study.html${courseQuery}">Ask the tutor</a>
-    <a class="btn btn-secondary" href="study.html${courseQuery}${courseQuery ? "&" : "?"}action=quiz">Make a quiz</a>`;
+  actions.replaceChildren(
+    createEl("button", {
+      className: "btn btn-primary",
+      text: hasDigest ? "See summary and flashcards" : "Open item",
+      attrs: { type: "button" },
+      dataset: { uploadOpen: item.id },
+    }),
+    createEl("a", { className: "btn btn-secondary", text: "Ask the tutor", attrs: { href: `study.html${courseQuery}` } }),
+    createEl("a", {
+      className: "btn btn-secondary",
+      text: "Make a quiz",
+      attrs: { href: `study.html${courseQuery}${courseQuery ? "&" : "?"}action=quiz` },
+    })
+  );
   panel.hidden = false;
   actions.querySelector("[data-upload-open]")?.addEventListener("click", () => openItem(item.id));
 }
@@ -505,52 +587,95 @@ el.noteForm.addEventListener("submit", (event) => {
 // ------------------------------------------------------------------ details dialog
 
 function list(items) {
-  return `<ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
+  return createEl("ul", {}, items.map((i) => createEl("li", { text: i })));
 }
 
 function renderOutline(outline) {
   const parts = [];
   const instructor = outline.instructor || {};
   const info = [instructor.name, instructor.email, instructor.office, instructor.officeHours].filter(Boolean);
-  if (info.length) parts.push(`<p><strong>Instructor:</strong> ${escapeHtml(info.join(" · "))}</p>`);
+  if (info.length) {
+    parts.push(createEl("p", {}, [createEl("strong", { text: "Instructor:" }), ` ${info.join(" · ")}`]));
+  }
   if (outline.weeklyTopics?.length) {
-    parts.push(`<table class="outline-table"><caption class="sr-only">Weekly topics</caption>
-      <thead><tr><th scope="col">Week</th><th scope="col">Topic</th></tr></thead><tbody>
-      ${outline.weeklyTopics.map((w) => `<tr><td>${escapeHtml(w.week)}</td><td>${escapeHtml(w.topic)}</td></tr>`).join("")}
-      </tbody></table>`);
+    parts.push(
+      createEl("table", { className: "outline-table" }, [
+        createEl("caption", { className: "sr-only", text: "Weekly topics" }),
+        createEl("thead", {}, [
+          createEl("tr", {}, [
+            createEl("th", { text: "Week", attrs: { scope: "col" } }),
+            createEl("th", { text: "Topic", attrs: { scope: "col" } }),
+          ]),
+        ]),
+        createEl(
+          "tbody",
+          {},
+          outline.weeklyTopics.map((w) =>
+            createEl("tr", {}, [createEl("td", { text: w.week }), createEl("td", { text: w.topic })])
+          )
+        ),
+      ])
+    );
   }
   if (outline.gradingWeights?.length) {
-    parts.push(`<h4>Grading</h4>${list(outline.gradingWeights.map((g) => `${g.component}: ${g.weightPct}%`))}`);
+    parts.push(
+      createEl("h4", { text: "Grading" }),
+      list(outline.gradingWeights.map((g) => `${g.component}: ${g.weightPct}%`))
+    );
   }
   if (outline.assessments?.length) {
-    parts.push(`<h4>Assessments</h4>${list(
-      outline.assessments.map((a) =>
-        [a.title, a.date || (a.week ? `week ${a.week}` : "date not stated"), a.weightPct != null ? `${a.weightPct}%` : ""]
-          .filter(Boolean)
-          .join(", ")
+    parts.push(
+      createEl("h4", { text: "Assessments" }),
+      list(
+        outline.assessments.map((a) =>
+          [a.title, a.date || (a.week ? `week ${a.week}` : "date not stated"), a.weightPct != null ? `${a.weightPct}%` : ""]
+            .filter(Boolean)
+            .join(", ")
+        )
       )
-    )}`);
+    );
   }
-  return parts.length
-    ? `<section class="stack"><h3 class="vault-subtitle">Course outline (Outline Parser)</h3>${parts.join("")}</section>`
-    : "";
+  if (!parts.length) return null;
+  return createEl("section", { className: "stack" }, [
+    createEl("h3", { className: "vault-subtitle", text: "Course outline (Outline Parser)" }),
+    ...parts,
+  ]);
 }
 
 function renderDigest(item) {
-  let html = "";
+  const sections = [];
   if (item.summary) {
-    html += `<section class="stack"><h3 class="vault-subtitle">Summary (Lecture Digest)</h3><p>${escapeHtml(item.summary)}</p>`;
-    if (item.keyPoints?.length) html += `<h4>Key points</h4>${list(item.keyPoints)}`;
-    html += "</section>";
+    const children = [
+      createEl("h3", { className: "vault-subtitle", text: "Summary (Lecture Digest)" }),
+      createEl("p", { text: item.summary }),
+    ];
+    if (item.keyPoints?.length) {
+      children.push(createEl("h4", { text: "Key points" }), list(item.keyPoints));
+    }
+    sections.push(createEl("section", { className: "stack" }, children));
   }
   if (item.flashcards?.length) {
-    html += `<section class="stack"><h3 class="vault-subtitle">Flashcards</h3><div class="flashcards">
-      ${item.flashcards
-        .map((f) => `<details><summary>${escapeHtml(f.question)}</summary><p>${escapeHtml(f.answer)}</p></details>`)
-        .join("")}</div></section>`;
+    sections.push(
+      createEl("section", { className: "stack" }, [
+        createEl("h3", { className: "vault-subtitle", text: "Flashcards" }),
+        createEl(
+          "div",
+          { className: "flashcards" },
+          item.flashcards.map((f) =>
+            createEl("details", {}, [
+              createEl("summary", { text: f.question }),
+              createEl("p", { text: f.answer }),
+            ])
+          )
+        ),
+      ])
+    );
   }
-  if (item.outline) html += renderOutline(item.outline);
-  return html;
+  if (item.outline) {
+    const outlineSection = renderOutline(item.outline);
+    if (outlineSection) sections.push(outlineSection);
+  }
+  return sections;
 }
 
 async function renderPreview(item) {
@@ -617,15 +742,15 @@ async function renderPreview(item) {
 }
 
 function fillMoveForm(item) {
-  el.moveCourse.innerHTML =
-    `<option value="">Unsorted</option>` +
-    state.courses
-      .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(`${c.code} ${c.title}`)}</option>`)
-      .join("");
+  el.moveCourse.replaceChildren(
+    createOption("", "Unsorted"),
+    ...state.courses.map((c) => createOption(c.id, `${c.code} ${c.title}`))
+  );
   el.moveCourse.value = state.courses.some((c) => c.id === item.courseId) ? item.courseId : "";
-  el.moveWeek.innerHTML =
-    `<option value="">No week</option>` +
-    Array.from({ length: MAX_WEEK }, (_, i) => `<option value="${i + 1}">Week ${i + 1}</option>`).join("");
+  el.moveWeek.replaceChildren(
+    createOption("", "No week"),
+    ...Array.from({ length: MAX_WEEK }, (_, i) => createOption(i + 1, `Week ${i + 1}`))
+  );
   el.moveWeek.value = item.week ? String(item.week) : "";
   el.moveTitle.value = item.title || "";
 }
@@ -656,9 +781,9 @@ function fillVisibilityForm(item) {
   const sectionSelect = document.getElementById("visibility-section");
   const matching = state.sections.filter((s) => !item.courseId || s.courseId === item.courseId);
   const options = matching.length ? matching : state.sections;
-  sectionSelect.innerHTML = options
-    .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(sectionOptionLabel(s))}</option>`)
-    .join("");
+  sectionSelect.replaceChildren(
+    ...options.map((s) => createOption(s.id, sectionOptionLabel(s)))
+  );
   if (item.sectionId && options.some((s) => s.id === item.sectionId)) {
     sectionSelect.value = item.sectionId;
   }
@@ -709,7 +834,7 @@ function openItem(itemId) {
     bits.push(`queued for retry${item.ingestRetry?.nextRetryAt ? `, next try ${new Date(item.ingestRetry.nextRetryAt).toLocaleString()}` : ""}`);
   }
   el.dialogMeta.textContent = bits.filter(Boolean).join(" · ");
-  el.dialogDigest.innerHTML = renderDigest(item);
+  el.dialogDigest.replaceChildren(...renderDigest(item));
   fillVisibilityForm(item);
   fillMoveForm(item);
   el.dialog.showModal();
@@ -719,7 +844,7 @@ function openItem(itemId) {
 document.getElementById("dialog-close").addEventListener("click", () => el.dialog.close());
 el.dialog.addEventListener("close", () => {
   state.openItemId = null;
-  el.dialogPreview.innerHTML = "";
+  el.dialogPreview.replaceChildren();
 });
 
 
@@ -847,7 +972,12 @@ async function init() {
     const itemParam = new URLSearchParams(window.location.search).get("item");
     if (itemParam && state.items.some((i) => i.id === itemParam)) openItem(itemParam);
   } catch (err) {
-    el.tree.innerHTML = `<p class="status-text status-error">Could not load your vault: ${escapeHtml(err.message)}</p>`;
+    el.tree.replaceChildren(
+      createEl("p", {
+        className: "status-text status-error",
+        text: `Could not load your vault: ${err.message}`,
+      })
+    );
   }
 }
 
@@ -909,26 +1039,63 @@ function initVaultSearch() {
     try {
       const res = await apiFetch(`/api/vault/search?q=${encodeURIComponent(q)}&includeArchive=${includeArchive}`);
       const groups = res.groups || [];
-      results.innerHTML = `
-        <p class="status-text">${escapeHtml(res.ordering || "")}</p>
-        ${groups.length
-          ? groups.map((g) => {
-              const item = g.primary || {};
-              const excerpt = searchExcerpt(item, q);
-              const linkUrl = item.kind === "link" ? safeExternalHref(item.url, "") : "";
-              return `
-              <div class="card stack" style="background:var(--bg);">
-                <strong>${escapeHtml(item.title || "Untitled")}</strong>
-                <small>${escapeHtml(item.courseCode || item.courseId || "")}${item.semester ? `, semester ${escapeHtml(item.semester)}` : ""} • ${escapeHtml(item.visibility || "private")} • shared by ${escapeHtml((g.contributors || []).join(", ") || "you")}${g.duplicateCount ? ` • ${escapeHtml(g.duplicateCount)} older version(s) kept` : ""}</small>
-                ${excerpt ? `<p class="status-text">${escapeHtml(excerpt)}</p>` : ""}
-                <div class="nav-actions">
-                  <button class="btn btn-secondary btn-small" type="button" data-search-open="${escapeHtml(item.id)}">Open</button>
-                  ${item.kind === "file" ? `<button class="btn btn-ghost btn-small" type="button" data-search-download="${escapeHtml(item.id)}">Download</button>` : ""}
-                  ${linkUrl ? `<a class="btn btn-ghost btn-small" href="${escapeHtml(linkUrl)}" target="_blank" rel="noopener noreferrer">Open link</a>` : ""}
-                </div>
-              </div>`;
-            }).join("")
-          : `<p class="status-text">No matches you can access. Private material from other students is never searched.</p>`}`;
+      const resultNodes = [createEl("p", { className: "status-text", text: res.ordering || "" })];
+      if (groups.length) {
+        for (const g of groups) {
+          const item = g.primary || {};
+          const excerpt = searchExcerpt(item, q);
+          const linkUrl = item.kind === "link" ? safeExternalHref(item.url, "") : "";
+          const actions = [
+            createEl("button", {
+              className: "btn btn-secondary btn-small",
+              text: "Open",
+              attrs: { type: "button" },
+              dataset: { searchOpen: item.id },
+            }),
+          ];
+          if (item.kind === "file") {
+            actions.push(
+              createEl("button", {
+                className: "btn btn-ghost btn-small",
+                text: "Download",
+                attrs: { type: "button" },
+                dataset: { searchDownload: item.id },
+              })
+            );
+          }
+          if (linkUrl) {
+            actions.push(
+              createEl("a", {
+                className: "btn btn-ghost btn-small",
+                text: "Open link",
+                attrs: { href: linkUrl, target: "_blank", rel: "noopener noreferrer" },
+              })
+            );
+          }
+          const children = [
+            createEl("strong", { text: item.title || "Untitled" }),
+            createEl("small", {
+              text:
+                `${item.courseCode || item.courseId || ""}${item.semester ? `, semester ${item.semester}` : ""} • ` +
+                `${item.visibility || "private"} • shared by ${(g.contributors || []).join(", ") || "you"}` +
+                `${g.duplicateCount ? ` • ${g.duplicateCount} older version(s) kept` : ""}`,
+            }),
+          ];
+          if (excerpt) children.push(createEl("p", { className: "status-text", text: excerpt }));
+          children.push(createEl("div", { className: "nav-actions" }, actions));
+          resultNodes.push(
+            createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, children)
+          );
+        }
+      } else {
+        resultNodes.push(
+          createEl("p", {
+            className: "status-text",
+            text: "No matches you can access. Private material from other students is never searched.",
+          })
+        );
+      }
+      results.replaceChildren(...resultNodes);
       const byId = new Map(groups.map((g) => [g.primary?.id, g.primary]));
       results.querySelectorAll("[data-search-open]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -946,7 +1113,12 @@ function initVaultSearch() {
         });
       });
     } catch (err) {
-      results.innerHTML = `<p class="status-text status-error">Search failed: ${escapeHtml(err.message)}. Try again.</p>`;
+      results.replaceChildren(
+        createEl("p", {
+          className: "status-text status-error",
+          text: `Search failed: ${err.message}. Try again.`,
+        })
+      );
     }
   });
 }

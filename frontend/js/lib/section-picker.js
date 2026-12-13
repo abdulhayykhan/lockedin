@@ -1,4 +1,4 @@
-import { escapeHtml } from "./ui.js";
+import { createEl } from "./ui.js";
 
 /**
  * Catalog-backed section picker shared by onboarding and Profile.
@@ -130,65 +130,131 @@ export function createSectionPicker(container, options) {
       if (!here.length) state.mode = "new";
     }
 
-    const existingOptions = here
-      .map(
-        (c) => `
-        <label class="course-check">
-          <input type="radio" name="${groupName}" value="${escapeHtml(c.sectionCode)}"
-            ${state.mode === "existing" && state.selectedCode === c.sectionCode ? "checked" : ""} />
-          <span><strong>${escapeHtml(c.name)}</strong><br />
-          <small>${memberLabel(c.memberCount)} already here. Shared deadlines and material reach this section.</small></span>
-        </label>`
-      )
-      .join("");
-
     const code = normalizeSectionCode(state.typedCode, degree, semester);
     const exact = state.mode === "new" && code ? exactMatch(code) : null;
     const near = state.mode === "new" && code && !exact ? nearMatches(code) : [];
     const newName = code ? cohortName(degree, semester, code) : "";
 
-    const nearHtml = near.length
-      ? `<p class="status-text status-error">Similar sections already exist. Check this is not a typo:</p>
-         <div class="pill-list">${near
-           .map(
-             (c) =>
-               `<button type="button" class="btn btn-secondary" data-use-cohort="${escapeHtml(c.sectionCode)}" data-use-semester="${escapeHtml(c.semester)}">Use ${escapeHtml(c.name)} (${memberLabel(c.memberCount)})</button>`
-           )
-           .join("")}</div>`
-      : "";
-    const exactHtml = exact
-      ? `<p class="status-text status-ok">${escapeHtml(exact.name)} already exists with ${memberLabel(exact.memberCount)}. You will join that section, no new section is created.</p>`
-      : "";
-
-    container.innerHTML = `
-      <div class="stack" role="radiogroup" aria-label="Your section">
-        ${here.length ? existingOptions : `<p class="status-text">No sections are listed yet for ${escapeHtml(degree)} semester ${escapeHtml(semester)}. You will create the first one below.</p>`}
-        <label class="course-check">
-          <input type="radio" name="${groupName}" value="__new__" ${state.mode === "new" ? "checked" : ""} />
-          <span><strong>My section is not listed</strong><br />
-          <small>Create a new section. Only do this if none of the sections above is yours.</small></span>
-        </label>
-        ${
-          state.mode === "new"
-            ? `<div class="form-field">
-                 <label for="${groupName}-code">New section code</label>
-                 <input id="${groupName}-code" class="input" type="text" maxlength="15"
-                   placeholder="A, B or ${escapeHtml(semester)}A" autocapitalize="characters"
-                   value="${escapeHtml(state.typedCode)}" />
-                 <p class="form-hint">Your section will be ${newName ? `<strong>${escapeHtml(newName)}</strong>` : "named from your degree, semester, and this code"}. Classmates must pick the same section to share deadlines and material with you.</p>
-               </div>
-               ${exactHtml}${nearHtml}
-               ${
-                 code && !exact
-                   ? `<label class="course-check">
-                        <input type="checkbox" id="${groupName}-confirm" ${state.confirmed ? "checked" : ""} />
-                        <span>Create new section <strong>${escapeHtml(newName)}</strong>. I checked this is not a typo of a listed section.</span>
-                      </label>`
-                   : ""
-               }`
-            : ""
-        }
-      </div>`;
+    const children = [];
+    if (here.length) {
+      for (const c of here) {
+        children.push(
+          createEl("label", { className: "course-check" }, [
+            createEl("input", {
+              attrs: {
+                type: "radio",
+                name: groupName,
+                value: c.sectionCode,
+                checked: state.mode === "existing" && state.selectedCode === c.sectionCode,
+              },
+            }),
+            createEl("span", {}, [
+              createEl("strong", { text: c.name }),
+              createEl("br"),
+              createEl("small", {
+                text: `${memberLabel(c.memberCount)} already here. Shared deadlines and material reach this section.`,
+              }),
+            ]),
+          ])
+        );
+      }
+    } else {
+      children.push(
+        createEl("p", {
+          className: "status-text",
+          text: `No sections are listed yet for ${degree} semester ${semester}. You will create the first one below.`,
+        })
+      );
+    }
+    children.push(
+      createEl("label", { className: "course-check" }, [
+        createEl("input", {
+          attrs: { type: "radio", name: groupName, value: "__new__", checked: state.mode === "new" },
+        }),
+        createEl("span", {}, [
+          createEl("strong", { text: "My section is not listed" }),
+          createEl("br"),
+          createEl("small", {
+            text: "Create a new section. Only do this if none of the sections above is yours.",
+          }),
+        ]),
+      ])
+    );
+    if (state.mode === "new") {
+      const codeInput = createEl("input", {
+        className: "input",
+        attrs: {
+          id: `${groupName}-code`,
+          type: "text",
+          maxlength: "15",
+          placeholder: `A, B or ${semester}A`,
+          autocapitalize: "characters",
+        },
+      });
+      codeInput.value = state.typedCode;
+      children.push(
+        createEl("div", { className: "form-field" }, [
+          createEl("label", { text: "New section code", attrs: { for: `${groupName}-code` } }),
+          codeInput,
+          createEl("p", { className: "form-hint" }, [
+            "Your section will be ",
+            newName
+              ? createEl("strong", { text: newName })
+              : "named from your degree, semester, and this code",
+            ". Classmates must pick the same section to share deadlines and material with you.",
+          ]),
+        ])
+      );
+      if (exact) {
+        children.push(
+          createEl("p", {
+            className: "status-text status-ok",
+            text: `${exact.name} already exists with ${memberLabel(exact.memberCount)}. You will join that section, no new section is created.`,
+          })
+        );
+      }
+      if (near.length) {
+        children.push(
+          createEl("p", {
+            className: "status-text status-error",
+            text: "Similar sections already exist. Check this is not a typo:",
+          }),
+          createEl(
+            "div",
+            { className: "pill-list" },
+            near.map((c) =>
+              createEl("button", {
+                className: "btn btn-secondary",
+                text: `Use ${c.name} (${memberLabel(c.memberCount)})`,
+                attrs: { type: "button" },
+                dataset: { useCohort: c.sectionCode, useSemester: c.semester },
+              })
+            )
+          )
+        );
+      }
+      if (code && !exact) {
+        children.push(
+          createEl("label", { className: "course-check" }, [
+            createEl("input", {
+              attrs: { type: "checkbox", id: `${groupName}-confirm`, checked: state.confirmed },
+            }),
+            createEl("span", {}, [
+              "Create new section ",
+              createEl("strong", { text: newName }),
+              ". I checked this is not a typo of a listed section.",
+            ]),
+          ])
+        );
+      }
+    }
+    container.replaceChildren(
+      createEl(
+        "div",
+        { className: "stack", attrs: { role: "radiogroup", "aria-label": "Your section" } },
+        children
+      )
+    );
 
     container.querySelectorAll(`input[name="${groupName}"]`).forEach((radio) => {
       radio.addEventListener("change", () => {

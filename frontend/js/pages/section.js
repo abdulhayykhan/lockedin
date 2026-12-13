@@ -1,7 +1,15 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindSafetyActions, safetyButtons } from "../lib/safety.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeExternalHref, showToast } from "../lib/ui.js";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js";
+import {
+  bindTopbarActions,
+  createEl,
+  createOption,
+  initTheme,
+  reportAsyncError,
+  safeExternalHref,
+  showToast,
+} from "../lib/ui.js";
 
 initTheme();
 bindTopbarActions();
@@ -28,40 +36,98 @@ async function loadCrPanel(section) {
     const cohortId = cohortOf(section.id, section.courseId);
     const cohort = (res.cohorts || []).find((c) => c.cohortId === cohortId);
     if (!cohort) {
-      crPanel.innerHTML = section.crName
-        ? `<p class="status-text">Your CR is <strong>${escapeHtml(section.crName)}</strong>.</p>`
-        : `<p class="status-text">This section has no CR yet.</p>`;
+      crPanel.replaceChildren(
+        section.crName
+          ? createEl("p", { className: "status-text" }, [
+              "Your CR is ",
+              createEl("strong", { text: section.crName }),
+              ".",
+            ])
+          : createEl("p", { className: "status-text", text: "This section has no CR yet." })
+      );
       return;
     }
     const claims = cohort.claims || [];
-    crPanel.innerHTML = `
-      <div class="card stack" style="background:var(--bg);">
-        <strong>Class representative (CR)</strong>
-        ${cohort.crUid
-          ? `<p class="status-text">Your CR is <strong>${escapeHtml(cohort.crName || "a classmate")}</strong>${cohort.isCr ? " (you)" : ""}. The CR publishes confirmed deadlines and pins material.</p>`
-          : `<p class="status-text">This section has no CR yet. ${escapeHtml(cohort.howItWorks)}</p>`}
-        ${claims.map((claim) => `
-          <div class="nav-actions" style="justify-content:space-between;">
-            <span>${escapeHtml(claim.claimantName)} claimed CR (${escapeHtml(claim.approvals)} of ${escapeHtml(claim.approvalsRequired)} approvals)</span>
-            ${claim.isMine
-              ? `<button class="btn btn-ghost" data-cr-withdraw="${escapeHtml(claim.id)}">Withdraw claim</button>`
-              : claim.approvedByMe
-                ? `<span class="badge">You approved</span>`
-                : `<button class="btn btn-primary" data-cr-approve="${escapeHtml(claim.id)}">Approve as CR</button>`}
-          </div>`).join("")}
-        <div class="nav-actions">
-          ${cohort.canClaim ? `<button class="btn btn-secondary" data-cr-claim="${escapeHtml(cohort.cohortId)}">Claim CR role</button>` : ""}
-          ${cohort.isCr ? `<button class="btn btn-ghost" data-cr-resign="${escapeHtml(cohort.cohortId)}">Resign as CR</button>` : ""}
-        </div>
-        ${cohort.isCr ? `<div class="stack" data-cr-transfer>
-          <label for="cr-transfer-target">Hand over CR to a classmate</label>
-          <div class="nav-actions">
-            <select id="cr-transfer-target" class="select" style="flex:1"><option value="">Loading classmates…</option></select>
-            <button class="btn btn-secondary" type="button" data-cr-transfer-btn disabled>Transfer CR</button>
-          </div>
-          <p class="status-text">Transfer takes effect immediately. Only classmates in this section can receive it.</p>
-        </div>` : ""}
-      </div>`;
+    const crChildren = [
+      createEl("strong", { text: "Class representative (CR)" }),
+      cohort.crUid
+        ? createEl("p", { className: "status-text" }, [
+            "Your CR is ",
+            createEl("strong", { text: cohort.crName || "a classmate" }),
+            `${cohort.isCr ? " (you)" : ""}. The CR publishes confirmed deadlines and pins material.`,
+          ])
+        : createEl("p", {
+            className: "status-text",
+            text: `This section has no CR yet. ${cohort.howItWorks}`,
+          }),
+    ];
+    for (const claim of claims) {
+      crChildren.push(
+        createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+          createEl("span", {
+            text: `${claim.claimantName} claimed CR (${claim.approvals} of ${claim.approvalsRequired} approvals)`,
+          }),
+          claim.isMine
+            ? createEl("button", {
+                className: "btn btn-ghost",
+                text: "Withdraw claim",
+                dataset: { crWithdraw: claim.id },
+              })
+            : claim.approvedByMe
+              ? createEl("span", { className: "badge", text: "You approved" })
+              : createEl("button", {
+                  className: "btn btn-primary",
+                  text: "Approve as CR",
+                  dataset: { crApprove: claim.id },
+                }),
+        ])
+      );
+    }
+    crChildren.push(
+      createEl("div", { className: "nav-actions" }, [
+        cohort.canClaim
+          ? createEl("button", {
+              className: "btn btn-secondary",
+              text: "Claim CR role",
+              dataset: { crClaim: cohort.cohortId },
+            })
+          : null,
+        cohort.isCr
+          ? createEl("button", {
+              className: "btn btn-ghost",
+              text: "Resign as CR",
+              dataset: { crResign: cohort.cohortId },
+            })
+          : null,
+      ])
+    );
+    if (cohort.isCr) {
+      crChildren.push(
+        createEl("div", { className: "stack", dataset: { crTransfer: "" } }, [
+          createEl("label", { text: "Hand over CR to a classmate", attrs: { for: "cr-transfer-target" } }),
+          createEl("div", { className: "nav-actions" }, [
+            createEl(
+              "select",
+              { className: "select", style: { flex: "1" }, attrs: { id: "cr-transfer-target" } },
+              [createOption("", "Loading classmates…")]
+            ),
+            createEl("button", {
+              className: "btn btn-secondary",
+              text: "Transfer CR",
+              attrs: { type: "button", disabled: true },
+              dataset: { crTransferBtn: "" },
+            }),
+          ]),
+          createEl("p", {
+            className: "status-text",
+            text: "Transfer takes effect immediately. Only classmates in this section can receive it.",
+          }),
+        ])
+      );
+    }
+    crPanel.replaceChildren(
+      createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, crChildren)
+    );
     crPanel.querySelectorAll("[data-cr-claim]").forEach((b) =>
       b.addEventListener("click", async () => {
         try {
@@ -100,7 +166,17 @@ async function loadCrPanel(section) {
       }));
     if (cohort.isCr) bindCrTransfer(section, cohort, claims).catch(reportAsyncError);
   } catch (err) {
-    crPanel.innerHTML = `<p class="status-text status-error">CR status unavailable: ${escapeHtml(err.message)}. <button class="btn btn-secondary btn-small" type="button" data-cr-retry>Try again</button></p>`;
+    crPanel.replaceChildren(
+      createEl("p", { className: "status-text status-error" }, [
+        `CR status unavailable: ${err.message}. `,
+        createEl("button", {
+          className: "btn btn-secondary btn-small",
+          text: "Try again",
+          attrs: { type: "button" },
+          dataset: { crRetry: "" },
+        }),
+      ])
+    );
     crPanel.querySelector("[data-cr-retry]")?.addEventListener("click", () => {
       loadSection(sectionSelect.value).catch(reportAsyncError);
     });
@@ -139,7 +215,7 @@ async function bindCrTransfer(section, cohort, claims) {
     // Claimants above may still be enough; the empty state explains.
   }
   if (!candidates.size) {
-    select.innerHTML = `<option value="">No named classmates available yet</option>`;
+    select.replaceChildren(createOption("", "No named classmates available yet"));
     select.disabled = true;
     btn.disabled = true;
     const note = document.createElement("p");
@@ -195,46 +271,108 @@ async function loadSection(sectionId) {
   await loadCrPanel(sec);
 
   const shared = res.sharedItems || [];
-  sharedItemsEl.innerHTML = shared.length
-    ? shared.map((item) => `
-            <div class="card" style="background: var(--bg);">
-              <div class="nav-actions" style="justify-content: space-between;">
-                <strong>${escapeHtml(item.title)}</strong>
-                <span class="badge">${escapeHtml(item.category || "material")}</span>
-              </div>
-              <div class="pill-list">
-                ${item.pinned ? `<span class="pill">Pinned by CR</span>` : ""}
-                <span class="pill">${item.visibility === "section" ? "Shared with section" : "Shared with university"}</span>
-                ${item.contributorName ? `<span class="pill">Shared by ${escapeHtml(item.contributorName)}</span>` : ""}
-                ${item.linkStatus === "reference_only" ? `<span class="pill">Reference-only link</span>` : ""}
-                ${item.semester ? `<span class="pill">Semester ${escapeHtml(item.semester)}</span>` : ""}
-              </div>
-              <small style="color:var(--muted)">${escapeHtml(item.summary || item.linkSummary || "")}</small>
-              <div class="nav-actions" style="margin-top:0.5rem;">
-                ${
-                  item.kind === "link" && item.url
-                    ? `<a class="btn btn-secondary" href="${escapeHtml(safeExternalHref(item.url))}" target="_blank" rel="noopener noreferrer">Open link</a>`
-                    : item.kind === "note"
-                      ? `<button class="btn btn-secondary" data-open-note="${escapeHtml(item.id)}">Read note</button>`
-                      : `<button class="btn btn-secondary" data-open-item="${escapeHtml(item.id)}">Open</button>
-                         <button class="btn btn-ghost" data-download-item="${escapeHtml(item.id)}">Download</button>`
-                }
-              </div>
-              <div data-note-body="${escapeHtml(item.id)}" hidden>
-                <p style="margin:0.4rem 0; white-space:pre-wrap;">${escapeHtml(item.text || item.summary || "")}</p>
-              </div>
-              <div class="nav-actions" style="margin-top:0.5rem;">${safetyButtons({ targetType: "vault_item", targetId: item.id, authorUid: item.uid, currentUid: ctx.user.uid })}</div>
-              ${
-                isCr && !readOnly
-                  ? `<div style="margin-top:0.5rem;"><button class="btn btn-ghost" data-pin-id="${escapeHtml(item.id)}" data-pinned="${item.pinned ? "false" : "true"}">${item.pinned ? "Unpin" : "Pin"}</button></div>`
-                  : ""
-              }
-            </div>
-          `
-        )
-        .join("")
-    : `<p class="status-text">No shared material yet. <a href="vault.html">Add a file to your Vault</a> and share it with your section, or check back after a classmate shares.</p>`;
-
+  if (shared.length) {
+    sharedItemsEl.replaceChildren(
+      ...shared.map((item) => {
+        const pills = [];
+        if (item.pinned) pills.push(createEl("span", { className: "pill", text: "Pinned by CR" }));
+        pills.push(
+          createEl("span", {
+            className: "pill",
+            text: item.visibility === "section" ? "Shared with section" : "Shared with university",
+          })
+        );
+        if (item.contributorName) {
+          pills.push(createEl("span", { className: "pill", text: `Shared by ${item.contributorName}` }));
+        }
+        if (item.linkStatus === "reference_only") {
+          pills.push(createEl("span", { className: "pill", text: "Reference-only link" }));
+        }
+        if (item.semester) {
+          pills.push(createEl("span", { className: "pill", text: `Semester ${item.semester}` }));
+        }
+        const actions =
+          item.kind === "link" && item.url
+            ? [
+                createEl("a", {
+                  className: "btn btn-secondary",
+                  text: "Open link",
+                  attrs: {
+                    href: safeExternalHref(item.url),
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                  },
+                }),
+              ]
+            : item.kind === "note"
+              ? [
+                  createEl("button", {
+                    className: "btn btn-secondary",
+                    text: "Read note",
+                    dataset: { openNote: item.id },
+                  }),
+                ]
+              : [
+                  createEl("button", {
+                    className: "btn btn-secondary",
+                    text: "Open",
+                    dataset: { openItem: item.id },
+                  }),
+                  createEl("button", {
+                    className: "btn btn-ghost",
+                    text: "Download",
+                    dataset: { downloadItem: item.id },
+                  }),
+                ];
+        const children = [
+          createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+            createEl("strong", { text: item.title }),
+            createEl("span", { className: "badge", text: item.category || "material" }),
+          ]),
+          createEl("div", { className: "pill-list" }, pills),
+          createEl("small", {
+            text: item.summary || item.linkSummary || "",
+            style: { color: "var(--muted)" },
+          }),
+          createEl("div", { className: "nav-actions", style: { marginTop: "0.5rem" } }, actions),
+          createEl("div", { attrs: { hidden: true }, dataset: { noteBody: item.id } }, [
+            createEl("p", {
+              text: item.text || item.summary || "",
+              style: { margin: "0.4rem 0", whiteSpace: "pre-wrap" },
+            }),
+          ]),
+          createEl("div", { className: "nav-actions", style: { marginTop: "0.5rem" } }, [
+            safetyButtonsElement({
+              targetType: "vault_item",
+              targetId: item.id,
+              authorUid: item.uid,
+              currentUid: ctx.user.uid,
+            }),
+          ]),
+        ];
+        if (isCr && !readOnly) {
+          children.push(
+            createEl("div", { style: { marginTop: "0.5rem" } }, [
+              createEl("button", {
+                className: "btn btn-ghost",
+                text: item.pinned ? "Unpin" : "Pin",
+                dataset: { pinId: item.id, pinned: item.pinned ? "false" : "true" },
+              }),
+            ])
+          );
+        }
+        return createEl("div", { className: "card", style: { background: "var(--bg)" } }, children);
+      })
+    );
+  } else {
+    sharedItemsEl.replaceChildren(
+      createEl("p", { className: "status-text" }, [
+        "No shared material yet. ",
+        createEl("a", { text: "Add a file to your Vault", attrs: { href: "vault.html" } }),
+        " and share it with your section, or check back after a classmate shares.",
+      ])
+    );
+  }
 
   async function signedUrl(itemId, download) {
     const res = await apiFetch(
@@ -300,30 +438,55 @@ async function loadSection(sectionId) {
   bindSafetyActions(sharedItemsEl, () => loadSection(sectionId));
 
   const notes = res.notes || [];
-  notesListEl.innerHTML = notes.length
-    ? notes.map((n) => `
-            <div class="card" style="background: var(--bg);">
-              <div class="nav-actions" style="justify-content: space-between;">
-                <strong>${escapeHtml(n.title)}</strong>
-                <span class="badge">${escapeHtml(n.topic)}</span>
-              </div>
-              <div class="pill-list">
-                ${n.pinned ? `<span class="pill">Pinned by CR</span>` : ""}
-                <span class="pill">Shared with section</span>
-                ${n.contributorName || n.authorName ? `<span class="pill">Shared by ${escapeHtml(n.contributorName || n.authorName)}</span>` : ""}
-              </div>
-              <p style="margin:0.4rem 0;">${escapeHtml(n.content)}</p>
-              <div class="nav-actions" style="justify-content: space-between;">
-                <small style="color:var(--muted)">${escapeHtml(n.topic || "")}</small>
-                <span class="nav-actions">
-                  <button class="btn btn-secondary" data-upvote-id="${escapeHtml(n.id)}" ${readOnly ? "disabled" : ""}>
-                    Upvote (${escapeHtml((n.upvotes || []).length)})
-                  </button>
-                  ${safetyButtons({ targetType: "section_note", targetId: n.id, authorUid: n.uid, currentUid: ctx.user.uid })}
-                </span>
-              </div>
-            </div>`).join("")
-    : `<p class="status-text">No shared notes yet. Share the first note above so your section can study from it.</p>`;
+  if (notes.length) {
+    notesListEl.replaceChildren(
+      ...notes.map((n) => {
+        const pills = [];
+        if (n.pinned) pills.push(createEl("span", { className: "pill", text: "Pinned by CR" }));
+        pills.push(createEl("span", { className: "pill", text: "Shared with section" }));
+        if (n.contributorName || n.authorName) {
+          pills.push(
+            createEl("span", {
+              className: "pill",
+              text: `Shared by ${n.contributorName || n.authorName}`,
+            })
+          );
+        }
+        return createEl("div", { className: "card", style: { background: "var(--bg)" } }, [
+          createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+            createEl("strong", { text: n.title }),
+            createEl("span", { className: "badge", text: n.topic }),
+          ]),
+          createEl("div", { className: "pill-list" }, pills),
+          createEl("p", { text: n.content, style: { margin: "0.4rem 0" } }),
+          createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+            createEl("small", { text: n.topic || "", style: { color: "var(--muted)" } }),
+            createEl("span", { className: "nav-actions" }, [
+              createEl("button", {
+                className: "btn btn-secondary",
+                text: `Upvote (${(n.upvotes || []).length})`,
+                attrs: { disabled: readOnly },
+                dataset: { upvoteId: n.id },
+              }),
+              safetyButtonsElement({
+                targetType: "section_note",
+                targetId: n.id,
+                authorUid: n.uid,
+                currentUid: ctx.user.uid,
+              }),
+            ]),
+          ]),
+        ]);
+      })
+    );
+  } else {
+    notesListEl.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "No shared notes yet. Share the first note above so your section can study from it.",
+      })
+    );
+  }
   notesListEl.querySelectorAll("[data-upvote-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       try {
@@ -342,16 +505,24 @@ async function init() {
   if (!ctx) return;
   const res = await apiFetch("/api/sections");
   const sections = res.sections || [];
-  sectionSelect.innerHTML = sections
-    .map(
-      (s) =>
-        `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name || s.id)} - ${escapeHtml(s.courseCode || s.courseId || "")} ${escapeHtml(s.courseTitle || "")} (${escapeHtml(s.memberCount ?? (s.members || []).length)} members)</option>`
+  sectionSelect.replaceChildren(
+    ...sections.map((s) =>
+      createOption(
+        s.id,
+        `${s.name || s.id} - ${s.courseCode || s.courseId || ""} ${s.courseTitle || ""} (${s.memberCount ?? (s.members || []).length} members)`
+      )
     )
-    .join("");
+  );
   if (!sections.length) {
     sectionMeta.textContent = "You have not joined a section yet. Add your courses and section in Profile.";
-    sharedItemsEl.innerHTML = `<p class="status-text">No section space yet. <a href="profile.html">Fix your academic details in Profile</a>.</p>`;
-    notesListEl.innerHTML = "";
+    sharedItemsEl.replaceChildren(
+      createEl("p", { className: "status-text" }, [
+        "No section space yet. ",
+        createEl("a", { text: "Fix your academic details in Profile", attrs: { href: "profile.html" } }),
+        ".",
+      ])
+    );
+    notesListEl.replaceChildren();
     return;
   }
   const wanted = new URLSearchParams(window.location.search).get("section");

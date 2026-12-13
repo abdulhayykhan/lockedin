@@ -1,6 +1,14 @@
 import { apiFetch } from "../lib/api.js";
 import { requireAuth } from "../lib/guard.js";
-import { bindTopbarActions, escapeHtml, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
+import {
+  bindTopbarActions,
+  createEl,
+  createOption,
+  initTheme,
+  reportAsyncError,
+  safeHref,
+  showToast,
+} from "../lib/ui.js";
 import { renderAiBudget } from "../lib/quota.js";
 
 initTheme();
@@ -36,7 +44,14 @@ function renderCoverageError(err) {
   coverageByCourse = new Map();
   summary.textContent = `Could not check your material coverage: ${err?.message || "request failed"}. The tutor may still work, but this check did not load.`;
   summary.className = "status-text status-error";
-  list.innerHTML = `<button class="btn btn-secondary btn-small" type="button" data-coverage-retry>Try again</button>`;
+  list.replaceChildren(
+    createEl("button", {
+      className: "btn btn-secondary btn-small",
+      text: "Try again",
+      attrs: { type: "button" },
+      dataset: { coverageRetry: "" },
+    })
+  );
   list.querySelector("[data-coverage-retry]")?.addEventListener("click", () => {
     loadCoverage().catch(reportAsyncError);
   });
@@ -59,21 +74,31 @@ function renderCoverage(coverage) {
   summary.textContent = coverage.totalCourses
     ? `${coverage.coursesWithMaterial} of ${coverage.totalCourses} courses have material. The tutor and quizzes answer from this material and show their sources.`
     : "Add your courses in Profile, then add material for them.";
-  list.innerHTML = (coverage.courses || [])
-    .map((c) => {
+  list.replaceChildren(
+    ...(coverage.courses || []).map((c) => {
       const weeks = c.weeksCovered?.length ? `, weeks ${c.weeksCovered.join(", ")}` : "";
       const detail = c.hasMaterial
         ? `${c.totalItems} item(s) you can study from (${c.ownItems} yours, ${c.sharedItems} shared)${weeks}.`
         : "No material yet, so answers and quizzes for this course have nothing to use.";
-      return `
-        <div class="source-chip">
-          <strong>${escapeHtml(c.code)} ${escapeHtml(c.title)}</strong>
-          <span class="badge">${c.hasMaterial ? `${escapeHtml(c.totalItems)} item(s)` : "No material yet"}</span><br />
-          <small style="color:var(--muted)">${escapeHtml(detail)}</small>
-          ${c.hasMaterial ? "" : `<br /><a href="vault.html">Upload material for ${escapeHtml(c.code)}</a>`}
-        </div>`;
+      const children = [
+        createEl("strong", { text: `${c.code} ${c.title}` }),
+        " ",
+        createEl("span", {
+          className: "badge",
+          text: c.hasMaterial ? `${c.totalItems} item(s)` : "No material yet",
+        }),
+        createEl("br"),
+        createEl("small", { text: detail, style: { color: "var(--muted)" } }),
+      ];
+      if (!c.hasMaterial) {
+        children.push(
+          createEl("br"),
+          createEl("a", { text: `Upload material for ${c.code}`, attrs: { href: "vault.html" } })
+        );
+      }
+      return createEl("div", { className: "source-chip" }, children);
     })
-    .join("");
+  );
 }
 
 function selectedCourseCoverage() {
@@ -95,36 +120,35 @@ function warnIfNoMaterial(action) {
 function renderQuiz(quiz) {
   activeQuiz = quiz;
   if (!quiz) {
-    quizStage.innerHTML = `<p class="status-text">Generate a quiz to test your understanding.</p>`;
+    quizStage.replaceChildren(
+      createEl("p", { className: "status-text", text: "Generate a quiz to test your understanding." })
+    );
     return;
   }
   const qs = quiz.questions || [];
-  quizStage.innerHTML = `
-    <div class="stack">
-      <strong>${escapeHtml(quiz.title)} (${qs.length} questions)</strong>
-      ${qs
-        .map(
-          (q, qIdx) => `
-          <div class="quiz-question">
-            <div><strong>Q${qIdx + 1}.</strong> ${escapeHtml(q.question)}</div>
-            ${(q.options || [])
-              .map(
-                (opt, oIdx) => `
-                <label class="quiz-option">
-                  <input type="radio" name="q_${qIdx}" value="${oIdx}" />
-                  <span>${escapeHtml(opt)}</span>
-                </label>
-              `
-              )
-              .join("")}
-          </div>
-        `
-        )
-        .join("")}
-      <button id="submit-quiz-btn" class="btn btn-primary" type="button">Submit &amp; Score Quiz</button>
-      <div id="quiz-result"></div>
-    </div>
-  `;
+  const children = [createEl("strong", { text: `${quiz.title} (${qs.length} questions)` })];
+  qs.forEach((q, qIdx) => {
+    children.push(
+      createEl("div", { className: "quiz-question" }, [
+        createEl("div", {}, [createEl("strong", { text: `Q${qIdx + 1}.` }), ` ${q.question}`]),
+        ...(q.options || []).map((opt, oIdx) =>
+          createEl("label", { className: "quiz-option" }, [
+            createEl("input", { attrs: { type: "radio", name: `q_${qIdx}`, value: oIdx } }),
+            createEl("span", { text: opt }),
+          ])
+        ),
+      ])
+    );
+  });
+  children.push(
+    createEl("button", {
+      className: "btn btn-primary",
+      text: "Submit & Score Quiz",
+      attrs: { id: "submit-quiz-btn", type: "button" },
+    }),
+    createEl("div", { attrs: { id: "quiz-result" } })
+  );
+  quizStage.replaceChildren(createEl("div", { className: "stack" }, children));
 
   document.getElementById("submit-quiz-btn")?.addEventListener("click", async () => {
     const answers = qs.map((_, qIdx) => {
@@ -138,12 +162,18 @@ function renderQuiz(quiz) {
       });
       const attempt = res.attempt;
       const resultEl = document.getElementById("quiz-result");
-      resultEl.innerHTML = `
-        <div class="card" style="background: var(--bg);">
-          <strong>Score: ${escapeHtml(attempt.correctCount)}/${escapeHtml(attempt.totalQuestions)} (${escapeHtml(attempt.scorePct)}%)</strong><br />
-          <small style="color: var(--muted);">Weak topics: ${escapeHtml((attempt.weakTopics || []).join(", ") || "None!")}</small>
-        </div>
-      `;
+      resultEl.replaceChildren(
+        createEl("div", { className: "card", style: { background: "var(--bg)" } }, [
+          createEl("strong", {
+            text: `Score: ${attempt.correctCount}/${attempt.totalQuestions} (${attempt.scorePct}%)`,
+          }),
+          createEl("br"),
+          createEl("small", {
+            text: `Weak topics: ${(attempt.weakTopics || []).join(", ") || "None!"}`,
+            style: { color: "var(--muted)" },
+          }),
+        ])
+      );
       showToast(`You scored ${attempt.scorePct}%`, "success");
       loadWeakTopics().catch(reportAsyncError);
     } catch (err) {
@@ -155,22 +185,44 @@ function renderQuiz(quiz) {
 function renderWeakTopics(courses) {
   const el = document.getElementById("weak-topics");
   if (!el) return;
-  el.innerHTML = courses.length
-    ? courses.map((course) => `
-        <div>
-          <strong>${escapeHtml(course.courseId)}</strong>
-          ${(course.topics || []).map((t) => `
-            <div class="nav-actions" style="justify-content: space-between;">
-              <span>${escapeHtml(t.topic)} <small>(${escapeHtml(t.misses)} miss${t.misses === 1 ? "" : "es"})</small></span>
-              <span>
-                <button type="button" class="btn btn-secondary btn-small"
-                  data-requiz-course="${escapeHtml(course.courseId)}"
-                  data-requiz-topic="${escapeHtml(t.topic)}">Re-quiz</button>
-                <a class="btn btn-ghost btn-small" href="${escapeHtml(safeHref(t.planHref, "study.html"))}">Plan</a>
-              </span>
-            </div>`).join("")}
-        </div>`).join("")
-    : `<p class="status-text">No weak topics yet. Make a quiz below and anything you miss will show up here.</p>`;
+  if (courses.length) {
+    el.replaceChildren(
+      ...courses.map((course) =>
+        createEl("div", {}, [
+          createEl("strong", { text: course.courseId }),
+          ...(course.topics || []).map((t) =>
+            createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+              createEl("span", {}, [
+                `${t.topic} `,
+                createEl("small", { text: `(${t.misses} miss${t.misses === 1 ? "" : "es"})` }),
+              ]),
+              createEl("span", {}, [
+                createEl("button", {
+                  className: "btn btn-secondary btn-small",
+                  text: "Re-quiz",
+                  attrs: { type: "button" },
+                  dataset: { requizCourse: course.courseId, requizTopic: t.topic },
+                }),
+                " ",
+                createEl("a", {
+                  className: "btn btn-ghost btn-small",
+                  text: "Plan",
+                  attrs: { href: safeHref(t.planHref, "study.html") },
+                }),
+              ]),
+            ])
+          ),
+        ])
+      )
+    );
+  } else {
+    el.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "No weak topics yet. Make a quiz below and anything you miss will show up here.",
+      })
+    );
+  }
   el.querySelectorAll("[data-requiz-topic]").forEach((btn) => {
     btn.addEventListener("click", () => {
       courseSelect.value = btn.dataset.requizCourse;
@@ -192,10 +244,12 @@ async function loadExamPlans() {
   const prefill = document.getElementById("exam-prefill");
   if (prefill) {
     const selected = prefill.value;
-    prefill.innerHTML = `<option value="">No confirmed exam selected</option>` +
-      confirmedExams.map((e) =>
-        `<option value="${escapeHtml(e.deadlineId)}">${escapeHtml(e.courseId)} ${escapeHtml(e.title)} (${escapeHtml(e.examDate)})</option>`
-      ).join("");
+    prefill.replaceChildren(
+      createOption("", "No confirmed exam selected"),
+      ...confirmedExams.map((e) =>
+        createOption(e.deadlineId, `${e.courseId} ${e.title} (${e.examDate})`)
+      )
+    );
     prefill.value = selected;
     document.getElementById("exam-prefill-help").textContent = confirmedExams.length
       ? "Picking one fills the course, title and date from the confirmed Calendar deadline."
@@ -203,38 +257,48 @@ async function loadExamPlans() {
   }
   const plans = res.examPlans || [];
   if (!plans.length) {
-    examPlansEl.innerHTML = `<p class="status-text">No exam prep plans yet. Pick a course above and make your revision plan.</p>`;
+    examPlansEl.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "No exam prep plans yet. Pick a course above and make your revision plan.",
+      })
+    );
     return;
   }
-  examPlansEl.innerHTML = plans
-    .map(
-      (p) => `
-        <div class="card stack" style="background: var(--bg);">
-          <div class="nav-actions" style="justify-content: space-between;">
-            <strong>${escapeHtml(p.courseLabel)}, ${escapeHtml(p.examTitle)}</strong>
-            <span class="badge">Exam: ${escapeHtml(p.examDate)}</span>
-          </div>
-          <p style="margin:0;color:var(--muted);">${escapeHtml(p.summary)}</p>
-          <p class="status-text">Revision progress: ${escapeHtml(p.completedDays ?? (p.revisionDays || []).filter((d) => d.done).length)} of ${escapeHtml(p.totalDays ?? (p.revisionDays || []).length)} day(s) done${p.deadlineId ? ", linked to a confirmed Calendar exam" : ""}.</p>
-          <div class="stack">
-            ${(p.revisionDays || [])
-              .map(
-                (d) => `
-                <label class="task">
-                  <input type="checkbox" data-revision-plan="${escapeHtml(p.id)}" data-revision-day="${escapeHtml(d.day)}" ${d.done ? "checked" : ""} />
-                  <span class="task-text">
-                    <strong>Day ${escapeHtml(d.day)} (${escapeHtml(d.date)}): ${escapeHtml(d.focusTopic)}</strong>
-                    <small>${escapeHtml((d.activities || []).join(", "))}</small>
-                  </span>
-                </label>
-              `
-              )
-              .join("")}
-          </div>
-        </div>
-      `
+  examPlansEl.replaceChildren(
+    ...plans.map((p) =>
+      createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
+        createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
+          createEl("strong", { text: `${p.courseLabel}, ${p.examTitle}` }),
+          createEl("span", { className: "badge", text: `Exam: ${p.examDate}` }),
+        ]),
+        createEl("p", { text: p.summary, style: { margin: "0", color: "var(--muted)" } }),
+        createEl("p", {
+          className: "status-text",
+          text:
+            `Revision progress: ${p.completedDays ?? (p.revisionDays || []).filter((d) => d.done).length} of ` +
+            `${p.totalDays ?? (p.revisionDays || []).length} day(s) done` +
+            `${p.deadlineId ? ", linked to a confirmed Calendar exam" : ""}.`,
+        }),
+        createEl(
+          "div",
+          { className: "stack" },
+          (p.revisionDays || []).map((d) =>
+            createEl("label", { className: "task" }, [
+              createEl("input", {
+                attrs: { type: "checkbox", checked: Boolean(d.done) },
+                dataset: { revisionPlan: p.id, revisionDay: d.day },
+              }),
+              createEl("span", { className: "task-text" }, [
+                createEl("strong", { text: `Day ${d.day} (${d.date}): ${d.focusTopic}` }),
+                createEl("small", { text: (d.activities || []).join(", ") }),
+              ]),
+            ])
+          )
+        ),
+      ])
     )
-    .join("");
+  );
   examPlansEl.querySelectorAll("[data-revision-plan]").forEach((cb) => {
     cb.addEventListener("change", async () => {
       const planId = cb.dataset.revisionPlan;
@@ -261,9 +325,10 @@ async function init() {
   if (!ctx) return;
 
   const courses = ctx.profile.courses || [];
-  courseSelect.innerHTML =
-    `<option value="">All enrolled courses</option>` +
-    courses.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  courseSelect.replaceChildren(
+    createOption("", "All enrolled courses"),
+    ...courses.map((c) => createOption(c, c))
+  );
   const params = new URLSearchParams(window.location.search);
   const preselect = params.get("course");
   if (preselect && courses.includes(preselect)) courseSelect.value = preselect;
@@ -287,13 +352,33 @@ async function init() {
   if (quizResult.status === "fulfilled") {
     renderQuiz((quizResult.value.quizzes || [])[0] || null);
   } else {
-    quizStage.innerHTML = `<p class="status-text status-error">Could not load your quizzes: ${escapeHtml(quizResult.reason?.message || "request failed")}. <button class="btn btn-secondary btn-small" type="button" data-quiz-retry>Try again</button></p>`;
+    quizStage.replaceChildren(
+      createEl("p", { className: "status-text status-error" }, [
+        `Could not load your quizzes: ${quizResult.reason?.message || "request failed"}. `,
+        createEl("button", {
+          className: "btn btn-secondary btn-small",
+          text: "Try again",
+          attrs: { type: "button" },
+          dataset: { quizRetry: "" },
+        }),
+      ])
+    );
     quizStage.querySelector("[data-quiz-retry]")?.addEventListener("click", () => {
       init().catch(reportAsyncError);
     });
   }
   if (plansResult.status === "rejected") {
-    examPlansEl.innerHTML = `<p class="status-text status-error">Could not load your revision plans: ${escapeHtml(plansResult.reason?.message || "request failed")}. <button class="btn btn-secondary btn-small" type="button" data-plans-retry>Try again</button></p>`;
+    examPlansEl.replaceChildren(
+      createEl("p", { className: "status-text status-error" }, [
+        `Could not load your revision plans: ${plansResult.reason?.message || "request failed"}. `,
+        createEl("button", {
+          className: "btn btn-secondary btn-small",
+          text: "Try again",
+          attrs: { type: "button" },
+          dataset: { plansRetry: "" },
+        }),
+      ])
+    );
     examPlansEl.querySelector("[data-plans-retry]")?.addEventListener("click", () => {
       loadExamPlans().catch(reportAsyncError);
     });
@@ -318,15 +403,44 @@ tutorForm?.addEventListener("submit", async (e) => {
     });
     tutorResponse.classList.remove("hidden");
     tutorAnswer.textContent = res.answer;
-    tutorSources.innerHTML = (res.sources || []).length
-      ? `<strong>Sources:</strong>` +
-        res.sources
-          .map(
-            (s) =>
-              `<div class="source-chip"><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.courseId || "")}${s.week ? ` • Week ${escapeHtml(s.week)}` : ""})<br /><span class="pill-list"><span class="pill">Source</span>${s.contributorName && s.visibility !== "private" ? `<span class="pill">Shared by ${escapeHtml(s.contributorName)}</span>` : ""}<span class="pill">${s.visibility === "section" ? "Shared with section" : s.visibility === "university" || s.visibility === "public" ? "Shared with university" : "Your material"}</span></span><br /><small style="color:var(--muted)">${escapeHtml(s.excerpt)}</small></div>`
-          )
-          .join("")
-      : `<small class="status-text">No specific vault sources matched. <a href="vault.html">Add material</a> for this course and ask again.</small>`;
+    if ((res.sources || []).length) {
+      tutorSources.replaceChildren(
+        createEl("strong", { text: "Sources:" }),
+        ...res.sources.map((s) => {
+          const pills = [createEl("span", { className: "pill", text: "Source" })];
+          if (s.contributorName && s.visibility !== "private") {
+            pills.push(createEl("span", { className: "pill", text: `Shared by ${s.contributorName}` }));
+          }
+          pills.push(
+            createEl("span", {
+              className: "pill",
+              text:
+                s.visibility === "section"
+                  ? "Shared with section"
+                  : s.visibility === "university" || s.visibility === "public"
+                    ? "Shared with university"
+                    : "Your material",
+            })
+          );
+          return createEl("div", { className: "source-chip" }, [
+            createEl("strong", { text: s.title }),
+            ` (${s.courseId || ""}${s.week ? ` • Week ${s.week}` : ""})`,
+            createEl("br"),
+            createEl("span", { className: "pill-list" }, pills),
+            createEl("br"),
+            createEl("small", { text: s.excerpt, style: { color: "var(--muted)" } }),
+          ]);
+        })
+      );
+    } else {
+      tutorSources.replaceChildren(
+        createEl("small", { className: "status-text" }, [
+          "No specific vault sources matched. ",
+          createEl("a", { text: "Add material", attrs: { href: "vault.html" } }),
+          " for this course and ask again.",
+        ])
+      );
+    }
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -420,39 +534,74 @@ function renderAssistantKeyStatus(status) {
     ? `Your ${status.providerLabel || status.provider} key ending ${status.last4} (${status.model}) answers first. If it fails, lockedin platform AI is the fallback. Usage counts against your provider account.`
     : "lockedin platform AI answers. Connect your own key in Profile to use your provider quota first.";
   if (assistantPrompts && status.suggestedPrompts) {
-    assistantPrompts.innerHTML = status.suggestedPrompts
-      .map((prompt) => `<button type="button" class="btn btn-secondary btn-small" data-assistant-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}</button>`)
-      .join("");
-    assistantPrompts.querySelectorAll("[data-assistant-prompt]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        assistantInput.value = btn.dataset.assistantPrompt;
-        assistantInput.focus();
-      });
-    });
+    renderAssistantPrompts(status.suggestedPrompts);
   }
+}
+
+function renderAssistantPrompts(prompts) {
+  if (!assistantPrompts) return;
+  assistantPrompts.replaceChildren(
+    ...prompts.map((prompt) =>
+      createEl("button", {
+        className: "btn btn-secondary btn-small",
+        text: prompt,
+        attrs: { type: "button" },
+        dataset: { assistantPrompt: prompt },
+      })
+    )
+  );
+  assistantPrompts.querySelectorAll("[data-assistant-prompt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      assistantInput.value = btn.dataset.assistantPrompt;
+      assistantInput.focus();
+    });
+  });
 }
 
 function renderAssistantMessages(messages) {
   if (!assistantMessages) return;
   if (!messages?.length) {
-    assistantMessages.innerHTML = `<p class="status-text">Ask about your material, deadlines or what to study first.</p>`;
+    assistantMessages.replaceChildren(
+      createEl("p", {
+        className: "status-text",
+        text: "Ask about your material, deadlines or what to study first.",
+      })
+    );
     return;
   }
-  assistantMessages.innerHTML = messages
-    .map((m) => {
-      const sources = (m.sources || [])
-        .map(
-          (s) =>
-            `<div class="source-chip"><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.courseId || "")}${s.week ? `, Week ${escapeHtml(s.week)}` : ""})<br /><small>${escapeHtml(s.excerpt || "")}</small></div>`
-        )
-        .join("");
-      const badge =
-        m.role === "assistant" && m.llmSource
-          ? `<br /><span class="pill">${escapeHtml(llmSourceLabel(m.llmSource, m.llmProvider, m.llmModel))}</span>`
-          : "";
-      return `<div class="assistant-message ${m.role === "user" ? "is-user" : "is-assistant"}"><strong>${m.role === "user" ? "You" : "Assistant"}</strong><br />${escapeHtml(m.content)}${badge}${sources}</div>`;
+  assistantMessages.replaceChildren(
+    ...messages.map((m) => {
+      const children = [
+        createEl("strong", { text: m.role === "user" ? "You" : "Assistant" }),
+        createEl("br"),
+        String(m.content ?? ""),
+      ];
+      if (m.role === "assistant" && m.llmSource) {
+        children.push(
+          createEl("br"),
+          createEl("span", {
+            className: "pill",
+            text: llmSourceLabel(m.llmSource, m.llmProvider, m.llmModel),
+          })
+        );
+      }
+      for (const src of m.sources || []) {
+        children.push(
+          createEl("div", { className: "source-chip" }, [
+            createEl("strong", { text: src.title }),
+            ` (${src.courseId || ""}${src.week ? `, Week ${src.week}` : ""})`,
+            createEl("br"),
+            createEl("small", { text: src.excerpt || "" }),
+          ])
+        );
+      }
+      return createEl(
+        "div",
+        { className: `assistant-message ${m.role === "user" ? "is-user" : "is-assistant"}` },
+        children
+      );
     })
-    .join("");
+  );
   assistantMessages.scrollTop = assistantMessages.scrollHeight;
 }
 
@@ -465,14 +614,12 @@ async function loadAssistantConversations(selectId = assistantConversationId) {
     showToast(`Could not load assistant conversations: ${err.message}`, "error");
     res = { conversations: [] };
   }
-  assistantConversations.innerHTML =
-    `<option value="">New conversation</option>` +
-    (res.conversations || [])
-      .map(
-        (c) =>
-          `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)} (${escapeHtml(c.messageCount)} messages)</option>`
-      )
-      .join("");
+  assistantConversations.replaceChildren(
+    createOption("", "New conversation"),
+    ...(res.conversations || []).map((c) =>
+      createOption(c.id, `${c.title} (${c.messageCount} messages)`)
+    )
+  );
   assistantConversations.value = selectId || "";
   assistantDelete.disabled = !assistantConversations.value;
 }
@@ -543,7 +690,7 @@ assistantForm?.addEventListener("submit", async (e) => {
   const pending = document.createElement("div");
   pending.className = "assistant-message is-user";
   pending.textContent = message;
-  if (assistantMessages.querySelector(".status-text")) assistantMessages.innerHTML = "";
+  if (assistantMessages.querySelector(".status-text")) assistantMessages.replaceChildren();
   assistantMessages.appendChild(pending);
   try {
     const res = await apiFetch("/api/assistant/chat", {
@@ -558,17 +705,8 @@ assistantForm?.addEventListener("submit", async (e) => {
     assistantConversationId = res.conversationId;
     assistantInput.value = "";
     renderAssistantKeyStatus(res.keyStatus);
-    const followUps = (res.suggestedFollowUps || [])
-      .map((prompt) => `<button type="button" class="btn btn-secondary btn-small" data-assistant-prompt="${escapeHtml(prompt)}">${escapeHtml(prompt)}</button>`)
-      .join("");
-    if (followUps && assistantPrompts) {
-      assistantPrompts.innerHTML = followUps;
-      assistantPrompts.querySelectorAll("[data-assistant-prompt]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          assistantInput.value = btn.dataset.assistantPrompt;
-          assistantInput.focus();
-        });
-      });
+    if ((res.suggestedFollowUps || []).length && assistantPrompts) {
+      renderAssistantPrompts(res.suggestedFollowUps);
     }
     const saved = await apiFetch(`/api/assistant/conversations/${encodeURIComponent(assistantConversationId)}`);
     renderAssistantMessages(saved.conversation.messages || []);

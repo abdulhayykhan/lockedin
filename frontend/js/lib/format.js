@@ -1,5 +1,5 @@
 // Shared, plain-language formatting for deadlines and plans.
-import { createEl, escapeHtml } from "./ui.js";
+import { createEl } from "./ui.js";
 
 export const STATUS_LABELS = {
   confirmed: "Confirmed",
@@ -35,11 +35,6 @@ export function formatDue(dueAt) {
   };
 }
 
-export function statusPill(status) {
-  const s = Object.hasOwn(STATUS_LABELS, status) ? status : "unconfirmed";
-  return `<span class="status-pill status-${escapeHtml(s)}">${escapeHtml(STATUS_LABELS[s])}</span>`;
-}
-
 const SOURCE_LABELS = {
   cr: "From CR",
   student: "From a classmate",
@@ -57,25 +52,9 @@ export function deadlineTrustLabels(d) {
   return labels;
 }
 
-/** Calendar date block plus title, course and status; `extra` is trusted markup built by the caller with escapeHtml on every server value. */
-export function deadlineRow(d, extra = "") {
-  const due = formatDue(d.dueAt);
-  return `
-    <li class="deadline-row">
-      <span class="date-block" aria-hidden="true"><b>${escapeHtml(due.day)}</b>${escapeHtml(due.month)}</span>
-      <span class="deadline-text">
-        <strong>${escapeHtml(d.title)}</strong>
-        <small>${escapeHtml([d.courseId, typeLabel(d.type), due.when].filter(Boolean).join(", "))}</small>
-        ${d.status ? statusPill(d.status) : ""}
-        ${deadlineTrustLabels(d).length ? `<span class="pill-list">${deadlineTrustLabels(d).map((label) => `<span class="pill">${escapeHtml(label)}</span>`).join("")}</span>` : ""}
-        ${extra}
-      </span>
-    </li>`;
-}
-
 /**
- * Same deadline row as deadlineRow, built as DOM nodes so server values are
- * only ever text. `extraNodes` are elements built by the caller the same way.
+ * Deadline row built as DOM nodes so server values are only ever text.
+ * `extraNodes` are elements built by the caller the same way.
  */
 export function deadlineRowElement(d, extraNodes = []) {
   const due = formatDue(d.dueAt);
