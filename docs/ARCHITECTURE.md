@@ -9,7 +9,7 @@ How lockedin is built and how its parts fit together in production. This documen
 | Document | `docs/ARCHITECTURE.md`, lockedin system architecture |
 | Version | 1.1 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin production system: webapp frontend, FastAPI backend, agent team, Firebase data layer |
 | Last updated | 2026-12-11 |
 
@@ -84,7 +84,7 @@ flowchart TB
     end
     subgraph Vercel["Vercel Hobby, Mumbai bom1"]
         API["FastAPI backend<br/>auth, tenancy, rate limits"]
-        AGENTS["Google ADK agent team<br/>14 agents, schema-validated"]
+        AGENTS["Google ADK agent team<br/>15 agents, schema-validated"]
         API --> AGENTS
     end
     subgraph Firebase["Firebase Spark, asia-south1"]
@@ -114,7 +114,7 @@ flowchart TB
 | :--- | :--- | :--- | :--- |
 | Frontend | Vanilla HTML, CSS, JavaScript ES modules, Firebase JS SDK from CDN | All student screens: Home, Vault, Calendar, Study Studio, Section Space, Groups, Feed, People, Rooms, Profile, Activity. Mobile-first shell, light and dark themes | Live |
 | Backend API | Python, FastAPI, Pydantic validation | Authentication checks, tenancy, authorization, business rules, agent dispatch, rate limiting | Live |
-| Agent runtime | Google ADK with schema-validated outputs | 14 implemented agents: 13 language-model agents plus deterministic Section Sync, coordinated by an Orchestrator | Live |
+| Agent runtime | Google ADK with schema-validated outputs | 15 implemented agents: 14 language-model agents plus deterministic Section Sync, coordinated by an Orchestrator | Live |
 | Identity | Firebase Auth plus one-time codes by email | Verified university email sign-in; optional password for return visits | Live |
 | Database | Firestore, `asia-south1` | Tenant-isolated application data and 768-dimension study vectors | Live |
 | File storage | Supabase Storage, private bucket | Tenant-scoped uploaded files, signed direct browser uploads, 30 MB cap, identical files stored once by content hash | Live |
@@ -123,7 +123,7 @@ flowchart TB
 | Email delivery | Brevo SMTP | One-time sign-in codes that reach strict university inboxes | Live |
 | Hosting | Vercel Hobby, functions in `bom1`, scheduled jobs | Same-origin frontend and backend, daily planner and reminder jobs | Live |
 | Share link | Firebase Hosting redirect | `lockedin-khi.web.app` redirects to the Vercel primary | Live |
-| Quality gate | 126 backend tests, continuous integration, pinned dependencies | Predictable production behavior on every change | Live |
+| Quality gate | the backend test suite, continuous integration, pinned dependencies | Predictable production behavior on every change | Live |
 
 Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning such as tutoring, planning, and exam prep. Gemini 3.5 Flash-Lite handles fast, high-volume work such as filing, digests, deadline extraction, quizzes, matching, and moderation.
 
@@ -210,7 +210,7 @@ Free tiers do not guarantee uptime. The honest failure mode is pause, not bill, 
 | Attribute | Current posture | Evidence or limit |
 | :--- | :--- | :--- |
 | Security | Strong for pilot scale | Verified identity, tenant isolation, no direct client writes, fail-closed moderation, explicit CORS allowlist |
-| Correctness | Guarded | Pydantic validation on requests and agent outputs, 126 backend tests, continuous integration, pinned dependencies |
+| Correctness | Guarded | Pydantic validation on requests and agent outputs, the backend test suite, continuous integration, pinned dependencies |
 | Scalability | Pilot scale | One section to a department of active students fits free quotas; beyond that, quotas bind before code does |
 | Reliability | Honest limits | No uptime guarantee on free tiers; quota exhaustion pauses features; AI fallback reduces provider risk |
 | Observability | Gap | Activity log covers agent runs; no error monitoring, alerting, or usage dashboards yet |
@@ -254,7 +254,7 @@ Free tiers do not guarantee uptime. The honest failure mode is pause, not bill, 
 | :--- | :--- |
 | [User Guide](USER-GUIDE.md) | Student-facing guide to using lockedin |
 | [Product Requirements](PRD.md) | Problem, vision, personas, modules, pilot strategy, and scope |
-| [AI Agents](AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [AI Agents](AI-AGENTS.md) | All 36 specified agents and the 15 implemented |
 | [Design](DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
 
 ## 15. Change log

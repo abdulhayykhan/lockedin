@@ -7,7 +7,7 @@ The complete flow reference for lockedin: every user journey from discovery to s
 | Field | Detail |
 | :--- | :--- |
 | Document | `docs/USER-FLOWS.md`, lockedin user flow reference and flow fix plan |
-| Version | 1.1 |
+| Version | 1.3 |
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
@@ -32,7 +32,7 @@ Where a document and the shipped code disagree, this document follows the code a
 | Convention | Meaning |
 | :--- | :--- |
 | Current | Implemented and reachable in the shipped frontend and backend today |
-| Target | Planned behavior. Not live. Not live. Fixes shipped on 2026-12-13 are marked Shipped in section 23, not Target |
+| Target | Planned behavior. Not live. Fixes shipped on 2026-12-13 are marked Shipped in section 23, not Target |
 | Actor | The person or role performing the flow |
 | Entry | The screen, control, or event that starts the flow |
 | Decision | A branch the user, the system, or an agent must resolve inside the flow |
@@ -85,10 +85,10 @@ lockedin is a mobile-first web app for verified Karachi university students. The
 | :--- | :--- | :--- |
 | Visitor | Anyone on the public landing page | Read the pitch, supported universities, privacy summary, and FAQ; start sign-in |
 | Student | Verified student who finished onboarding | Vault, Calendar, Study, Section Space, Groups, People, Feed, Rooms, Profile, Activity |
-| Class Representative (CR) | Student with the `cr` role, or the recorded `crUid` of a section | Everything a Student can do, plus publish deadlines as confirmed and pin section material |
-| University Admin | `university_admin` role for one university tenant | CR-level deadline and pin rights in code today; catalog and CR approval duties are defined in the PRD but have no shipped admin surface |
-| Platform Admin | `platform_admin` role | CR-level rights in code today; university setup, escalated reports, and agent settings are manual operations with no shipped admin surface |
-| Agents | The 14 live agents in [AI-AGENTS.md](AI-AGENTS.md) | File and enrich uploads, extract deadlines, build plans and reminders, answer and quiz, split group work, match buddies, moderate shares. Every run is logged in Activity |
+| Class Representative (CR) | Student recorded as `crUid` for the cohort after an approved claim, transfer, or admin assignment; a self-declared `cr` role grants nothing | Everything a Student can do, plus publish deadlines as confirmed and pin section material |
+| University Admin | `university_admin` role for one university tenant | Admin queue, CR claim decisions, and catalog duties through the shipped admin surface (`frontend/admin.html`); see section 23 for shipped status |
+| Platform Admin | `platform_admin` role | Admin queue and operations through the shipped admin surface; university setup remains a manual operation; see section 23 for shipped status |
+| Agents | The 15 live agents in [AI-AGENTS.md](AI-AGENTS.md) | File and enrich uploads, extract deadlines, build plans and reminders, answer and quiz, split group work, match buddies, moderate shares. Every run is logged in Activity |
 
 ### 1.2 Surfaces and navigation
 
@@ -100,7 +100,8 @@ lockedin is a mobile-first web app for verified Karachi university students. The
 | Home | `frontend/dashboard.html` | Today, Coming up, Reminders, Your sections, quick actions |
 | Vault | `frontend/vault.html` | Add, browse, preview, move, rename, delete material |
 | Calendar | `frontend/calendar.html` | Add deadlines from a message, Upcoming deadlines, This week's plan |
-| Study | `frontend/study.html` | Ask the tutor, Practice quiz, Exam prep |
+| Study | `frontend/study.html` | Personal AI assistant chat, Ask the tutor, Practice quiz, Exam prep |
+| Admin | `frontend/admin.html` | Admin queue, reports, CR claims (admin roles only) |
 | Section Space | `frontend/section.html` | Shared material and past papers, Class notes |
 | Groups | `frontend/groups.html` | Group projects, Your groups, Tasks |
 | People | `frontend/people.html` | Find study buddies, Suggested for you, Connections |
@@ -117,7 +118,7 @@ Signed-in navigation groups pages as Plan (Home, Calendar, Study), Material (Vau
 | :--- | :--- |
 | Labels are quoted | Control and heading text in bold is the shipped label, for example **Find deadlines** or **Check these before sharing** |
 | Current before Target | Each flow describes Current behavior first. Planned fixes never rewrite the Current steps |
-| Parallel P0 work | Eight P0 fixes shipped on 2026-12-13: first-day checklist, contributor credit with upload benefit call to action, deadline simplification with CR explanation, opt-in email deadline reminders, study coverage signal, social de-emphasis, group invite link, and trust labels. They are marked Shipped in the affected flows, section 22, and section 23 |
+| Parallel P0 work | Nine P0 fixes shipped on 2026-12-13: first-day checklist, contributor credit with upload benefit call to action, deadline simplification with CR explanation, opt-in email deadline reminders, study coverage signal, social de-emphasis, group invite link, and trust labels. They are marked Shipped in the affected flows, section 22, and section 23 |
 | Evidence over intent | If the backend supports an action but no shipped screen exposes it, the flow says so. A reachable API is not a user flow |
 
 ## 2. Flow map
@@ -1375,6 +1376,8 @@ Planned fix (Target): admin surface covering catalog and sections, CR assignment
 
 ## 22. Current versus Target summary
 
+This table is the pre-fix snapshot that produced the section 23 plan. Where it disagrees with section 23, section 23 is authoritative for what is shipped today.
+
 | Area | Current | Target |
 | :--- | :--- | :--- |
 | Discovery | Landing page with week narrative, trust section, FAQ | Trust labels matching shipped visibility, pilot-state honesty per campus (P0 wording) |
@@ -1497,7 +1500,7 @@ Study gains a **Personal AI assistant** chat grounded in the same retrieval isol
 | :--- | :--- |
 | [User Guide](USER-GUIDE.md) | Student-facing guide to using lockedin |
 | [Product Requirements](PRD.md) | Problem, vision, personas, modules, pilot strategy, and scope |
-| [AI Agents](AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [AI Agents](AI-AGENTS.md) | All 36 specified agents and the 15 implemented |
 | [Architecture](ARCHITECTURE.md) | System design, tenancy, and security model |
 | [Design](DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
 | [Roadmap](ROADMAP.md) | Pilot-first sequence, hardening, and campus scaling |
@@ -1512,5 +1515,6 @@ Study gains a **Personal AI assistant** chat grounded in the same retrieval isol
 | Version | Date | Change |
 | :--- | :--- | :--- |
 | 1.2 | 2026-12-13 | Personal AI Assistant and BYOK shipped detail in section 23.7 |
+| 1.3 | 2026-12-13 | Consistency pass: document version aligned with the change log, 15 live agents, CR authority wording aligned with the approved-claim rule, shipped admin surface and Personal AI assistant listed as surfaces, nine P0 fixes, section 22 marked as the pre-fix snapshot |
 | 1.1 | 2026-12-13 | All P0, P1, and P2 fixes marked shipped with legal-review and push-delivery blockers named; CR claim and vault visibility detail; performance pass results |
-| 1.0 | 2026-12-13 | Initial user flow reference: every shipped flow from discovery to admin operations with actor, goal, entry, steps, decisions, success, failure and empty states, current flaws, and planned fixes; mermaid flow map; Current versus Target separation with eight shipped P0 fixes recorded as Target; detailed P1 and P2 semester rollover and archive plan; prioritized P0, P1, and P2 fix plan with rationale and acceptance criteria |
+| 1.0 | 2026-12-13 | Initial user flow reference: every shipped flow from discovery to admin operations with actor, goal, entry, steps, decisions, success, failure and empty states, current flaws, and planned fixes; mermaid flow map; Current versus Target separation with the shipped P0 fixes recorded as Target; detailed P1 and P2 semester rollover and archive plan; prioritized P0, P1, and P2 fix plan with rationale and acceptance criteria |

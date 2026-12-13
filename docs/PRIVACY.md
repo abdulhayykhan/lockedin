@@ -11,7 +11,7 @@ How lockedin collects, uses, shares, and protects student data. Written in plain
 | Document | `docs/PRIVACY.md`, lockedin privacy policy |
 | Version | 1.0 |
 | Status | Living document, pilot draft |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
 | Last updated | 2026-12-11 |
 
@@ -176,7 +176,7 @@ This is a living document during the pilot. Material changes will be noted in th
 
 ## 14. Contact
 
-Privacy questions, access requests, and deletion requests: contact the owner, Abdul Hayy Khan, through GitHub at [github.com/abdulhayykhan](https://github.com/abdulhayykhan). During the pilot these requests are handled personally, so please allow reasonable time for a reply.
+Privacy questions, access requests, and deletion requests: contact the owner, [Abdul Hayy Khan](https://abdulhayykhan.dev), through GitHub at [github.com/abdulhayykhan](https://github.com/abdulhayykhan). During the pilot these requests are handled personally, so please allow reasonable time for a reply.
 
 ## 15. Related documents
 

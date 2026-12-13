@@ -12,7 +12,7 @@ lockedin keeps your notes, deadlines, section, and study help in one place, so y
 
 | Guide version | Last updated | Applies to |
 | :--- | :--- | :--- |
-| 1.2 | 2026-12-13 | DUET phase-1 pilot, and config-ready Karachi universities as their pilots start |
+| 1.3 | 2026-12-13 | DUET phase-1 pilot, and config-ready Karachi universities as their pilots start |
 
 ## 📑 Contents
 
@@ -113,7 +113,7 @@ If lockedin files something in the wrong course or week, use **Move or rename**,
 ### How section deadlines become official
 
 - Your **CR** (class representative) can publish confirmed deadlines for the whole section.
-- Students can propose a deadline. It becomes confirmed when classmates confirm it or the CR confirms it.
+- Students can propose a deadline. It becomes confirmed after **3 classmates confirm it**, or immediately when the CR confirms it.
 - If two different dates are proposed for the same thing, lockedin flags the conflict and the CR decides. No more "kab hai quiz?" confusion.
 
 ### Plan and reminders
@@ -167,7 +167,7 @@ Section Space and your Profile show who your CR is. Nobody becomes CR by declari
 1. If your section has no CR, any member of the section can **Claim CR role** in Section Space or Profile. The claim is visible to your section members and gives no powers by itself.
 2. The claimant becomes CR only after **3 classmates approve** the claim, or a university or platform admin approves it. You cannot approve your own claim.
 3. There is one CR per cohort, and the same CR covers all your course sections.
-4. A CR can **transfer** the role to a classmate or **resign**. An admin can also assign or revoke a CR, for example after verifying with the department.
+4. Only the current CR can **transfer** the role, and only to a member of the same cohort; the transfer takes effect immediately and the previous CR loses CR powers at once. A CR can also **resign**, which leaves the cohort with no CR until a new claim is approved. An admin can also assign or revoke a CR, for example after verifying with the department.
 5. Every claim, approval, transfer, and admin change is written to an audit log.
 
 Only the recorded CR can pin material and share deadlines as confirmed. A profile label alone never grants CR powers.
@@ -287,7 +287,8 @@ Still stuck? Ask your CR first for section questions, like a wrong deadline or a
 | Version | Date | Change |
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-11 | First student user guide: sign-in, vault, calendar, study, section, groups, social, privacy, limits, and FAQ |
-| 1.2 | 2026-12-13 | Added guide version, contents, and help links. Content checked against the live DUET pilot: one-time code sign-in, Private/Section/University sharing, 10 MB uploads |
+| 1.2 | 2026-12-13 | Added guide version, contents, and help links. Content checked against the live DUET pilot: one-time code sign-in, Private/Section/University sharing, 30 MB uploads |
+| 1.3 | 2026-12-13 | Corrected the upload cap to 30 MB everywhere, stated the 3-classmate deadline confirmation rule, and clarified CR transfer and resignation |
 
 ---
 

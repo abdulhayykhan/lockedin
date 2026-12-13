@@ -9,7 +9,7 @@ Where lockedin is, what happens next, and in what order. Pilot first, then scale
 | Document | `docs/ROADMAP.md`, lockedin product roadmap |
 | Version | 1.0 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and scaling plan |
 | Last updated | 2026-12-11 |
 
@@ -34,8 +34,8 @@ Where lockedin is, what happens next, and in what order. Pilot first, then scale
 | Phase-1 pilot | DUET, Karachi, live catalog of 6 courses and 12 sections (BSAI-5A, BSCS-5C) |
 | Universities configuration-ready | 13 Karachi universities |
 | Real users | 3 real DUET students; production data is real only, all demo and testing data removed |
-| AI agents | 14 live of a 35-agent design |
-| Backend tests | 126 passing, run in continuous integration |
+| AI agents | 15 live of a 36-agent design |
+| Backend tests | passing, run in continuous integration |
 | Stack | Vercel Hobby (Mumbai, bom1), Firebase Spark (asia-south1), Supabase Storage for uploads, Brevo sign-in codes, Gemini with Groq fallback, no credit card anywhere |
 | License posture | Proprietary, all rights reserved; startup scaling under consideration |
 
@@ -93,7 +93,7 @@ Thirteen universities are already configuration-ready with verified email domain
 
 ## 6. Phase 4: The remaining agents
 
-Fourteen agents are live. The remaining 21 are specified in [AI-AGENTS.md](AI-AGENTS.md) and ship in functional groups, ordered by student value, not by novelty.
+Fifteen agents are live. The remaining 21 are specified in [AI-AGENTS.md](AI-AGENTS.md) and ship in functional groups, ordered by student value, not by novelty.
 
 | Group | Direction | Status |
 | :--- | :--- | :--- |
@@ -136,7 +136,7 @@ No funding, revenue, or user targets are claimed here. The pilot earns the right
 | Document | What is inside |
 | :--- | :--- |
 | [PRD.md](PRD.md) | Product definition, pilot strategy, metrics, and scope |
-| [AI-AGENTS.md](AI-AGENTS.md) | All 35 specified agents, the 14 live, chains, and guardrails |
+| [AI-AGENTS.md](AI-AGENTS.md) | All 36 specified agents, the 15 live, chains, and guardrails |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Decisions and the known limitations register |
 | [CHANGELOG.md](CHANGELOG.md) | What has shipped, by date |
 | [PRIVACY.md](PRIVACY.md) | Privacy policy, including hardening commitments |

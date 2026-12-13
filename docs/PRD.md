@@ -9,7 +9,7 @@ The product definition for lockedin: the problem, the users, the modules, what i
 | Document | `docs/PRD.md`, lockedin product requirements |
 | Version | 1.1 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
 | Last updated | 2026-12-11 |
 
@@ -52,7 +52,7 @@ The product definition for lockedin: the problem, the users, the modules, what i
 
 ## 1. Overview and vision
 
-lockedin is an AI academic and social platform for Karachi university students. It keeps a student's notes, deadlines, section, and study help in one place, and connects verified students across campuses. A team of 14 live AI agents files material, extracts deadlines, builds study plans, and answers from the student's own notes, so students spend their time studying instead of hunting through chat groups. The wider design specifies 35 agents; the remaining 21 are roadmap (see [AI-AGENTS.md](AI-AGENTS.md)).
+lockedin is an AI academic and social platform for Karachi university students. It keeps a student's notes, deadlines, section, and study help in one place, and connects verified students across campuses. A team of 15 live AI agents files material, extracts deadlines, builds study plans, and answers from the student's own notes, so students spend their time studying instead of hunting through chat groups. The wider design specifies 36 agents; the remaining 21 are roadmap (see [AI-AGENTS.md](AI-AGENTS.md)).
 
 | Item | Detail |
 | :--- | :--- |
@@ -314,7 +314,7 @@ Metrics are defined now and measured from the pilot. No target is claimed as ach
 | :--- | :--- |
 | [User Guide](USER-GUIDE.md) | Student-facing guide to using lockedin |
 | [Architecture](ARCHITECTURE.md) | System design, tenancy, and security model |
-| [AI Agents](AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [AI Agents](AI-AGENTS.md) | All 36 specified agents and the 15 implemented |
 | [Design](DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
 
 ## 15. Change log
