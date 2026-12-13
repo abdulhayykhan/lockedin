@@ -9,7 +9,7 @@ How to report a security vulnerability in lockedin, what is in scope, and the se
 | Document | `docs/SECURITY.md`, lockedin security policy |
 | Version | 1.0 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp and backend, DUET phase-1 pilot |
 | Last updated | 2026-12-11 |
 
@@ -40,7 +40,7 @@ Please report security issues privately. Do not open a public issue, post, or me
 
 | Step | Detail |
 | :--- | :--- |
-| Contact | The owner, Abdul Hayy Khan, through GitHub at [github.com/abdulhayykhan](https://github.com/abdulhayykhan), marked clearly as a lockedin security report |
+| Contact | The owner, [Abdul Hayy Khan](https://abdulhayykhan.dev), through GitHub at [github.com/abdulhayykhan](https://github.com/abdulhayykhan), marked clearly as a lockedin security report |
 | Include | What you found, where, the impact you believe it has, and the smallest steps needed to reproduce it with your own account |
 | Avoid | Accessing, changing, or downloading other students' data; if you reach another student's data by accident, stop, note what happened, and report it |
 | Response | This is a student-run pilot, so response is best effort. Expect an acknowledgement as soon as practical, and a fix prioritized by severity. There is no bug bounty program |
@@ -74,7 +74,7 @@ This safe harbor does not cover accessing other students' private material, disr
 | Fail-closed moderation | Shared content is checked before it appears; if the check cannot run, sharing stops |
 | Abuse limits | Per-student AI rate limits (30 requests per 10 minutes) and an explicit CORS allowlist with no wildcard |
 | Traceability | Every agent action is logged in the Activity log, and reversible actions can be undone |
-| Supply chain | Backend dependencies pinned to tested versions; 126 backend tests run in continuous integration on every change |
+| Supply chain | Backend dependencies pinned to tested versions; the backend test suite run in continuous integration on every change |
 | Secrets | Credentials live in provider environment configuration, never in the repository |
 
 Known pilot limitations are tracked honestly in [ARCHITECTURE.md](ARCHITECTURE.md), including no monitoring or alerting yet, no automated backups, and in-memory rate limiting. Reports that find a practical exploit of a known limitation are still welcome.

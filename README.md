@@ -15,8 +15,8 @@ A study tutor that answers from your own material, with sources.
 
 <br>
 
-![Tests](https://img.shields.io/badge/tests-126_passing-2EA44F?style=flat-square)
-![Agents](https://img.shields.io/badge/AI_agents-14_implemented-6C3CE9?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-CI_verified-2EA44F?style=flat-square)
+![Agents](https://img.shields.io/badge/AI_agents-15_implemented-6C3CE9?style=flat-square)
 ![Universities](https://img.shields.io/badge/universities-13_config--ready-0A66C2?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_ADK-Gemini-4285F4?style=flat-square&logo=google&logoColor=white)
@@ -100,7 +100,7 @@ Fail-closed moderation checks everything before it is shared. Every agent action
 
 ## 🤖 The agent team
 
-Fourteen agents are implemented and live, coordinated by an **Orchestrator** on Google ADK with schema-validated outputs. The wider 35-agent design is the roadmap.
+Fifteen agents are implemented and live, coordinated by an **Orchestrator** on Google ADK with schema-validated outputs. The wider 36-agent design is the roadmap.
 
 | Agent | What it does |
 | :--- | :--- |
@@ -118,6 +118,7 @@ Fourteen agents are implemented and live, coordinated by an **Orchestrator** on 
 | 🧩 **Group Project Manager** | Splits briefs into skill-matched tasks and tracks risk |
 | 🤝 **Study Buddy Match** | Matches you with peers across Karachi campuses |
 | 🛡️ **Moderation** | Fail-closed safety check on everything shared |
+| 💬 **Personal AI Assistant** | Grounded chat over your material, deadlines, courses, and weak topics, with optional bring-your-own-key |
 
 <details>
 <summary><b>How an upload becomes study material</b></summary>
@@ -134,11 +135,11 @@ Fourteen agents are implemented and live, coordinated by an **Orchestrator** on 
 </details>
 
 <details>
-<summary><b>The 35-agent roadmap</b></summary>
+<summary><b>The 36-agent roadmap</b></summary>
 
 <br>
 
-The remaining 21 agents are fully specified in [docs/AI-AGENTS.md](docs/AI-AGENTS.md), covering deeper planning, analytics, career preparation, and campus services. They ship in phases, and the README only claims what is live today: **14 implemented, 21 on the roadmap.**
+The remaining 21 agents are fully specified in [docs/AI-AGENTS.md](docs/AI-AGENTS.md), covering deeper planning, analytics, career preparation, and campus services. They ship in phases, and the README only claims what is live today: **15 implemented, 21 on the roadmap.**
 
 </details>
 
@@ -154,7 +155,7 @@ flowchart TB
 
     subgraph Vercel["▲ Vercel Hobby, Mumbai bom1"]
         API["FastAPI backend<br/>auth, tenancy, rate limits"]
-        AGENTS["Google ADK agent team<br/>14 agents, schema-validated"]
+        AGENTS["Google ADK agent team<br/>15 agents, schema-validated"]
         API --> AGENTS
     end
 
@@ -195,7 +196,7 @@ flowchart TB
 | **Data and auth** | Firebase Auth, Firestore, Supabase Storage | Verified identity, tenant isolation, vector search |
 | **Email codes** | Brevo SMTP | Sign-in codes that reach strict university inboxes |
 | **Hosting** | Vercel Hobby, Firebase Hosting redirect | Same-origin app, shareable link, no credit card |
-| **Quality** | 126 backend tests, GitHub Actions CI | Pinned dependencies, verified on every change |
+| **Quality** | Backend test suite, GitHub Actions CI | Pinned dependencies, verified on every change |
 
 ---
 
@@ -235,7 +236,7 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 
 ## 🗺️ Roadmap
 
-- 🟢 **Now:** DUET phase-1 pilot, real students, real courses, 14 live agents
+- 🟢 **Now:** DUET phase-1 pilot, real students, real courses, 15 live agents
 - 🔜 **Next:** Grow section by section, deepen study analytics and weak-topic tracking
 - 🔭 **Later:** The remaining 21 roadmap agents, more universities live, career and FYP support
 
@@ -249,7 +250,7 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 | [User Flows](docs/USER-FLOWS.md) | Every user journey, current flaws, and the prioritized fix plan |
 | [Product Requirements](docs/PRD.md) | Problem, vision, modules, DUET pilot strategy, metrics, and scope |
 | [Architecture](docs/ARCHITECTURE.md) | System design, tenancy, security model, decisions, and known limitations |
-| [AI Agents](docs/AI-AGENTS.md) | All 35 specified agents, the 14 live, chains, and guardrails |
+| [AI Agents](docs/AI-AGENTS.md) | All 36 specified agents, the 15 live, chains, and guardrails |
 | [Design](docs/DESIGN.md) | Exact design tokens, components, and style rules from the frontend code |
 | [Roadmap](docs/ROADMAP.md) | Pilot-first plan: DUET, hardening, next campuses, remaining agents |
 | [Privacy Policy](docs/PRIVACY.md) | What student data is collected, why, and who can see it |
@@ -267,6 +268,6 @@ The honest trade-off: free quotas are hard limits. If one runs out, the affected
 
 **Your whole semester, locked in.** 🔒
 
-© 2026 Abdul Hayy Khan. All rights reserved. See [LICENSE](LICENSE).
+© 2026 [Abdul Hayy Khan](https://abdulhayykhan.dev). All rights reserved. See [LICENSE](LICENSE).
 
 </div>

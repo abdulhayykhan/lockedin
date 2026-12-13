@@ -11,7 +11,7 @@ The rules for using lockedin during the DUET phase-1 pilot, written plainly and 
 | Document | `docs/TERMS.md`, lockedin terms of service |
 | Version | 1.0 |
 | Status | Living document, pilot draft |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
 | Last updated | 2026-12-11 |
 
@@ -53,7 +53,7 @@ The service is available at [lockedin-khi.web.app](https://lockedin-khi.web.app)
 
 ## 3. The service
 
-lockedin provides an Academic Vault for course material, a Smart Tracker for deadlines and study planning, Study Studio with an AI tutor, quizzes, and exam preparation, Section Space and group workspaces, and a social layer for verified students across Karachi universities. Fourteen AI agents are live today, with a wider 35-agent design on the roadmap.
+lockedin provides an Academic Vault for course material, a Smart Tracker for deadlines and study planning, Study Studio with an AI tutor, quizzes, and exam preparation, Section Space and group workspaces, and a social layer for verified students across Karachi universities. Fifteen AI agents are live today, with a wider 36-agent design on the roadmap.
 
 The service is in a phase-1 pilot at Dawood University of Engineering and Technology (DUET), Karachi. Thirteen Karachi universities are configuration-ready and will open in phases. Features may change, improve, or be removed during the pilot.
 
@@ -81,7 +81,7 @@ Students should share only material they have the right to share, at the sharing
 
 ## 6. lockedin intellectual property
 
-lockedin, including its source code, design, documentation, name, and branding, is proprietary software. Copyright 2026 Abdul Hayy Khan, all rights reserved. The public repository is visible for viewing and evaluation only, as stated in the repository LICENSE. Using the service does not grant any right to copy, modify, distribute, or sell the software.
+lockedin, including its source code, design, documentation, name, and branding, is proprietary software. Copyright 2026 [Abdul Hayy Khan](https://abdulhayykhan.dev), all rights reserved. The public repository is visible for viewing and evaluation only, as stated in the repository LICENSE. Using the service does not grant any right to copy, modify, distribute, or sell the software.
 
 ## 7. AI features and output
 
@@ -129,7 +129,7 @@ lockedin is built and operated from Karachi, Pakistan, for students at Karachi u
 
 ## 15. Contact
 
-Questions about these terms, reports, and account requests: contact the owner, Abdul Hayy Khan, through GitHub at [github.com/abdulhayykhan](https://github.com/abdulhayykhan).
+Questions about these terms, reports, and account requests: contact the owner, [Abdul Hayy Khan](https://abdulhayykhan.dev), through GitHub at [github.com/abdulhayykhan](https://github.com/abdulhayykhan).
 
 ## 16. Related documents
 

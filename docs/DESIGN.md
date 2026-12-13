@@ -9,7 +9,7 @@ The exact design and style reference for lockedin, taken from the shipped fronte
 | Document | `docs/DESIGN.md`, lockedin design system reference |
 | Version | 1.1 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp frontend (`frontend/`) |
 | Last updated | 2026-12-11 |
 
@@ -779,7 +779,7 @@ Also worth knowing: `--paper` is referenced once (by `--bg`); `--nav-text`, `--n
 | [User Guide](USER-GUIDE.md) | Student-facing guide to using lockedin |
 | [Product Requirements](PRD.md) | Problem, vision, personas, modules, and scope |
 | [Architecture](ARCHITECTURE.md) | System design, tenancy, and security model |
-| [AI Agents](AI-AGENTS.md) | All 35 specified agents and the 14 implemented |
+| [AI Agents](AI-AGENTS.md) | All 36 specified agents and the 15 implemented |
 
 ## 17. Change log
 

@@ -1,17 +1,17 @@
 # lockedin AI Agents and Orchestration
 
-The agent system specification for lockedin: the orchestration model, the complete 35-agent inventory, specifications for the 14 live agents, the 21-agent roadmap, agent chains, and the safety guardrails every run follows.
+The agent system specification for lockedin: the orchestration model, the complete 36-agent inventory, specifications for the 15 live agents, the 21-agent roadmap, agent chains, and the safety guardrails every run follows.
 
 ## Document control
 
 | Field | Detail |
 | :--- | :--- |
 | Document | `docs/AI-AGENTS.md`, lockedin agent specification |
-| Version | 1.1 |
+| Version | 1.2 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin agent team on Google ADK, production and roadmap |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-13 |
 
 ### Canonical sources
 
@@ -46,7 +46,7 @@ The agent system specification for lockedin: the orchestration model, the comple
 
 ## 1. Overview and orchestration model
 
-lockedin defines 35 agents built with Google ADK and Gemini. Fourteen are live in production: 13 language-model agents plus Section Sync, which is deterministic by design. The remaining 21 are specified roadmap.
+lockedin defines 36 agents built with Google ADK and Gemini. Fifteen are live in production: 14 language-model agents plus Section Sync, which is deterministic by design. The remaining 21 are specified roadmap.
 
 | Property | Behavior |
 | :--- | :--- |
@@ -97,6 +97,7 @@ lockedin defines 35 agents built with Google ADK and Gemini. Fourteen are live i
 | 33 | Academic Integrity | Trust and Safety | Roadmap | Holds graded-work solutions until the deadline passes |
 | 34 | Inbox Agent | Integration and Insight | Roadmap | Pulls connected classroom and mail announcements into the vault and tracker |
 | 35 | Campus Insights | Integration and Insight | Roadmap | Anonymous campus trends for university admins |
+| 36 | Personal AI Assistant | Study | Live | Grounded chat over the student's material, deadlines, courses, and weak topics, with optional bring-your-own-key |
 
 Summary by group:
 
@@ -105,12 +106,12 @@ Summary by group:
 | Core | 1 | 0 | 1 |
 | Academic Vault | 3 | 3 | 6 |
 | Tracker and Planning | 3 | 4 | 7 |
-| Study | 3 | 2 | 5 |
+| Study | 4 | 2 | 6 |
 | Collaboration | 2 | 3 | 5 |
 | Social | 1 | 5 | 6 |
 | Trust and Safety | 1 | 2 | 3 |
 | Integration and Insight | 0 | 2 | 2 |
-| **Total** | **14** | **21** | **35** |
+| **Total** | **15** | **21** | **36** |
 
 ## 3. Live agent specifications
 
@@ -145,6 +146,7 @@ Specifications use one template: trigger, inputs, outputs, and guardrails. Field
 | Study Tutor | The student asks a question | Question, course, retrieved passages the student may see | Grounded answer with source citations | Permission-filtered retrieval; private and other-section material never surfaces |
 | Quiz Generator | Student requests a quiz, or Exam Prep schedules one | Chosen notes or weeks, question count | Quiz questions, scoring, weak-topic records | Weak topics feed the plan; answers graded against source material |
 | Exam Prep | Target exam date is set | Exam title and date, course material, weak topics | Day-by-day revision schedule and daily practice | Plan adapts to quiz performance |
+| Personal AI Assistant | The student chats in Study | Question, retrieved passages the student may see, deadlines, courses, weak topics, optional connected student key | Grounded answer with citations, labeled own key, platform, or platform fallback | Permission-filtered retrieval; moderation always runs on platform AI and fails closed; a connected key is stored encrypted and never returned to the browser |
 
 ### 3.5 Collaboration
 
@@ -224,7 +226,7 @@ Undo is offered from the Activity log. Actions that publish to other students, s
 
 | Practice | Detail |
 | :--- | :--- |
-| Backend tests | 126 tests passing, run in continuous integration on every change, with fake data stores and stubbed language models |
+| Backend tests | backend test suite passing, run in continuous integration on every change, with fake data stores and stubbed language models |
 | Output validation | Schema checks on every agent output in production, not only in tests |
 | Pilot measurement | Undo rate, filing accuracy, and deadline confirmation behavior are tracked as product metrics (see [PRD.md](PRD.md) section 9) |
 | Honest limits | Answer quality depends on uploaded material quality; citations let students verify; free-tier AI quotas pause features rather than degrade silently |
@@ -245,4 +247,5 @@ Dedicated agent evaluation sets and quality thresholds are Not specified yet and
 | Version | Date | Change |
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-11 | Agent inventory: 35 specified agents, 14 implemented, chains, and Undo behavior |
+| 1.2 | 2026-12-13 | Personal AI Assistant added as the 15th live agent; inventory is now 36 specified, 15 live, 21 roadmap |
 | 1.1 | 2026-12-11 | Restructured to professional documentation standard: document control, table of contents, numbered sections, single inventory table with status, live-agent specification tables, guardrails, and evaluation sections. Roadmap status wording aligned to current product stage |

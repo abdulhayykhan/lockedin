@@ -9,7 +9,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Document | `docs/CHANGELOG.md`, lockedin release history |
 | Version | 1.0 |
 | Status | Living document |
-| Owner | Abdul Hayy Khan |
+| Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
 | Last updated | 2026-12-13 |
 
@@ -26,6 +26,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- Documentation and CI hardening: agent inventory corrected to 15 live agents including the Personal AI Assistant (36 specified, 21 roadmap), volatile test counts removed from current-state docs, user guide upload cap and CR and deadline rules corrected, GitHub Actions pinned by commit SHA with least-privilege permissions, binary-only pinned Python installs, frontend JavaScript syntax checks, dependency and secret scanning in CI, exact Vercel CLI version, and a non-root digest-pinned backend Dockerfile.
+
 - Personal AI Assistant with bring your own key (BYOK): an optional, skippable **Connect your AI assistant** step at the end of onboarding and in Profile for Gemini (`gemini-3.5-flash-lite` default), Groq (`openai/gpt-oss-20b`), OpenAI (`gpt-4o-mini`), and OpenRouter (`openai/gpt-4o-mini`). Keys are tested with one minimal provider call, stored AES-256-GCM encrypted with a server-side encryption key, and never returned to the browser, logged, or exported; only provider, model, last four characters, and status are shown, and the key can be replaced or deleted at any time. Agent calls use the student key first and fall back to platform keys within the platform rate budget on auth, quota, or provider failure; Activity and chat answers label own key versus platform fallback. Moderation always runs on platform AI and fails closed, and embeddings stay on the platform model. Study gains a Personal AI assistant chat grounded in vault and section material, deadlines, courses, and weak topics, with citations, suggested prompts, per-user conversation history, and delete controls.
 
 - All remaining USER-FLOWS fixes: catalog section picker with near-match warnings, vault visibility control in item detail (Who can see this item: Private, Section, Public (university)), academic correction in Profile, CR conflict queue, inline deadline editing and manual entry, weak topics on Home with exam linking, editable group tasks, activity filters, AI budget hints with queued ingest retry, report and block with an admin moderation queue, CR claim flow (3 classmate approvals or admin, no self-approval, transfer, resign, revoke, audit), semester rollover with preview, confirm, and undo, password set and change, admin surface, self-service data export and account deletion, semester report, cross-semester vault search with version handling, SSRF-guarded link curation, clash warnings with attendance and GPA guidance, connection-scoped direct messages, feed saved view and room depth, and Web Push with per-category consent and quiet hours. VAPID keys and the platform admin allowlist are provisioned in production; real-device push delivery and legal counsel review of Privacy and Terms remain open.
@@ -41,15 +43,12 @@ What has shipped in lockedin, newest first. Entries describe the live production
 - Whole-section deadline sharing: Calendar now offers Whole section (for example BSAI-5A) alongside course sections, for notices that apply across all courses.
 - Upload sharing choice in the Vault: Private (default), Section, or Public (university), applied to files, links, and notes at add time. Shared items pass moderation first and stay private if the check cannot approve them.
 
-### Changed
 
 - Per-file upload cap raised from 5 MB to 30 MB end to end, so full textbooks fit. Large PDFs are read from extracted text instead of inline bytes, with search indexing capped at 200 chunks per item.
 
 ### Fixed
 
 - Vault uploads work again. Firebase Cloud Storage now requires the Blaze plan, so uploaded files moved to a private Supabase Storage bucket with signed upload and download URLs issued by the backend after auth and tenant checks. The per-file cap is now 5 MB, identical files are stored once by content hash, and extracted text and search chunks remain in Firestore.
-
-### Added
 
 - Short share link [lockedin-khi.web.app](https://lockedin-khi.web.app), an additional Firebase Hosting site redirecting to the primary app. The original share link keeps working.
 
@@ -83,7 +82,7 @@ Production hardening, pilot readiness, and the professional documentation suite.
 
 - Removed an unauthenticated agent test endpoint; it now returns 404.
 - CORS tightened to an explicit allowlist with no wildcard fallback.
-- Proprietary license added: copyright Abdul Hayy Khan, all rights reserved, repository public for viewing and evaluation only.
+- Proprietary license added: copyright [Abdul Hayy Khan](https://abdulhayykhan.dev), all rights reserved, repository public for viewing and evaluation only.
 
 ## December 2026, initial release
 
