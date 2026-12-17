@@ -676,7 +676,7 @@ async function init() {
   // Secondary panels load when the browser is idle so the profile itself
   // is interactive first; each panel already shows its own loading state.
   const loadSecondary = () => {
-    Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]);
+    void Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]);
     apiFetch("/api/admin/overview")
       .then((admin) => { if (admin) document.getElementById("admin-card").hidden = false; })
       .catch(() => null); // non-admins get 403: card stays hidden
