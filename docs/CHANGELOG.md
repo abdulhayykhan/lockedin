@@ -26,6 +26,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Deploy and operations honesty: the Firebase CI step is named for what it does (Hosting redirect sites only), Firestore rules and indexes deploy in their own step with a locked Firebase CLI when the service account secret is set and skip with a clear notice when it is not, and the workflow documents that Vercel Git Integration deploys are not gated by CI until an operator enables the Vercel secrets and disables Git Integration auto-deploys for main. Firebase Storage rules are deny-all and firebase.json carries no storage block, since files live in Supabase Storage. Upload orphan cleanup queries by expiry so unexpired reservations cannot hide expired ones, the ingest-retry job processes a batch of 100 due items, retrieval fallback scan caps are raised so a growing vault does not silently drop accessible material, extensionless page routes are frontend service rewrites so the clean URL stays in the address bar, and scripts/version_assets.py bumps the shared asset version across HTML and JS imports.
+
 - Dashboard bootstrap hardening: each panel has a server-side timeout with timing logs, the browser request times out instead of leaving panels on Loading, and stale panel-error references left by the aggregation change were removed.
 - Performance pass: pages no longer download the Firestore JS SDK (profile loads through the API), dashboard first load is one aggregated request instead of six, versioned JS and CSS are cached immutably, the university catalog is cached for the session, and Profile secondary panels load when the browser is idle.
 
@@ -65,7 +67,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 - Optional BYOK fallback key in Profile: a second Gemini, Groq, OpenAI, or OpenRouter key with its own provider and model, tested before saving and stored encrypted like the primary. Routing is primary key, then fallback key, then lockedin platform AI, with Activity and chat labels naming the key that served each call. Either key can be replaced or deleted independently, and moderation always stays on platform AI.
 
-- Extensionless page routes work: /dashboard, /vault, /calendar and every other page route now redirect to the matching page instead of returning a 404, while .html URLs keep working. The dashboard Get started checklist now counts files the student shared with their own section as section material, instead of telling the section's main contributor that nothing was shared yet.
+- Extensionless page routes work: /dashboard, /vault, /calendar and every other page route now serve the matching page at the clean URL instead of returning a 404, while .html URLs keep working. The dashboard Get started checklist now counts files the student shared with their own section as section material, instead of telling the section's main contributor that nothing was shared yet.
 
 - Vault uploads work again. Firebase Cloud Storage now requires the Blaze plan, so uploaded files moved to a private Supabase Storage bucket with signed upload and download URLs issued by the backend after auth and tenant checks. The per-file cap is now 5 MB, identical files are stored once by content hash, and extracted text and search chunks remain in Firestore.
 

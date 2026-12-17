@@ -87,7 +87,16 @@ jobs:
   # Production runs on Vercel Hobby (lockedin-khi.vercel.app) via Vercel Git
   # Integration. This job only deploys from CI when Vercel secrets are set;
   # otherwise it skips with a clear notice and Git Integration deploys.
-  # Cloud Run is retired (billing disabled) and Render is no longer used.
+  # Gating, stated honestly: this CI job is gated on the test and
+  # secret-scan jobs, but Vercel Git Integration is not gated by CI at all.
+  # It deploys every push to main as soon as Vercel sees it, whether or not
+  # the tests passed. To make CI the real gate, an operator must set all
+  # three VERCEL_* secrets AND turn off Git Integration auto-deploys for
+  # main in the Vercel project settings (or set an Ignored Build Step that
+  # skips main). Until then, a red CI run does not stop a production
+  # deploy, so treat a failing test job on main as already shipped and fix
+  # forward. Cloud Run is retired (billing disabled) and Render is no
+  # longer used.
   deploy-vercel:
     needs: [test, secret-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -141,11 +150,17 @@ jobs:
       - name: Skip notice when Vercel secrets are not configured
         if: steps.check.outputs.enabled != 'true'
         run: |
-          echo "::notice::Vercel CLI deploy skipped: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret is not set. Production deploys through Vercel Git Integration instead; set all three secrets to enable CLI deploys from CI."
+          echo "::notice::Vercel CLI deploy skipped: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret is not set. Production deploys through Vercel Git Integration instead, which is not gated by the test or secret-scan jobs. Set all three secrets and disable Git Integration auto-deploys for main in the Vercel project settings to make CI the deploy gate."
 
-  # Firebase Hosting is a secondary frontend mirror pointing at the Vercel
-  # backend. The canonical Firebase config is the root firebase.json, which
-  # also carries the Firestore and Storage rules paths.
+  # Firebase Hosting sites are redirect-only mirrors pointing at the Vercel
+  # app. The canonical Firebase config is the root firebase.json, which
+  # also carries the Firestore rules and indexes paths. There is no
+  # Firebase Storage config: uploaded files live in Supabase Storage.
+  # The hosting action below deploys Hosting only; Firestore rules and
+  # indexes deploy in their own step with the locked Firebase CLI. Both
+  # are guarded by the FIREBASE_SERVICE_ACCOUNT secret and skip with a
+  # notice when it is not set, so CI stays green and the Vercel production
+  # app is unaffected either way.
   deploy-frontend:
     needs: [test, secret-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -162,7 +177,9 @@ jobs:
           HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
         run: echo "enabled=$HAS_SA" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy Firebase Hosting, Rules & Indexes
+      # Hosting only. This action never deploys Firestore rules or
+      # indexes, despite what the step used to be named.
+      - name: Deploy Firebase Hosting redirect sites only
         if: steps.check.outputs.enabled == 'true'
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0.11.0
         with:
@@ -172,7 +189,37 @@ jobs:
           channelId: live
           entryPoint: .
 
+      - name: Set up Node 24
+        if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: .github/firebase-cli/package-lock.json
+
+      # Same locked-CLI pattern as the Vercel CLI: exact version in
+      # .github/firebase-cli/package.json, integrity hashes in its
+      # package-lock.json, installed with npm ci and no install scripts.
+      - name: Install locked Firebase CLI
+        if: steps.check.outputs.enabled == 'true'
+        run: npm ci --prefix .github/firebase-cli --ignore-scripts --no-audit --no-fund
+
+      - name: Deploy Firestore rules and indexes
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          cred_file="$RUNNER_TEMP/firebase-service-account.json"
+          trap 'rm -f "$cred_file"' EXIT
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$cred_file"
+          GOOGLE_APPLICATION_CREDENTIALS="$cred_file" \
+            ./.github/firebase-cli/node_modules/.bin/firebase deploy \
+            --only firestore:rules,firestore:indexes \
+            --project lockedin-karachi-2026 \
+            --non-interactive
+
       - name: Skip notice when FIREBASE_SERVICE_ACCOUNT is not configured
         if: steps.check.outputs.enabled != 'true'
         run: |
-          echo "::notice::Firebase Hosting deploy skipped: the FIREBASE_SERVICE_ACCOUNT secret is not set, so CI cannot deploy the Firebase mirror, Firestore rules, or indexes. The Vercel production app is unaffected. Set the secret to enable automated Firebase deploys."
+          echo "::notice::Firebase deploys skipped: the FIREBASE_SERVICE_ACCOUNT secret is not set, so CI deployed neither the Firebase Hosting redirect sites nor the Firestore rules and indexes. The Vercel production app is unaffected. Set the secret to enable automated Firebase deploys."

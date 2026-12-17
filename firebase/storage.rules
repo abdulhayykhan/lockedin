@@ -1,42 +1,11 @@
 rules_version = '2';
+// Firebase Cloud Storage is not used by lockedin: uploaded files live in a
+// private Supabase Storage bucket, reached only through backend-issued
+// signed URLs. firebase.json intentionally has no storage block, so this
+// file is not deployed by CI. It stays deny-all so that a manual deploy of
+// these rules can never open a bucket by accident.
 service firebase.storage {
   match /b/{bucket}/o {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function userDoc() {
-      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function isTenantMember(uniId) {
-      return isSignedIn() && userDoc().uniId == uniId;
-    }
-
-    // Vault files: tenants/{uniId}/users/{uid}/vault/{itemKey}/{fileName}
-    // Owners upload (10 MB max, supported types only), read and delete their own files.
-    // Files are never overwritten; the backend records them as vault items.
-    match /tenants/{uniId}/users/{userId}/vault/{itemKey}/{fileName} {
-      allow read, delete: if isSignedIn() && request.auth.uid == userId;
-      allow create: if isSignedIn()
-        && request.auth.uid == userId
-        && isTenantMember(uniId)
-        && request.resource.size > 0
-        && request.resource.size <= 10 * 1024 * 1024
-        && request.resource.contentType.matches(
-          'application/pdf|image/(png|jpeg|webp)|text/(plain|markdown)|application/vnd[.]openxmlformats-officedocument[.](presentationml[.]presentation|wordprocessingml[.]document)'
-        );
-      allow update: if false;
-    }
-
-    // Section-shared files: readable by members of that section in the same university.
-    match /tenants/{uniId}/sections/{sectionId}/{allPaths=**} {
-      allow read: if isTenantMember(uniId)
-        && request.auth.uid in firestore.get(
-          /databases/(default)/documents/universities/$(uniId)/sections/$(sectionId)).data.members;
-      allow write: if false;
-    }
-
     match /{allPaths=**} {
       allow read, write: if false;
     }

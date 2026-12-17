@@ -280,14 +280,21 @@ def cleanup_expired_uploads(db: Any, *, limit: int = 100) -> dict[str, Any]:
     ``upload-orphans``.
     """
     now = time.time()
+    # Query by expiry, not by status: filtering a status query in Python
+    # meant a page of unexpired reservations could hide expired ones
+    # behind the limit forever. The status check stays in Python because
+    # expiry alone is a single-field index, no composite index needed.
     snaps = list(
         db.collection(PENDING)
-        .where(filter=FieldFilter("status", "in", ["pending", "extracted"]))
+        .where(filter=FieldFilter("expiresAtEpoch", "<=", now))
+        .order_by("expiresAtEpoch")
         .limit(limit)
         .stream()
     )
     expired = [
-        s for s in snaps if float((s.to_dict() or {}).get("expiresAtEpoch") or 0) <= now
+        s
+        for s in snaps
+        if (s.to_dict() or {}).get("status") in ("pending", "extracted")
     ]
     deleted = 0
     freed = 0
@@ -304,6 +311,10 @@ def cleanup_expired_uploads(db: Any, *, limit: int = 100) -> dict[str, Any]:
                 .stream()
             )
         cancel_reservation(db, uid=data.get("uid") or "", storage_path=path)
+        # Belt and braces: drop the swept document itself too, so a
+        # reservation whose id is not the path hash cannot leak and be
+        # re-swept forever. Deleting an already-deleted doc is a no-op.
+        snap.reference.delete()
         freed += 1
         if path and not referenced:
             try:

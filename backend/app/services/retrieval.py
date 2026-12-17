@@ -26,6 +26,15 @@ from app.services.vault_store import CHUNKS, VAULT
 
 logger = logging.getLogger(__name__)
 
+# Scan caps for the in-memory fallback. The vault scan and the fallback
+# item/chunk windows were raised (200/60/200 before) so a growing section
+# vault does not silently push accessible material out of retrieval; the
+# caps stay bounded because every candidate chunk carries its embedding
+# into memory. Vector search remains the primary path at larger scale.
+VAULT_SCAN_LIMIT = 500
+FALLBACK_ITEM_LIMIT = 120
+FALLBACK_CHUNK_BATCH_LIMIT = 600
+
 
 def _cosine(a: list[float], b: list[float]) -> float:
     if not a or not b or len(a) != len(b):
@@ -108,9 +117,10 @@ def _in_memory_candidates(
     accessible_items: dict[str, dict[str, Any]],
     prioritized_ids: list[tuple[int, str]],
 ) -> list[dict[str, Any]]:
-    """Original scan: chunks of up to 60 accessible items, 200 chunks per batch."""
+    """Original scan: chunks of up to FALLBACK_ITEM_LIMIT accessible items,
+    FALLBACK_CHUNK_BATCH_LIMIT chunks per 30-item batch."""
     prioritized_ids = sorted(prioritized_ids, key=lambda pair: pair[0])
-    target_item_ids = [item_id for _, item_id in prioritized_ids[:60]]
+    target_item_ids = [item_id for _, item_id in prioritized_ids[:FALLBACK_ITEM_LIMIT]]
 
     candidates: list[dict[str, Any]] = []
     for start in range(0, len(target_item_ids), 30):
@@ -118,7 +128,7 @@ def _in_memory_candidates(
         chunk_snaps = list(
             db.collection(CHUNKS)
             .where(filter=FieldFilter("itemId", "in", batch_ids))
-            .limit(200)
+            .limit(FALLBACK_CHUNK_BATCH_LIMIT)
             .stream()
         )
         for snap in chunk_snaps:
@@ -203,7 +213,7 @@ async def retrieve_study_context(
     if week is not None:
         vault_query = vault_query.where(filter=FieldFilter("week", "==", week))
 
-    vault_snaps = list(vault_query.limit(200).stream())
+    vault_snaps = list(vault_query.limit(VAULT_SCAN_LIMIT).stream())
     from app.services.safety import blocked_uids
 
     blocked = blocked_uids(db, uid)
@@ -232,7 +242,8 @@ async def retrieve_study_context(
         ):
             continue
         accessible_items[snap.id] = {"id": snap.id, **data}
-        # Own and section items take precedence if a large campus has >60 accessible items.
+        # Own and section items take precedence if a large campus has more
+        # accessible items than the fallback window.
         priority = 0 if is_owner else (1 if is_section_shared else 2)
         prioritized_ids.append((priority, snap.id))
 

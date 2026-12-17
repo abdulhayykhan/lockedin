@@ -5,175 +5,143 @@
   ],
   "services": {
     "frontend": {
-      "root": "frontend"
+      "root": "frontend",
+      "rewrites": [
+        {
+          "source": "/dashboard",
+          "destination": "/dashboard.html"
+        },
+        {
+          "source": "/dashboard/",
+          "destination": "/dashboard.html"
+        },
+        {
+          "source": "/vault",
+          "destination": "/vault.html"
+        },
+        {
+          "source": "/vault/",
+          "destination": "/vault.html"
+        },
+        {
+          "source": "/calendar",
+          "destination": "/calendar.html"
+        },
+        {
+          "source": "/calendar/",
+          "destination": "/calendar.html"
+        },
+        {
+          "source": "/study",
+          "destination": "/study.html"
+        },
+        {
+          "source": "/study/",
+          "destination": "/study.html"
+        },
+        {
+          "source": "/section",
+          "destination": "/section.html"
+        },
+        {
+          "source": "/section/",
+          "destination": "/section.html"
+        },
+        {
+          "source": "/groups",
+          "destination": "/groups.html"
+        },
+        {
+          "source": "/groups/",
+          "destination": "/groups.html"
+        },
+        {
+          "source": "/feed",
+          "destination": "/feed.html"
+        },
+        {
+          "source": "/feed/",
+          "destination": "/feed.html"
+        },
+        {
+          "source": "/people",
+          "destination": "/people.html"
+        },
+        {
+          "source": "/people/",
+          "destination": "/people.html"
+        },
+        {
+          "source": "/rooms",
+          "destination": "/rooms.html"
+        },
+        {
+          "source": "/rooms/",
+          "destination": "/rooms.html"
+        },
+        {
+          "source": "/profile",
+          "destination": "/profile.html"
+        },
+        {
+          "source": "/profile/",
+          "destination": "/profile.html"
+        },
+        {
+          "source": "/activity",
+          "destination": "/activity.html"
+        },
+        {
+          "source": "/activity/",
+          "destination": "/activity.html"
+        },
+        {
+          "source": "/admin",
+          "destination": "/admin.html"
+        },
+        {
+          "source": "/admin/",
+          "destination": "/admin.html"
+        },
+        {
+          "source": "/login",
+          "destination": "/login.html"
+        },
+        {
+          "source": "/login/",
+          "destination": "/login.html"
+        },
+        {
+          "source": "/onboarding",
+          "destination": "/onboarding.html"
+        },
+        {
+          "source": "/onboarding/",
+          "destination": "/onboarding.html"
+        },
+        {
+          "source": "/privacy",
+          "destination": "/privacy.html"
+        },
+        {
+          "source": "/privacy/",
+          "destination": "/privacy.html"
+        },
+        {
+          "source": "/terms",
+          "destination": "/terms.html"
+        },
+        {
+          "source": "/terms/",
+          "destination": "/terms.html"
+        }
+      ]
     },
     "backend": {
       "root": "backend",
       "entrypoint": "app/main.py"
     }
   },
-  "redirects": [
-    {
-      "source": "/dashboard",
-      "destination": "/dashboard.html",
-      "permanent": false
-    },
-    {
-      "source": "/dashboard/",
-      "destination": "/dashboard.html",
-      "permanent": false
-    },
-    {
-      "source": "/vault",
-      "destination": "/vault.html",
-      "permanent": false
-    },
-    {
-      "source": "/vault/",
-      "destination": "/vault.html",
-      "permanent": false
-    },
-    {
-      "source": "/calendar",
-      "destination": "/calendar.html",
-      "permanent": false
-    },
-    {
-      "source": "/calendar/",
-      "destination": "/calendar.html",
-      "permanent": false
-    },
-    {
-      "source": "/study",
-      "destination": "/study.html",
-      "permanent": false
-    },
-    {
-      "source": "/study/",
-      "destination": "/study.html",
-      "permanent": false
-    },
-    {
-      "source": "/section",
-      "destination": "/section.html",
-      "permanent": false
-    },
-    {
-      "source": "/section/",
-      "destination": "/section.html",
-      "permanent": false
-    },
-    {
-      "source": "/groups",
-      "destination": "/groups.html",
-      "permanent": false
-    },
-    {
-      "source": "/groups/",
-      "destination": "/groups.html",
-      "permanent": false
-    },
-    {
-      "source": "/feed",
-      "destination": "/feed.html",
-      "permanent": false
-    },
-    {
-      "source": "/feed/",
-      "destination": "/feed.html",
-      "permanent": false
-    },
-    {
-      "source": "/people",
-      "destination": "/people.html",
-      "permanent": false
-    },
-    {
-      "source": "/people/",
-      "destination": "/people.html",
-      "permanent": false
-    },
-    {
-      "source": "/rooms",
-      "destination": "/rooms.html",
-      "permanent": false
-    },
-    {
-      "source": "/rooms/",
-      "destination": "/rooms.html",
-      "permanent": false
-    },
-    {
-      "source": "/profile",
-      "destination": "/profile.html",
-      "permanent": false
-    },
-    {
-      "source": "/profile/",
-      "destination": "/profile.html",
-      "permanent": false
-    },
-    {
-      "source": "/activity",
-      "destination": "/activity.html",
-      "permanent": false
-    },
-    {
-      "source": "/activity/",
-      "destination": "/activity.html",
-      "permanent": false
-    },
-    {
-      "source": "/admin",
-      "destination": "/admin.html",
-      "permanent": false
-    },
-    {
-      "source": "/admin/",
-      "destination": "/admin.html",
-      "permanent": false
-    },
-    {
-      "source": "/login",
-      "destination": "/login.html",
-      "permanent": false
-    },
-    {
-      "source": "/login/",
-      "destination": "/login.html",
-      "permanent": false
-    },
-    {
-      "source": "/onboarding",
-      "destination": "/onboarding.html",
-      "permanent": false
-    },
-    {
-      "source": "/onboarding/",
-      "destination": "/onboarding.html",
-      "permanent": false
-    },
-    {
-      "source": "/privacy",
-      "destination": "/privacy.html",
-      "permanent": false
-    },
-    {
-      "source": "/privacy/",
-      "destination": "/privacy.html",
-      "permanent": false
-    },
-    {
-      "source": "/terms",
-      "destination": "/terms.html",
-      "permanent": false
-    },
-    {
-      "source": "/terms/",
-      "destination": "/terms.html",
-      "permanent": false
-    }
-  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

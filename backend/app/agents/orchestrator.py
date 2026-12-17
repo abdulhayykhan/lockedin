@@ -828,20 +828,28 @@ async def retry_ingest_item(
     return result
 
 
-async def process_ingest_retry_queue(db: Any, *, limit: int = 20) -> dict[str, Any]:
-    """Scheduled worker: retry due queued ingests, oldest first."""
+async def process_ingest_retry_queue(db: Any, *, limit: int = 100) -> dict[str, Any]:
+    """Scheduled worker: retry due queued ingests, oldest first.
+
+    One daily run processes a batch of up to 100 due items. The query
+    filters on nextRetryAt so a backlog of not-yet-due items cannot hide
+    due ones behind the limit; the status check stays in Python because
+    expiry alone needs no composite index.
+    """
     from datetime import datetime, timezone
 
     now_iso = datetime.now(timezone.utc).isoformat()
     snaps = list(
         db.collection(INGEST_RETRY_QUEUE)
-        .where(filter=FieldFilter("status", "==", "queued"))
-        .limit(100)
+        .where(filter=FieldFilter("nextRetryAt", "<=", now_iso))
+        .order_by("nextRetryAt")
+        .limit(limit)
         .stream()
     )
     due = [
         s for s in snaps
-        if str((s.to_dict() or {}).get("nextRetryAt") or "") <= now_iso
+        if (s.to_dict() or {}).get("status") == "queued"
+        and str((s.to_dict() or {}).get("nextRetryAt") or "") <= now_iso
     ][:limit]
     processed = succeeded = failed = 0
     for snap in due:
