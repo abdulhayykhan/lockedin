@@ -1,4 +1,4 @@
-import { createEl } from "./ui.js?v=20261218-3";
+import { createEl } from "./ui.js?v=20261218-4";
 
 /**
  * Catalog-backed section picker shared by onboarding and Profile.
@@ -8,6 +8,7 @@ import { createEl } from "./ui.js?v=20261218-3";
  * typing a near-miss that silently isolates them. Creating a new section
  * is a separate, explicit path: type the code, see near matches with
  * member counts, then tick a confirmation that names the new section.
+ * Dawood UET uses selectOnly: catalog sections only, no manual entry.
  * The backend enforces the same rule, this is the readable surface.
  */
 
@@ -89,11 +90,15 @@ export function createSectionPicker(container, options) {
   function cohortsHere() {
     const degree = flat(options.getDegree());
     const semester = Number(options.getSemester());
+    const initial = options.initialCode
+      ? normalizeSectionCode(options.initialCode, degree, semester)
+      : "";
     return (options.cohorts || [])
       .map(cleanCohort)
       .filter(
         (c) => c.sectionCode && flat(c.degree) === degree && Number(c.semester) === semester
-      );
+      )
+      .filter((c) => !options.selectOnly || c.catalog || c.sectionCode === initial);
   }
 
   function nearMatches(code) {
@@ -127,7 +132,7 @@ export function createSectionPicker(container, options) {
     const here = cohortsHere();
     if (state.mode === "existing" && !here.some((c) => c.sectionCode === state.selectedCode)) {
       state.selectedCode = here.length === 1 ? here[0].sectionCode : state.selectedCode;
-      if (!here.length) state.mode = "new";
+      if (!here.length && !options.selectOnly) state.mode = "new";
     }
 
     const code = normalizeSectionCode(state.typedCode, degree, semester);
@@ -162,11 +167,13 @@ export function createSectionPicker(container, options) {
       children.push(
         createEl("p", {
           className: "status-text",
-          text: `No sections are listed yet for ${degree} semester ${semester}. You will create the first one below.`,
+          text: options.selectOnly
+            ? `No sections are listed yet for ${degree} semester ${semester}. Ask an admin to add your section, then select it here.`
+            : `No sections are listed yet for ${degree} semester ${semester}. You will create the first one below.`,
         })
       );
     }
-    children.push(
+    if (!options.selectOnly) children.push(
       createEl("label", { className: "course-check" }, [
         createEl("input", {
           attrs: { type: "radio", name: groupName, value: "__new__", checked: state.mode === "new" },
@@ -180,7 +187,7 @@ export function createSectionPicker(container, options) {
         ]),
       ])
     );
-    if (state.mode === "new") {
+    if (!options.selectOnly && state.mode === "new") {
       const codeInput = createEl("input", {
         className: "input",
         attrs: {
@@ -306,7 +313,7 @@ export function createSectionPicker(container, options) {
     if (state.mode === "existing") {
       const cohort = exactMatch(state.selectedCode);
       if (!cohort) {
-        return { valid: false, reason: "Pick your section from the list, or choose My section is not listed." };
+        return { valid: false, reason: options.selectOnly ? "Select your section from the list." : "Pick your section from the list, or choose My section is not listed." };
       }
       return {
         valid: true,

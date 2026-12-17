@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Added
+
+- Dawood UET select-only sections (2026-12-18): 104 selectable cohorts are pre-seeded for semesters 1 to 8, BSCS sections A to D and BSAI, BSCY and BSDS sections A to C. DUET onboarding and Profile show only listed sections, the backend rejects a non-catalog DUET section, and admins can add selectable sections without inventing courses. Other universities keep their existing section flow.
+
 ### Security
 
 - Codebase analysis fixes (2026-12-18): an unverified pre-registered Firebase record no longer keeps an attacker-chosen password or provider after OTP verification (credential reset, sessions revoked, extra-provider records recreated); Undo of a visibility narrowing re-runs moderation and membership checks; failed ingest cleanup never deletes a deduplicated object other students reference; re-running onboarding returns 409 instead of leaking old section memberships; the auth guard fails closed with 503 on a Firestore error; images and scanned PDFs with no extracted text are sent to multimodal moderation and stay private when they cannot be inspected; OTP sends have per-recipient caps and a global daily email circuit breaker; chat moderation uses a deterministic prefilter and its own budget while shared documents always get the full check; reminders and section plan sync are deterministic and non-blocking with lazy plan rebuilds, cron pagination, and job run records visible to admins.

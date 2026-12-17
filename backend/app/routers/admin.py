@@ -21,9 +21,10 @@ from app.models.flow_c import (
     CourseUpsertRequest,
     LaunchChecklistRequest,
     ResolveReportRequest,
+    SectionCatalogUpsertRequest,
     SectionUpsertRequest,
 )
-from app.services import cr_claims, safety
+from app.services import academic, cr_claims, safety
 from app.services.vault_store import VAULT
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -230,9 +231,14 @@ async def admin_catalog(
         section["cohortId"] = cohort_id_of(section["id"], section.get("courseId"))
         section["memberCount"] = len(section.get("members") or [])
         section["crName"] = cr_claims.user_name(db, section.get("crUid"))
+    section_catalog = [
+        {"id": s.id, **(s.to_dict() or {})}
+        for s in uni_ref.collection("sectionCatalog").stream()
+    ]
+    section_catalog.sort(key=lambda c: c["id"])
     courses.sort(key=lambda c: c.get("code") or c["id"])
     sections.sort(key=lambda s: s["id"])
-    return {"courses": courses, "sections": sections}
+    return {"courses": courses, "sections": sections, "sectionCatalog": section_catalog}
 
 
 @router.post("/universities/{uni_id}/courses")
@@ -269,6 +275,45 @@ async def upsert_course(
         target_id=course_id,
     )
     return {"course": doc}
+
+
+@router.post("/universities/{uni_id}/section-catalog")
+async def upsert_section_catalog(
+    uni_id: str,
+    req: SectionCatalogUpsertRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Admin adds a selectable cohort without inventing a course."""
+    safety.require_admin(db, user, uni_id)
+    uni_ref = db.collection("universities").document(uni_id)
+    if not uni_ref.get().exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    degree = academic.slugify(req.degree)
+    code = academic.normalize_section_code(req.sectionCode, degree, req.semester)
+    cohort = academic.cohort_name(degree, req.semester, code)
+    doc = {
+        "id": cohort,
+        "uniId": uni_id,
+        "name": cohort,
+        "degree": degree,
+        "semester": req.semester,
+        "sectionCode": code,
+        "catalogOnly": True,
+        "active": req.active,
+        "updatedAt": utc_now(),
+        "updatedBy": user.uid,
+    }
+    uni_ref.collection("sectionCatalog").document(cohort).set(doc, merge=True)
+    safety.audit(
+        db,
+        actor_uid=user.uid,
+        action="admin.section_catalog_upsert",
+        uni_id=uni_id,
+        target_type="section_catalog",
+        target_id=cohort,
+    )
+    return {"sectionCatalogEntry": doc}
 
 
 @router.post("/universities/{uni_id}/sections")

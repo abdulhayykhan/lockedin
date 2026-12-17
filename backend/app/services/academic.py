@@ -19,6 +19,35 @@ from firebase_admin import firestore
 
 MAX_COURSES = 40
 MAX_SECTION_CODE_LEN = 10
+DUET_UNI_ID = "dawood-uet"
+# ABDI, 2026-12-18: DUET CS has sections A-D; AI, CY and DS were given
+# as "2 sections a,b,c". An existing BSAI section C student proves C
+# exists, so AI/CY/DS are seeded A-C. This is DUET-only.
+DUET_SECTION_CODES = {
+    "BSCS": ("A", "B", "C", "D"),
+    "BSAI": ("A", "B", "C"),
+    "BSCY": ("A", "B", "C"),
+    "BSDS": ("A", "B", "C"),
+}
+
+
+def duet_section_catalog_entries() -> list[dict[str, Any]]:
+    """All DUET cohort catalog rows, semesters 1-8, no courses invented."""
+    entries = []
+    for degree, codes in DUET_SECTION_CODES.items():
+        for semester in range(1, 9):
+            for code in codes:
+                entries.append({
+                    "id": cohort_name(degree, semester, code),
+                    "uniId": DUET_UNI_ID,
+                    "name": cohort_name(degree, semester, code),
+                    "degree": degree,
+                    "semester": semester,
+                    "sectionCode": code,
+                    "catalogOnly": True,
+                    "active": True,
+                })
+    return entries
 
 
 def slugify(value: str) -> str:
@@ -96,6 +125,29 @@ def list_cohorts(db: Any, uni_id: str) -> list[dict[str, Any]]:
         .stream()
     )
     cohorts: dict[tuple[str, int, str], dict[str, Any]] = {}
+    catalog_ref = db.collection("universities").document(uni_id).collection("sectionCatalog")
+    try:
+        catalog_snaps = list(catalog_ref.limit(1000).stream())
+    except Exception:
+        catalog_snaps = []
+    for snap in catalog_snaps:
+        data = snap.to_dict() or {}
+        if data.get("active") is False or data.get("archived"):
+            continue
+        key = _cohort_key_of_section(snap.id, data)
+        if key is None:
+            continue
+        degree, semester, code = key
+        cohorts[key] = {
+            "degree": degree,
+            "semester": semester,
+            "sectionCode": code,
+            "name": cohort_name(degree, semester, code),
+            "_members": set(),
+            "courseIds": [],
+            "sectionIds": [],
+            "catalog": True,
+        }
     for snap in sections:
         data = snap.to_dict() or {}
         key = _cohort_key_of_section(snap.id, data)
@@ -112,6 +164,7 @@ def list_cohorts(db: Any, uni_id: str) -> list[dict[str, Any]]:
                 "_members": set(),
                 "courseIds": [],
                 "sectionIds": [],
+                "catalog": False,
             },
         )
         entry["_members"].update(data.get("members") or [])
@@ -333,6 +386,37 @@ def resolve_enrollment(
     )
     near = near_matches(cohorts, chosen_degree, semester, section_code)
     cohort = cohort_name(chosen_degree, semester, section_code)
+    if uni_id == DUET_UNI_ID:
+        catalog_here = [
+            c for c in cohorts
+            if c.get("catalog")
+            and c["degree"] == slugify(chosen_degree)
+            and c["semester"] == semester
+        ]
+        legacy_member = False
+        if exact is not None and not exact.get("catalog"):
+            # Preserve an existing DUET student's legacy cohort (for
+            # example BSCY-5A-3) when they edit courses in Profile.
+            for section_id in exact.get("sectionIds") or []:
+                snap = uni_ref.collection("sections").document(section_id).get()
+                if snap.exists and uid in ((snap.to_dict() or {}).get("members") or []):
+                    legacy_member = True
+                    break
+        if not legacy_member and not (
+            exact is not None and exact.get("catalog")
+        ):
+            available = ", ".join(c["name"] for c in catalog_here) or "none listed yet"
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "section_not_in_catalog",
+                    "message": (
+                        f"{cohort} is not a listed Dawood UET section. "
+                        f"Select one of: {available}."
+                    ),
+                    "availableSections": [c["name"] for c in catalog_here],
+                },
+            )
     if exact is None and not confirm_new_section:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

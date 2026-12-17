@@ -130,6 +130,13 @@ class SectionUpsertRequest(BaseModel):
     archived: bool = False
 
 
+class SectionCatalogUpsertRequest(BaseModel):
+    degree: str = Field(..., min_length=2, max_length=40)
+    semester: int = Field(..., ge=1, le=12)
+    sectionCode: str = Field(..., min_length=1, max_length=20)
+    active: bool = True
+
+
 class LaunchChecklistRequest(BaseModel):
     pilotStatus: Optional[Literal["live", "opening_soon", "paused"]] = None
     checklist: dict[str, bool] = Field(default_factory=dict)

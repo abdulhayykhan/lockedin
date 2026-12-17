@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261218-3";
-import { requireAuth } from "../lib/guard.js?v=20261218-3";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-3";
+import { apiFetch } from "../lib/api.js?v=20261218-4";
+import { requireAuth } from "../lib/guard.js?v=20261218-4";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-4";
 
 initTheme();
 bindTopbarActions();

@@ -51,7 +51,7 @@ On **Set up your profile**, tell lockedin:
 
 - **Full name**
 - **Degree** and **Semester**
-- **Section** (for example, BSAI-5A)
+- **Section** (for example, BSAI-5A). Dawood UET students select from the listed sections for their degree and semester; there is no manual section entry.
 - **Courses** you are taking this semester. If a course is missing from the list, use **Add course** with its code and title.
 - **Skills**, **Interests**, and **Goals this semester** (optional, but they help match you with study buddies)
 - **Connect your AI assistant** (optional, at the end of setup). You can connect your own Gemini, Groq, OpenAI, or OpenRouter API key, or choose **Skip for now**. Skipping is fine and everything still works on lockedin platform AI. You can connect, replace, or delete a key later in **Profile**.

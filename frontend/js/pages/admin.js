@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261218-3";
-import { requireAuth } from "../lib/guard.js?v=20261218-3";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-3";
+import { apiFetch } from "../lib/api.js?v=20261218-4";
+import { requireAuth } from "../lib/guard.js?v=20261218-4";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-4";
 
 initTheme();
 bindTopbarActions();
@@ -226,7 +226,11 @@ async function loadCatalog(uniId) {
     ...res.courses.map((c) => statusText(
       `${c.code} ${c.title}${c.active === false ? " (inactive)" : ""}`
     )),
-    createEl("h3", { text: `Sections (${res.sections.length})` }),
+    createEl("h3", { text: `Selectable sections (${(res.sectionCatalog || []).length})` }),
+    ...(res.sectionCatalog || []).map((c) => statusText(
+      `${c.id}${c.active === false ? " (inactive)" : ""}`
+    )),
+    createEl("h3", { text: `Course sections (${res.sections.length})` }),
     ...res.sections.map((s) => statusText(
       `${s.id} • ${s.memberCount} member(s) • CR: ${s.crName || "none"}${s.archived ? " • archived" : ""}`
     ))
@@ -290,6 +294,23 @@ async function init() {
     showToast("Course saved", "success");
     await loadCatalog(uniId);
     await loadAll();
+    } catch (err) { showToast(err.message, "error"); }
+  });
+  document.getElementById("section-catalog-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const uniId = document.getElementById("catalog-uni").value.trim();
+    if (!uniId) { showToast("Load a university catalog first.", "error"); return; }
+    try {
+      await apiFetch(`/api/admin/universities/${encodeURIComponent(uniId)}/section-catalog`, {
+        method: "POST",
+        body: JSON.stringify({
+          degree: document.getElementById("catalog-degree").value.trim(),
+          semester: Number(document.getElementById("catalog-semester").value),
+          sectionCode: document.getElementById("catalog-section-code").value.trim(),
+        }),
+      });
+      showToast("Selectable section saved", "success");
+      await loadCatalog(uniId);
     } catch (err) { showToast(err.message, "error"); }
   });
   document.getElementById("section-form").addEventListener("submit", async (e) => {
