@@ -33,6 +33,21 @@ _PLAN_RANGE_RE = re.compile(
     re.IGNORECASE,
 )
 _PLAN_COUNT_RE = re.compile(r"\b\d+\s+items?\b", re.IGNORECASE)
+_PLAN_DAY_WORDS = (
+    r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve|thirteen|fourteen)"
+)
+_PLAN_DAY_ADJECTIVE_RE = re.compile(
+    rf"\b{_PLAN_DAY_WORDS}-day\b", re.IGNORECASE
+)
+_PLAN_DAY_PLAN_RE = re.compile(
+    rf"\b{_PLAN_DAY_WORDS}\s+days?(?=\s+(?:study\s+|revision\s+)?plan\b)",
+    re.IGNORECASE,
+)
+_PLAN_NEXT_DAYS_RE = re.compile(
+    rf"\b(next|coming|following)\s+{_PLAN_DAY_WORDS}\s+days?\b",
+    re.IGNORECASE,
+)
 _PLAN_PREFIX_RE = re.compile(
     r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}"
     r"(?:\s+to\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2})?"
@@ -51,18 +66,48 @@ def _task_dates(tasks: list[dict[str, Any]]) -> list[date]:
     return sorted(dates)
 
 
+def _rewrite_plan_day_count(text: str, day_count: int | None) -> str:
+    """Keep duration copy aligned with the remaining inclusive range.
+
+    A plan built as Dec 17 to Dec 23 is a 7-day plan. Once Dec 17 is
+    past and hidden, the same summary must describe Dec 18 to Dec 23
+    as 6 days, not keep the original 7-day label. When no remaining
+    range can be derived, remove the stale duration instead.
+    """
+    if day_count is None:
+        text = _PLAN_DAY_ADJECTIVE_RE.sub("", text)
+        text = _PLAN_DAY_PLAN_RE.sub("", text)
+        text = _PLAN_NEXT_DAYS_RE.sub(r"\1 few days", text)
+        return re.sub(r"\s{2,}", " ", text).strip()
+
+    text = _PLAN_DAY_ADJECTIVE_RE.sub(f"{day_count}-day", text)
+    text = _PLAN_DAY_PLAN_RE.sub(
+        f"{day_count} day" + ("" if day_count == 1 else "s"), text
+    )
+    text = _PLAN_NEXT_DAYS_RE.sub(
+        lambda match: (
+            f"{match.group(1)} {day_count} day"
+            + ("" if day_count == 1 else "s")
+        ),
+        text,
+    )
+    return text
+
+
 def plan_summary_for_tasks(summary: Any, tasks: list[dict[str, Any]]) -> str:
     """Make a stored plan summary describe the tasks actually being shown.
 
     The Planner writes the summary when the plan is built, so its date
-    range and item count go stale as days pass and past tasks are
-    hidden. Derive both from the remaining tasks instead: a plan built
-    on Dec 17 whose first remaining task is Dec 18 must say
-    "Dec 18 to Dec 23", not keep advertising the Dec 17 start.
+    range, day count, and item count go stale as days pass and past
+    tasks are hidden. Derive all three from the remaining tasks
+    instead: a plan built on Dec 17 whose first remaining task is
+    Dec 18 must say "Dec 18 to Dec 23" and "6-day", not keep
+    advertising the Dec 17 start or the original 7-day window.
     """
     text = str(summary or "").strip()
     dates = _task_dates(tasks)
     if not dates:
+        text = _rewrite_plan_day_count(text, None)
         if not tasks:
             text = _PLAN_RANGE_RE.sub("", text)
             text = _PLAN_COUNT_RE.sub("", text)
@@ -86,11 +131,12 @@ def plan_summary_for_tasks(summary: Any, tasks: list[dict[str, Any]]) -> str:
         text = _PLAN_RANGE_RE.sub(range_label, text, count=1)
     elif had_prefix or not text or text == "No plan generated yet.":
         text = f"{range_label} • {count_label}." + (f" {text}" if text and text != "No plan generated yet." else "")
-    # A summary with no date range of its own is left as written; only
-    # a stale range or count is rewritten to match the shown tasks.
+    # A summary with no date range of its own is otherwise left as
+    # written; stale range, day-count, and item-count copy is rewritten
+    # to match the shown tasks.
     if _PLAN_COUNT_RE.search(text):
         text = _PLAN_COUNT_RE.sub(count_label, text, count=1)
-    return text
+    return _rewrite_plan_day_count(text, (end - start).days + 1)
 
 
 def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:

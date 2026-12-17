@@ -98,7 +98,33 @@ def test_plan_summary_range_matches_remaining_tasks():
     assert plan_summary_for_tasks(stale, []) == "Focus on finals revision."
 
 
+def test_plan_summary_day_count_matches_remaining_range():
+    from app.services.tracker_service import plan_summary_for_tasks
+
+    remaining = [
+        {"date": "2026-12-18", "title": "first remaining"},
+        {"date": "2026-12-23", "title": "last remaining"},
+    ]
+    # Dec 18 through Dec 23 inclusive is six days, so the original
+    # 7-day label from the Dec 17 build window must not survive.
+    assert plan_summary_for_tasks(
+        "Your 7-day plan for Dec 17 to Dec 23 has 14 items.",
+        remaining,
+    ) == "Your 6-day plan for Dec 18 to Dec 23 has 2 items."
+    assert plan_summary_for_tasks(
+        "A seven-day study plan for the next 7 days.",
+        remaining,
+    ) == "A 6-day study plan for the next 6 days."
+    assert plan_summary_for_tasks(
+        "Your 7-day plan.",
+        [{"date": "2026-12-18", "title": "only"}],
+    ) == "Your 1-day plan."
+    assert plan_summary_for_tasks("Your 7-day plan.", []) == "Your plan."
+
+
 def test_calendar_summary_derives_range_from_shown_tasks():
     calendar = (ROOT / "frontend/js/pages/calendar.js").read_text()
     assert "function planSummaryText(summary, tasks)" in calendar
+    assert "function rewritePlanDayCount(text, dayCount)" in calendar
+    assert "return rewritePlanDayCount(text, dayCount);" in calendar
     assert "planSummary.textContent = planSummaryText(plan.summary, tasks);" in calendar

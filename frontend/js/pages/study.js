@@ -1,5 +1,5 @@
-import { apiFetch } from "../lib/api.js?v=20261218-2";
-import { requireAuth } from "../lib/guard.js?v=20261218-2";
+import { apiFetch } from "../lib/api.js?v=20261218-3";
+import { requireAuth } from "../lib/guard.js?v=20261218-3";
 import {
   bindTopbarActions,
   createEl,
@@ -8,8 +8,8 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261218-2";
-import { renderAiBudget } from "../lib/quota.js?v=20261218-2";
+} from "../lib/ui.js?v=20261218-3";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-3";
 
 initTheme();
 bindTopbarActions();
