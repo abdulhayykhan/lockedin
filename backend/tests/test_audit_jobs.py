@@ -16,7 +16,7 @@ from google.genai import types
 
 from tests.conftest import UNI, auth
 
-SECRET = "test"
+SECRET = "test-test-test-test"
 OLD_ACCOUNT = "2025-01-01T00:00:00+00:00"
 
 
