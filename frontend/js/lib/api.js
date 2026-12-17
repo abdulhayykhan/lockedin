@@ -1,4 +1,4 @@
-import { API_BASE_URL, auth } from "./firebase.js?v=20261217-4";
+import { API_BASE_URL, auth } from "./firebase.js?v=20261217-6";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.
@@ -69,7 +69,7 @@ function validatedApiUrl(path) {
  */
 export async function apiFetch(path, options = {}) {
   const url = validatedApiUrl(path);
-  const { auth: requireAuth = true, headers = {}, ...rest } = options;
+  const { auth: requireAuth = true, headers = {}, timeoutMs = 30000, ...rest } = options;
   const finalHeaders = new Headers(headers);
 
   if (!finalHeaders.has("Content-Type") && !(rest.body instanceof FormData)) {
@@ -85,10 +85,19 @@ export async function apiFetch(path, options = {}) {
     finalHeaders.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(url, {
-    ...rest,
-    headers: finalHeaders,
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      ...rest,
+      headers: finalHeaders,
+      signal: rest.signal || AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      throw new Error("The request took too long. Check your connection and try again.");
+    }
+    throw err;
+  }
 
   if (!response.ok) {
     const text = await response.text();

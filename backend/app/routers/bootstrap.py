@@ -5,9 +5,15 @@ invocations, six token verifications, six profile loads. The bootstrap runs
 the same handlers server-side in parallel threads (their Firestore reads are
 blocking) and returns one payload with per-panel errors isolated, matching
 the frontend's previous Promise.allSettled behaviour.
+
+Every panel has a hard timeout: one slow panel returns an error entry
+instead of holding the whole dashboard hostage, and per-panel timings are
+logged so a slow panel is identifiable from function logs.
 """
 
 import asyncio
+import logging
+import time
 from typing import Any, Awaitable, Callable
 
 from fastapi import APIRouter, Depends
@@ -15,17 +21,39 @@ from fastapi import APIRouter, Depends
 from app.auth import CurrentUser, get_current_user, get_db
 from app.routers import account, study, tracker
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api", tags=["bootstrap"])
 
+PANEL_TIMEOUT_SECONDS = 8.0
 
-async def _panel(coro_factory: Callable[[], Awaitable[Any]]) -> Any:
+
+async def _panel(name: str, coro_factory: Callable[[], Awaitable[Any]]) -> Any:
     # Handlers are async in signature but their Firestore reads block, so run
     # each on its own thread; gather alone would serialise them.
+    started = time.perf_counter()
     try:
-        return await asyncio.to_thread(lambda: asyncio.run(coro_factory()))
+        result = await asyncio.wait_for(
+            asyncio.to_thread(lambda: asyncio.run(coro_factory())),
+            timeout=PANEL_TIMEOUT_SECONDS,
+        )
+    except TimeoutError:
+        logger.warning(
+            "dashboard bootstrap panel %s timed out after %.1fs",
+            name,
+            PANEL_TIMEOUT_SECONDS,
+        )
+        return {"error": "timed out, reload to try again"}
     except Exception as exc:  # noqa: BLE001 - one panel must not sink the page
         detail = getattr(exc, "detail", None) or "request failed"
+        logger.warning("dashboard bootstrap panel %s failed: %s", name, detail)
         return {"error": str(detail)}
+    logger.info(
+        "dashboard bootstrap panel %s took %.0fms",
+        name,
+        (time.perf_counter() - started) * 1000,
+    )
+    return result
 
 
 @router.get("/dashboard/bootstrap")
@@ -34,13 +62,17 @@ async def dashboard_bootstrap(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """Deadlines, plan, notifications, activation, weak topics, rollover."""
+    started = time.perf_counter()
     deadlines, plan, notifications, activation, weak, rollover = await asyncio.gather(
-        _panel(lambda: tracker.get_deadlines(user=user, db=db)),
-        _panel(lambda: tracker.get_study_plan(user=user, db=db)),
-        _panel(lambda: tracker.list_notifications(user=user, db=db)),
-        _panel(lambda: tracker.get_activation_checklist(user=user, db=db)),
-        _panel(lambda: study.get_weak_topics(user=user, db=db)),
-        _panel(lambda: account.rollover_status(user=user, db=db)),
+        _panel("deadlines", lambda: tracker.get_deadlines(user=user, db=db)),
+        _panel("plan", lambda: tracker.get_study_plan(user=user, db=db)),
+        _panel("notifications", lambda: tracker.list_notifications(user=user, db=db)),
+        _panel("activation", lambda: tracker.get_activation_checklist(user=user, db=db)),
+        _panel("weakTopics", lambda: study.get_weak_topics(user=user, db=db)),
+        _panel("rollover", lambda: account.rollover_status(user=user, db=db)),
+    )
+    logger.info(
+        "dashboard bootstrap total %.0fms", (time.perf_counter() - started) * 1000
     )
     return {
         "deadlines": deadlines,

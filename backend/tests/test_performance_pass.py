@@ -82,3 +82,35 @@ def test_frontend_does_not_download_firestore_sdk():
     root = Path(__file__).resolve().parents[2] / "frontend/js"
     for js_path in root.rglob("*.js"):
         assert "firebase-firestore" not in js_path.read_text(), js_path
+
+
+def test_dashboard_bootstrap_slow_panel_times_out_not_hangs(client, db, monkeypatch):
+    import time
+
+    from app.routers import bootstrap, tracker
+
+    async def slow_deadlines(user=None, db=None):
+        time.sleep(2)
+        return {"deadlines": []}
+
+    monkeypatch.setattr(tracker, "get_deadlines", slow_deadlines)
+    monkeypatch.setattr(bootstrap, "PANEL_TIMEOUT_SECONDS", 0.2)
+    started = time.perf_counter()
+    res = client.get("/api/dashboard/bootstrap", headers=auth("alice"))
+    elapsed = time.perf_counter() - started
+    assert res.status_code == 200
+    assert elapsed < 1.5
+    body = res.json()
+    assert "timed out" in body["deadlines"]["error"]
+    assert "plan" in body["plan"]
+
+
+def test_dashboard_js_has_no_stale_settled_references():
+    from pathlib import Path
+
+    js = (
+        Path(__file__).resolve().parents[2]
+        / "frontend/js/pages/dashboard.js"
+    ).read_text()
+    assert "settled" not in js
+    assert "timeoutMs" in js

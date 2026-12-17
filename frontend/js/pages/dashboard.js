@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261217-4";
-import { requireAuth } from "../lib/guard.js?v=20261217-4";
-import { deadlineRowElement } from "../lib/format.js?v=20261217-4";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261217-4";
+import { apiFetch } from "../lib/api.js?v=20261217-6";
+import { requireAuth } from "../lib/guard.js?v=20261217-6";
+import { deadlineRowElement } from "../lib/format.js?v=20261217-6";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261217-6";
 
 initTheme();
 bindTopbarActions();
@@ -61,7 +61,10 @@ async function init() {
   try {
     // One aggregated request instead of six: the server runs the same
     // handlers in parallel and isolates per-panel errors.
-    const boot = await apiFetch("/api/dashboard/bootstrap").catch(() => ({}));
+    const boot = await apiFetch("/api/dashboard/bootstrap", { timeoutMs: 15000 }).catch((err) => {
+      const error = { error: err?.message || "request failed" };
+      return { deadlines: error, plan: error, notifications: error, activation: error, weakTopics: error, rollover: error };
+    });
     const panel = (value, fallback) =>
       value && !value.error ? value : fallback;
     const dlRes = panel(boot.deadlines, { deadlines: [], conflicts: [], clashWarnings: [] });
@@ -132,8 +135,8 @@ async function init() {
 
     const weakEl = document.getElementById("weak-topics");
     const weakCourses = weakRes.courses || [];
-    if (settled[4].status === "rejected") {
-      weakEl.replaceChildren(widgetError("weak topics", settled[4].reason));
+    if (boot.weakTopics?.error) {
+      weakEl.replaceChildren(widgetError("weak topics", new Error(boot.weakTopics.error)));
     } else if (weakCourses.length) {
       weakEl.replaceChildren(
         ...weakCourses.map((course) =>
@@ -204,7 +207,7 @@ async function init() {
       const activationNext = document.getElementById("activation-next");
       activationNext.classList.add("status-error");
       activationNext.textContent =
-        `Could not load your getting-started checklist: ${settled[3].reason?.message || "request failed"}. Reload to try again.`;
+        `Could not load your getting-started checklist: ${boot.activation?.error || "request failed"}. Reload to try again.`;
       document.getElementById("activation-steps").replaceChildren();
     } else if (dismissed || activationRes.completedCount >= activationRes.totalCount) {
       // Retired: finished or dismissed checklists stop taking Home space.
@@ -277,8 +280,8 @@ async function init() {
 
     const todayTasksEl = document.getElementById("today-tasks");
     const tasks = (planRes.plan?.tasks || []).slice(0, 5);
-    if (settled[1].status === "rejected") {
-      todayTasksEl.replaceChildren(widgetError("today's plan", settled[1].reason));
+    if (boot.plan?.error) {
+      todayTasksEl.replaceChildren(widgetError("today's plan", new Error(boot.plan.error)));
     } else if (tasks.length) {
       todayTasksEl.replaceChildren(
         ...tasks.map((t) => {
@@ -324,9 +327,9 @@ async function init() {
 
     const dlEl = document.getElementById("upcoming-deadlines");
     const deadlines = (dlRes.deadlines || []).slice(0, 5);
-    if (settled[0].status === "rejected") {
+    if (boot.deadlines?.error) {
       dlEl.replaceChildren(
-        createEl("li", {}, [widgetError("deadlines", settled[0].reason)])
+        createEl("li", {}, [widgetError("deadlines", new Error(boot.deadlines.error))])
       );
     } else if (deadlines.length) {
       dlEl.replaceChildren(...deadlines.map((d) => deadlineRowElement(d)));
@@ -345,8 +348,8 @@ async function init() {
 
     const notifEl = document.getElementById("notifications-list");
     const notifs = (notifRes.notifications || []).slice(0, 5);
-    if (settled[2].status === "rejected") {
-      notifEl.replaceChildren(widgetError("reminders", settled[2].reason));
+    if (boot.notifications?.error) {
+      notifEl.replaceChildren(widgetError("reminders", new Error(boot.notifications.error)));
     } else if (notifs.length) {
       notifEl.replaceChildren(
         ...notifs.map((n) =>

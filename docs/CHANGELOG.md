@@ -26,6 +26,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Dashboard bootstrap hardening: each panel has a server-side timeout with timing logs, the browser request times out instead of leaving panels on Loading, and stale panel-error references left by the aggregation change were removed.
 - Performance pass: pages no longer download the Firestore JS SDK (profile loads through the API), dashboard first load is one aggregated request instead of six, versioned JS and CSS are cached immutably, the university catalog is cached for the session, and Profile secondary panels load when the browser is idle.
 
 

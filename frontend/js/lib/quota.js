@@ -1,6 +1,6 @@
 // Remaining AI budget hints on heavy AI actions, so limits are visible
 // before they are hit instead of only at failure.
-import { apiFetch } from "./api.js?v=20261217-4";
+import { apiFetch } from "./api.js?v=20261217-6";
 
 export async function renderAiBudget() {
   const targets = document.querySelectorAll("[data-ai-budget]");
