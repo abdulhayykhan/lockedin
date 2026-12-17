@@ -1,9 +1,9 @@
-import { apiFetch } from "../lib/api.js?v=20261218-1";
-import { uploadStudyFile } from "../lib/upload.js?v=20261218-1";
-import { requireAuth } from "../lib/guard.js?v=20261218-1";
-import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261218-1";
-import { renderAiBudget } from "../lib/quota.js?v=20261218-1";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-1";
+import { apiFetch } from "../lib/api.js?v=20261218-2";
+import { uploadStudyFile } from "../lib/upload.js?v=20261218-2";
+import { requireAuth } from "../lib/guard.js?v=20261218-2";
+import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261218-2";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-2";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-2";
 
 initTheme();
 bindTopbarActions();
@@ -44,6 +44,53 @@ function dueInputValue(dueAt) {
   const value = String(dueAt || "");
   if (value.length === 10) return `${value}T09:00`;
   return value.slice(0, 16);
+}
+
+const PLAN_RANGE_RE = /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}\s+(?:to|through|-|–|—)\s+(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+)?\d{1,2}\b/i;
+const PLAN_COUNT_RE = /\b\d+\s+items?\b/i;
+const PLAN_PREFIX_RE = /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}(?:\s+to\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2})?\s*[•·|]\s*\d+\s+items?\.?\s*/i;
+
+function planDateLabel(isoDate) {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+// The stored summary was written when the plan was built. Derive its
+// range and count from the tasks still shown after past days are
+// hidden locally, so a plan built Dec 17 whose first remaining task
+// is Dec 18 reads "Dec 18 to Dec 23", not the stale build window.
+function planSummaryText(summary, tasks) {
+  let text = String(summary || "").trim();
+  const dates = tasks
+    .map((t) => String(t.date || "").slice(0, 10))
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  if (!dates.length) {
+    if (!tasks.length) {
+      text = text.replace(PLAN_RANGE_RE, "").replace(PLAN_COUNT_RE, "");
+      text = text.replace(/\s*[•·|,-]\s*(?=[•·|,.]|$)/g, "").replace(/\s{2,}/g, " ").trim();
+      return text.replace(/^[•·|,\s.-]+|[•·|,\s-]+$/g, "") || "No upcoming plan tasks.";
+    }
+    return text;
+  }
+  const start = dates[0];
+  const end = dates[dates.length - 1];
+  const rangeLabel = start === end
+    ? planDateLabel(start)
+    : `${planDateLabel(start)} to ${planDateLabel(end)}`;
+  const countLabel = `${tasks.length} item${tasks.length === 1 ? "" : "s"}`;
+  const hadPrefix = PLAN_PREFIX_RE.test(text);
+  text = text.replace(PLAN_PREFIX_RE, "");
+  if (PLAN_RANGE_RE.test(text)) {
+    text = text.replace(PLAN_RANGE_RE, rangeLabel);
+  } else if (hadPrefix || !text || text === "No plan generated yet.") {
+    text = `${rangeLabel} • ${countLabel}.${text && text !== "No plan generated yet." ? ` ${text}` : ""}`;
+  }
+  if (PLAN_COUNT_RE.test(text)) text = text.replace(PLAN_COUNT_RE, countLabel);
+  return text;
 }
 
 function renderExtracted() {
@@ -280,9 +327,9 @@ async function loadDeadlinesAndPlan() {
   }
 
   const plan = planRes.plan || { summary: "", tasks: [] };
-  planSummary.textContent = plan.summary || "";
   const todayKey = new Date().toLocaleDateString("en-CA");
   const tasks = (plan.tasks || []).filter((t) => !t.date || String(t.date).slice(0, 10) >= todayKey);
+  planSummary.textContent = planSummaryText(plan.summary, tasks);
   if (!tasks.length) {
     planTasks.replaceChildren(createEl("p", {
       className: "status-text",

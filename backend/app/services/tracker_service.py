@@ -4,8 +4,9 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import threading
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Callable, Optional
 
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -20,6 +21,76 @@ logger = logging.getLogger(__name__)
 
 def today_iso() -> str:
     return datetime.now(timezone.utc).date().isoformat()
+
+
+_PLAN_RANGE_RE = re.compile(
+    r"\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|"
+    r"Dec(?:ember)?)\s+\d{1,2}\s+(?:to|through|-|–|—)\s+"
+    r"(?:(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|"
+    r"Dec(?:ember)?)\s+)?\d{1,2}\b",
+    re.IGNORECASE,
+)
+_PLAN_COUNT_RE = re.compile(r"\b\d+\s+items?\b", re.IGNORECASE)
+_PLAN_PREFIX_RE = re.compile(
+    r"^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}"
+    r"(?:\s+to\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2})?"
+    r"\s*[•·|]\s*\d+\s+items?\.?\s*",
+    re.IGNORECASE,
+)
+
+
+def _task_dates(tasks: list[dict[str, Any]]) -> list[date]:
+    dates: list[date] = []
+    for task in tasks:
+        try:
+            dates.append(date.fromisoformat(str(task.get("date") or "")[:10]))
+        except ValueError:
+            continue
+    return sorted(dates)
+
+
+def plan_summary_for_tasks(summary: Any, tasks: list[dict[str, Any]]) -> str:
+    """Make a stored plan summary describe the tasks actually being shown.
+
+    The Planner writes the summary when the plan is built, so its date
+    range and item count go stale as days pass and past tasks are
+    hidden. Derive both from the remaining tasks instead: a plan built
+    on Dec 17 whose first remaining task is Dec 18 must say
+    "Dec 18 to Dec 23", not keep advertising the Dec 17 start.
+    """
+    text = str(summary or "").strip()
+    dates = _task_dates(tasks)
+    if not dates:
+        if not tasks:
+            text = _PLAN_RANGE_RE.sub("", text)
+            text = _PLAN_COUNT_RE.sub("", text)
+            text = re.sub(r"\s*[•·|,-]\s*(?=[•·|,.]|$)", "", text)
+            text = re.sub(r"\s{2,}", " ", text).strip(" •·|,-")
+            return text.lstrip(" .") or "No upcoming plan tasks."
+        return text
+
+    start, end = dates[0], dates[-1]
+    range_label = (
+        f"{start:%b} {start.day}"
+        if start == end
+        else f"{start:%b} {start.day} to {end:%b} {end.day}"
+    )
+    count_label = f"{len(tasks)} item" + ("" if len(tasks) == 1 else "s")
+    # Idempotent: drop a prefix this function generated on an earlier
+    # pass before deriving a fresh one from the current tasks.
+    had_prefix = bool(_PLAN_PREFIX_RE.search(text))
+    text = _PLAN_PREFIX_RE.sub("", text)
+    if _PLAN_RANGE_RE.search(text):
+        text = _PLAN_RANGE_RE.sub(range_label, text, count=1)
+    elif had_prefix or not text or text == "No plan generated yet.":
+        text = f"{range_label} • {count_label}." + (f" {text}" if text and text != "No plan generated yet." else "")
+    # A summary with no date range of its own is left as written; only
+    # a stale range or count is rewritten to match the shown tasks.
+    if _PLAN_COUNT_RE.search(text):
+        text = _PLAN_COUNT_RE.sub(count_label, text, count=1)
+    return text
 
 
 def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
@@ -167,7 +238,7 @@ async def rebuild_plan_for_user(
             plan_doc = {**plan_doc, "stale": True, "staleReason": trigger}
             db.collection("plans").document(uid).set(plan_doc, merge=True)
         return {
-            "plan": plan_doc,
+            "plan": _without_past_tasks(plan_doc),
             "notifications": [],
             "plannerSkipped": True,
             "budgetPaused": True,
@@ -227,7 +298,7 @@ async def rebuild_plan_for_user(
         plan_doc = {
             "uid": uid,
             "uniId": uni_id,
-            "summary": plan_result.summary,
+            "summary": plan_summary_for_tasks(plan_result.summary, tasks),
             "tasks": tasks,
             "clashWarnings": flow_b.clash_warnings(deadlines + group_deadlines),
             "inputHash": input_hash,
@@ -284,7 +355,7 @@ async def rebuild_plan_for_user(
             logger.warning("Reminder failed for %s: %s", uid, exc)
 
     return {
-        "plan": plan_doc,
+        "plan": _without_past_tasks(plan_doc),
         "notifications": created_notifs,
         "plannerSkipped": planner_skipped,
         "stale": bool(plan_doc.get("stale")),
@@ -450,10 +521,19 @@ def _lazy_rebuild_sync(db: Any, *, uid: str, profile: dict[str, Any], trigger: s
 
 
 def _without_past_tasks(plan: dict[str, Any]) -> dict[str, Any]:
-    """Hide yesterday's tasks; a stored plan must not present the past as upcoming."""
+    """Hide yesterday's tasks; a stored plan must not present the past as upcoming.
+
+    The summary is rewritten for the remaining tasks too, so its date
+    range starts at the first task still shown rather than the day
+    the plan was originally built.
+    """
     today = today_iso()
     tasks = [t for t in (plan.get("tasks") or []) if str(t.get("date") or today)[:10] >= today]
-    return {**plan, "tasks": tasks}
+    return {
+        **plan,
+        "tasks": tasks,
+        "summary": plan_summary_for_tasks(plan.get("summary"), tasks),
+    }
 
 
 async def ensure_fresh_plan(

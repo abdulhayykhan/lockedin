@@ -30,7 +30,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
-- Final signed-in retest fixes (2026-12-18): internal links now use clean URLs consistently while .html URLs keep working; Study Buddy Match and other multi-student agents are labelled as platform AI used for privacy instead of a key failure, since other students' data is never sent to a personal provider; People suggestions show pending or connected state instead of a duplicate Connect button; changing Vault folder clears stale search results; Calendar and plan responses hide past tasks; member grammar, Groups AI action layout, and Profile reminder copy are corrected; admins get an Admin link in the More menu; campus launch checklist labels are human-readable.
+- Final signed-in retest fixes (2026-12-18): internal links now use clean URLs consistently while .html URLs keep working; Study Buddy Match and other multi-student agents are labelled as platform AI used for privacy instead of a key failure, since other students' data is never sent to a personal provider; People suggestions show pending or connected state instead of a duplicate Connect button; changing Vault folder clears stale search results; Calendar and plan responses hide past tasks and the plan summary date range and item count are derived from the remaining tasks, so a plan built on Dec 17 whose first remaining task is Dec 18 reads Dec 18 to Dec 23 instead of advertising the stale build window; member grammar, Groups AI action layout, and Profile reminder copy are corrected; admins get an Admin link in the More menu; campus launch checklist labels are human-readable.
 
 ### Changed
 
