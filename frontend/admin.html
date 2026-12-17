@@ -13,9 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261218-6"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261218-6" />
-  <link rel="stylesheet" href="css/components.css?v=20261218-6" />
+  <script src="js/lib/theme-init.js?v=20261218-7"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261218-7" />
+  <link rel="stylesheet" href="css/components.css?v=20261218-7" />
+  <link rel="stylesheet" href="css/pages/admin.css?v=20261218-7" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -100,61 +101,130 @@
   </dialog>
   <!-- /app-shell -->
 
-  <main id="main" tabindex="-1" class="container page-main stack">
-    <section class="card stack">
-      <h1>Admin</h1>
-      <p class="page-intro">Moderation queue, catalog, sections, CR assignments, and campus launch. Authorized admins only; every action is audited.</p>
+  <main id="main" tabindex="-1" class="container page-main stack admin-main">
+    <section class="card stack admin-hero">
+      <div>
+        <p class="admin-eyebrow">lockedin control room</p>
+        <h1>Admin dashboard</h1>
+        <p class="page-intro">Pehle summary dekho, phir jis cheez ki detail chahiye us tab mein jao. Har number ke sath simple matlab bhi likha hai.</p>
+      </div>
+      <div class="admin-toolbar">
+        <label class="form-field"><span>University</span>
+          <select id="admin-uni-filter" class="select" aria-label="Filter admin data by university">
+            <option value="">All universities</option>
+            <option value="dawood-uet" selected>Dawood University (DUET)</option>
+          </select>
+        </label>
+        <button id="admin-refresh" class="btn btn-primary" type="button">Refresh data</button>
+      </div>
       <div id="admin-status" class="stack" role="status" aria-live="polite"><p class="status-text">Checking admin access...</p></div>
+      <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" role="tab" data-admin-tab="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-admin-tab="users" aria-selected="false">Users</button>
+        <button type="button" role="tab" data-admin-tab="activity" aria-selected="false">Activity</button>
+        <button type="button" role="tab" data-admin-tab="content" aria-selected="false">Content</button>
+        <button type="button" role="tab" data-admin-tab="moderation" aria-selected="false">Moderation</button>
+        <button type="button" role="tab" data-admin-tab="feedback" aria-selected="false">Feedback</button>
+        <button type="button" role="tab" data-admin-tab="catalog" aria-selected="false">Catalog</button>
+        <button type="button" role="tab" data-admin-tab="system" aria-selected="false">Jobs &amp; system</button>
+      </nav>
     </section>
-    <section class="card stack" aria-labelledby="moderation-title">
-      <h2 id="moderation-title">Moderation queue</h2>
-      <p id="queue-expectation" class="status-text"></p>
-      <div id="reports-list" class="stack"></div>
-    </section>
-    <section class="card stack" aria-labelledby="cr-admin-title">
-      <h2 id="cr-admin-title">CR claims and stale assignments</h2>
-      <div id="cr-admin" class="stack"></div>
-      <form id="cr-override-form" class="grid-3">
-        <input id="cr-uni" class="input" type="text" placeholder="University id" aria-label="University id" required />
-        <input id="cr-cohort" class="input" type="text" placeholder="Cohort, e.g. BSAI-5A" aria-label="Cohort" required />
-        <input id="cr-uid" class="input" type="text" placeholder="New CR user id (blank revokes)" aria-label="New CR user id" />
-        <button class="btn btn-secondary" type="submit">Assign or revoke CR</button>
-      </form>
-    </section>
-    <section class="card stack" aria-labelledby="catalog-title">
-      <h2 id="catalog-title">Catalog and sections</h2>
-      <form id="catalog-form" class="nav-actions">
-        <input id="catalog-uni" class="input" type="text" placeholder="University id" aria-label="University id" required style="flex:1" />
-        <button class="btn btn-secondary" type="submit">Load catalog</button>
-      </form>
-      <div id="catalog-list" class="stack"></div>
-      <form id="course-form" class="grid-3">
-        <input id="course-code" class="input" type="text" placeholder="Course code" aria-label="Course code" required />
-        <input id="course-title" class="input" type="text" placeholder="Course title" aria-label="Course title" required />
-        <button class="btn btn-secondary" type="submit">Add or update course</button>
-      </form>
-      <form id="section-catalog-form" class="grid-3">
-        <input id="catalog-degree" class="input" type="text" placeholder="Degree, e.g. BSAI" aria-label="Degree" required />
-        <input id="catalog-semester" class="input" type="number" min="1" max="12" placeholder="Semester" aria-label="Semester" required />
-        <input id="catalog-section-code" class="input" type="text" placeholder="Section code, e.g. A" aria-label="Section code" required />
-        <button class="btn btn-secondary" type="submit">Add selectable section</button>
-      </form>
-      <form id="section-form" class="grid-3">
-        <input id="section-name" class="input" type="text" placeholder="Section, e.g. BSAI-5A" aria-label="Section name" required />
-        <input id="section-course" class="input" type="text" placeholder="Course id" aria-label="Course id" required />
-        <button class="btn btn-secondary" type="submit">Add or update section</button>
-      </form>
-    </section>
-    <section class="card stack" aria-labelledby="launch-title">
-      <h2 id="launch-title">Campus launch checklist</h2>
-      <div id="launch-list" class="stack"></div>
-    </section>
-    <section class="card stack" aria-labelledby="audit-title">
-      <h2 id="audit-title">Audit log</h2>
-      <div id="audit-list" class="stack"></div>
-    </section>
+
+    <div data-admin-panel="overview" class="stack">
+      <section class="card stack" aria-labelledby="overview-title">
+        <div class="admin-section-head"><div><h2 id="overview-title">Aaj ki summary</h2><p class="status-text">Sab se important numbers pehle. Kisi card par ruk kar helper text parh lo.</p></div><span id="overview-updated" class="badge">Loading</span></div>
+        <div id="kpi-grid" class="admin-kpi-grid"></div>
+      </section>
+      <section class="card stack"><h2>Last 14 days</h2><p class="status-text">Har din kitne naye users aaye, kitni activity hui, aur kitni files upload huin.</p><div id="trend-chart" class="admin-trend"></div></section>
+      <section class="admin-two-col">
+        <div class="card stack"><h2>Users kis degree mein hain?</h2><div id="breakdown-degree" class="stack"></div></div>
+        <div class="card stack"><h2>Users kis semester mein hain?</h2><div id="breakdown-semester" class="stack"></div></div>
+        <div class="card stack"><h2>Sections</h2><div id="breakdown-section" class="stack"></div></div>
+        <div class="card stack"><h2>Files kis course ki hain?</h2><div id="breakdown-course" class="stack"></div></div>
+        <div class="card stack"><h2>Files kon dekh sakta hai?</h2><div id="breakdown-visibility" class="stack"></div></div>
+        <div class="card stack"><h2>AI activity, last 7 days</h2><div id="breakdown-agent" class="stack"></div></div>
+      </section>
+      <section class="card stack" aria-labelledby="launch-title"><h2 id="launch-title">Campus launch checklist</h2><p class="status-text">Campus live karne se pehle jo cheezen tayyar honi chahiye.</p><div id="launch-list" class="stack"></div></section>
+    </div>
+
+    <div data-admin-panel="users" class="stack" hidden>
+      <section class="card stack">
+        <div class="admin-section-head"><div><h2>Saare users</h2><p class="status-text">Naam, email, degree, semester ya section likh kar search karo. Role change karne se pehle confirm ayega.</p></div><span id="users-count" class="badge">Loading</span></div>
+        <form id="users-filter-form" class="admin-filter-grid">
+          <label class="form-field"><span>Search</span><input id="users-q" class="input" type="search" placeholder="Name, email, section..." /></label>
+          <label class="form-field"><span>Degree</span><select id="users-degree" class="select"><option value="">All degrees</option></select></label>
+          <label class="form-field"><span>Semester</span><select id="users-semester" class="select"><option value="">All semesters</option></select></label>
+          <label class="form-field"><span>Section</span><input id="users-section" class="input" type="search" placeholder="BSAI-5A" /></label>
+          <label class="form-field"><span>Role</span><select id="users-role" class="select"><option value="">All roles</option><option value="student">Student</option><option value="university_admin">University admin</option><option value="platform_admin">Platform admin</option><option value="cr">CR label</option></select></label>
+          <button class="btn btn-primary" type="submit">Search users</button>
+        </form>
+        <div id="users-list" class="stack"></div>
+      </section>
+    </div>
+
+    <div data-admin-panel="activity" class="stack" hidden>
+      <section class="card stack">
+        <div class="admin-section-head"><div><h2>Recent activity</h2><p class="status-text">Students ne app mein kya kiya, admin ne kya change kiya, aur feedback kab aya.</p></div><span id="activity-count" class="badge">Loading</span></div>
+        <form id="activity-filter-form" class="admin-filter-grid">
+          <label class="form-field"><span>Type</span><select id="activity-kind" class="select"><option value="all">Everything</option><option value="agent">Student / AI activity</option><option value="admin">Admin changes</option><option value="feedback">Feedback</option></select></label>
+          <label class="form-field"><span>Search</span><input id="activity-q" class="input" type="search" placeholder="Name, agent, action..." /></label>
+          <label class="form-field"><span>Time</span><select id="activity-days" class="select"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="365">Last year</option></select></label>
+          <button class="btn btn-primary" type="submit">Show activity</button>
+        </form>
+        <div id="activity-list" class="stack"></div>
+      </section>
+      <section class="card stack" aria-labelledby="audit-title"><h2 id="audit-title">Admin audit log</h2><p class="status-text">Admin ke har important change ka record.</p><div id="audit-list" class="stack"></div></section>
+    </div>
+
+    <div data-admin-panel="content" class="stack" hidden>
+      <section class="card stack"><h2>Content summary</h2><p class="status-text">Notes, deadlines, groups, posts aur rooms ki kul tadaad.</p><div id="content-kpis" class="admin-kpi-grid"></div></section>
+      <section class="admin-two-col">
+        <div class="card stack"><h2>Recent files</h2><div id="content-vault" class="stack"></div></div>
+        <div class="card stack"><h2>Recent deadlines</h2><div id="content-deadlines" class="stack"></div></div>
+        <div class="card stack"><h2>Groups</h2><div id="content-groups" class="stack"></div></div>
+        <div class="card stack"><h2>Posts</h2><div id="content-posts" class="stack"></div></div>
+        <div class="card stack"><h2>Study rooms</h2><div id="content-rooms" class="stack"></div></div>
+        <div class="card stack"><h2>Files by course</h2><div id="content-courses" class="stack"></div></div>
+      </section>
+    </div>
+
+    <div data-admin-panel="moderation" class="stack" hidden>
+      <section class="card stack" aria-labelledby="moderation-title"><h2 id="moderation-title">Moderation queue</h2><p class="status-text">Jo content students ne report kiya ya AI ne roka, wo yahan review hoga.</p><p id="queue-expectation" class="status-text"></p><div id="reports-list" class="stack"></div></section>
+      <section class="card stack" aria-labelledby="cr-admin-title">
+        <h2 id="cr-admin-title">CR claims and assignments</h2><p class="status-text">CR claim approve/reject karo, ya kisi section ka CR manually set karo.</p><div id="cr-admin" class="stack"></div>
+        <form id="cr-override-form" class="grid-3">
+          <input id="cr-uni" class="input" type="text" placeholder="University id" aria-label="University id" required />
+          <input id="cr-cohort" class="input" type="text" placeholder="Section, e.g. BSAI-5A" aria-label="Section" required />
+          <input id="cr-uid" class="input" type="text" placeholder="New CR user id (blank revokes)" aria-label="New CR user id" />
+          <button class="btn btn-secondary" type="submit">Assign or revoke CR</button>
+        </form>
+      </section>
+    </div>
+
+    <div data-admin-panel="feedback" class="stack" hidden>
+      <section class="card stack"><div class="admin-section-head"><div><h2>Student feedback</h2><p class="status-text">Issue aur suggestion reports. Ye tumhare email par bhi jati hain, yahan purani reports bhi milengi.</p></div><span id="feedback-count" class="badge">Loading</span></div><div id="feedback-list" class="stack"></div></section>
+    </div>
+
+    <div data-admin-panel="catalog" class="stack" hidden>
+      <section class="card stack" aria-labelledby="catalog-title">
+        <h2 id="catalog-title">Courses and sections</h2><p class="status-text">Pehle university load karo, phir course ya selectable section add/update karo.</p>
+        <form id="catalog-form" class="nav-actions"><input id="catalog-uni" class="input" type="text" placeholder="University id, e.g. dawood-uet" aria-label="University id" required style="flex:1" /><button class="btn btn-secondary" type="submit">Load catalog</button></form>
+        <div id="catalog-list" class="stack"><p class="status-text">Catalog load karne ke liye university id likho. DUET ke liye dawood-uet hai.</p></div>
+        <h3>Add or update course</h3>
+        <form id="course-form" class="grid-3"><input id="course-code" class="input" type="text" placeholder="Course code" aria-label="Course code" required /><input id="course-title" class="input" type="text" placeholder="Course title" aria-label="Course title" required /><button class="btn btn-secondary" type="submit">Save course</button></form>
+        <h3>Add selectable section</h3><p class="status-text">Ye wo section hai jo student setup mein list se select karega.</p>
+        <form id="section-catalog-form" class="grid-3"><input id="catalog-degree" class="input" type="text" placeholder="Degree, e.g. BSAI" aria-label="Degree" required /><input id="catalog-semester" class="input" type="number" min="1" max="12" placeholder="Semester" aria-label="Semester" required /><input id="catalog-section-code" class="input" type="text" placeholder="Section code, e.g. A" aria-label="Section code" required /><button class="btn btn-secondary" type="submit">Save selectable section</button></form>
+        <h3>Add course section</h3>
+        <form id="section-form" class="grid-3"><input id="section-name" class="input" type="text" placeholder="Section, e.g. BSAI-5A" aria-label="Section name" required /><input id="section-course" class="input" type="text" placeholder="Course id" aria-label="Course id" required /><button class="btn btn-secondary" type="submit">Save course section</button></form>
+      </section>
+    </div>
+
+    <div data-admin-panel="system" class="stack" hidden>
+      <section class="card stack"><h2>System health</h2><p class="status-text">Email quota, storage aur background jobs ki halat.</p><div id="system-kpis" class="admin-kpi-grid"></div><div id="system-notes" class="stack"></div></section>
+      <section class="card stack"><h2>Background jobs</h2><p class="status-text">Planner, reminders aur doosre scheduled kaam kab chale aur kitne kamyab hue.</p><div id="jobs-list" class="stack"></div></section>
+    </div>
   </main>
 
-  <script type="module" src="js/pages/admin.js?v=20261218-6"></script>
+  <script type="module" src="js/pages/admin.js?v=20261218-7"></script>
 </body>
 </html>

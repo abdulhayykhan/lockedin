@@ -18,13 +18,14 @@ from app.agents.section_sync import cohort_id_of
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.flow_c import (
     AdminCrRequest,
+    AdminUserUpdateRequest,
     CourseUpsertRequest,
     LaunchChecklistRequest,
     ResolveReportRequest,
     SectionCatalogUpsertRequest,
     SectionUpsertRequest,
 )
-from app.services import academic, cr_claims, safety
+from app.services import academic, admin_dashboard, cr_claims, safety
 from app.services.vault_store import VAULT
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -134,6 +135,112 @@ def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[st
         "moderationOwner": uni_data.get("moderationOwner"),
         "notes": uni_data.get("launchNotes"),
     }
+
+
+def _dashboard_uni_id(scope: dict[str, Any], uni_id: Optional[str]) -> Optional[str]:
+    """University admins always stay in their tenant; platform admins may filter."""
+    if scope["scope"] == "university":
+        if uni_id and uni_id != scope["uniId"]:
+            raise HTTPException(status_code=403, detail="University admins can only view their own university.")
+        return scope["uniId"]
+    return uni_id or None
+
+
+@router.get("/dashboard")
+async def advanced_dashboard(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    return admin_dashboard.dashboard(db, scope, _dashboard_uni_id(scope, uni_id))
+
+
+@router.get("/users")
+async def advanced_users(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    q: str = Query(default="", max_length=120),
+    degree: str = Query(default="", max_length=40),
+    semester: Optional[int] = Query(default=None, ge=1, le=12),
+    section: str = Query(default="", max_length=80),
+    role: str = Query(default="", max_length=40),
+    limit: int = Query(default=100, ge=1, le=250),
+    offset: int = Query(default=0, ge=0, le=10000),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    return admin_dashboard.users(
+        db, _dashboard_uni_id(scope, uni_id), query=q, degree=degree,
+        semester=semester, section=section, role=role, limit=limit, offset=offset,
+    )
+
+
+@router.patch("/users/{uid}")
+async def advanced_update_user(
+    uid: str,
+    req: AdminUserUpdateRequest,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    ref = db.collection("users").document(uid)
+    snap = ref.get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="User not found.")
+    target = snap.to_dict() or {}
+    if not _scope_allows(scope, target.get("uniId")):
+        raise HTTPException(status_code=403, detail="University admins can only manage their own university.")
+    updates: dict[str, Any] = {}
+    if req.role is not None:
+        if uid == user.uid and req.role != (target.get("role") or "student"):
+            raise HTTPException(status_code=400, detail="You cannot change your own admin role here.")
+        if req.role == "platform_admin" and scope["scope"] != "platform":
+            raise HTTPException(status_code=403, detail="Only a platform admin can grant platform admin.")
+        if (target.get("role") == "platform_admin") and scope["scope"] != "platform":
+            raise HTTPException(status_code=403, detail="Only a platform admin can change a platform admin.")
+        updates["role"] = req.role
+    if req.sharingRestricted is not None:
+        updates["sharingRestricted"] = req.sharingRestricted
+    if not updates:
+        raise HTTPException(status_code=400, detail="Choose a role or sharing change first.")
+    updates["updatedAt"] = utc_now()
+    ref.update(updates)
+    safety.audit(
+        db, actor_uid=user.uid, action="admin.user_update",
+        uni_id=target.get("uniId"), target_type="user", target_id=uid,
+        details={"fields": sorted(updates), "role": req.role,
+                 "sharingRestricted": req.sharingRestricted, "reason": req.reason.strip()},
+    )
+    return {"updated": True, "uid": uid, "role": updates.get("role", target.get("role") or "student"),
+            "sharingRestricted": updates.get("sharingRestricted", bool(target.get("sharingRestricted")))}
+
+
+@router.get("/activity")
+async def advanced_activity(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    kind: str = Query(default="all", pattern="^(all|agent|admin|feedback)$"),
+    uid: str = Query(default="", max_length=128),
+    q: str = Query(default="", max_length=120),
+    days: int = Query(default=30, ge=1, le=365),
+    limit: int = Query(default=100, ge=1, le=250),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    return admin_dashboard.activity(
+        db, _dashboard_uni_id(scope, uni_id), kind=kind, uid=uid, query=q, days=days, limit=limit
+    )
+
+
+@router.get("/content")
+async def advanced_content(
+    uni_id: Optional[str] = Query(default=None, alias="uniId"),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    return admin_dashboard.content(db, _dashboard_uni_id(scope, uni_id))
 
 
 @router.get("/universities/{uni_id}/launch-checklist")

@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261218-6";
-import { requireAuth } from "../lib/guard.js?v=20261218-6";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-6";
+import { apiFetch } from "../lib/api.js?v=20261218-7";
+import { requireAuth } from "../lib/guard.js?v=20261218-7";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-7";
 
 initTheme();
 bindTopbarActions();
@@ -243,10 +243,16 @@ async function loadAll() {
     `Scope: ${overview.scope.scope}${overview.scope.uniId ? ` (${overview.scope.uniId})` : ""}. ${overview.pendingReports} pending report(s).`
   ));
   const panels = [
+    ["kpi-grid", "overview", loadDashboard()],
+    ["users-list", "users", loadUsers()],
+    ["activity-list", "activity", loadActivity()],
+    ["content-kpis", "content", loadContent()],
     ["reports-list", "moderation queue", loadReports()],
     ["cr-admin", "CR claims", loadCrAdmin()],
+    ["feedback-list", "feedback", loadFeedback()],
     ["launch-list", "launch checklist", loadLaunch()],
     ["audit-list", "audit log", loadAudit()],
+    ["jobs-list", "background jobs", loadJobs()],
   ];
   const results = await Promise.allSettled(panels.map(([, , promise]) => promise));
   results.forEach((result, i) => {
@@ -269,11 +275,30 @@ async function init() {
     document.getElementById("admin-status").replaceChildren(
       statusText("Admin access denied. This surface is for authorized lockedin admins only.")
     );
-    document.querySelectorAll("main section.card").forEach((section, index) => {
-      if (index > 0) section.hidden = true;
-    });
+    document.querySelectorAll("[data-admin-panel]").forEach((panel) => { panel.hidden = true; });
+    document.querySelector(".admin-tabs")?.setAttribute("hidden", "");
     return;
   }
+  bindAdminTabs();
+  document.getElementById("catalog-uni").value = selectedUni() || "dawood-uet";
+  document.getElementById("cr-uni").value = selectedUni() || "dawood-uet";
+  document.getElementById("admin-refresh").addEventListener("click", async () => {
+    try { await loadAll(); showToast("Admin data refreshed", "success"); }
+    catch (err) { showToast(err.message, "error"); }
+  });
+  document.getElementById("admin-uni-filter").addEventListener("change", async () => {
+    document.getElementById("catalog-uni").value = selectedUni();
+    document.getElementById("cr-uni").value = selectedUni();
+    try { await loadAll(); } catch (err) { showToast(err.message, "error"); }
+  });
+  document.getElementById("users-filter-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await loadUsers(); } catch (err) { showToast(err.message, "error"); }
+  });
+  document.getElementById("activity-filter-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await loadActivity(); } catch (err) { showToast(err.message, "error"); }
+  });
   document.getElementById("catalog-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { await loadCatalog(document.getElementById("catalog-uni").value.trim()); }
@@ -349,3 +374,251 @@ async function init() {
 }
 
 init().catch(reportAsyncError);
+
+// ---------------------------------------------------------- advanced dashboard
+let dashboardData = null;
+let usersData = null;
+
+function selectedUni() {
+  return document.getElementById("admin-uni-filter")?.value || "";
+}
+function uniQuery() {
+  const uni = selectedUni();
+  return uni ? `?uniId=${encodeURIComponent(uni)}` : "";
+}
+function formatNumber(value) {
+  return new Intl.NumberFormat("en-PK").format(Number(value || 0));
+}
+function formatBytes(bytes) {
+  const value = Number(bytes || 0);
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 ** 2) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 ** 3) return `${(value / 1024 ** 2).toFixed(1)} MB`;
+  return `${(value / 1024 ** 3).toFixed(2)} GB`;
+}
+function formatDate(value) {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value).slice(0, 10) : date.toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" });
+}
+function emptyState(text) {
+  return createEl("div", { className: "admin-empty", text });
+}
+function kpi(value, label, help) {
+  return createEl("div", { className: "admin-kpi", attrs: { title: help } }, [
+    createEl("strong", { text: typeof value === "number" ? formatNumber(value) : String(value) }),
+    createEl("span", { text: label }),
+    createEl("small", { text: help }),
+  ]);
+}
+function renderBars(id, rows, emptyText) {
+  const el = document.getElementById(id);
+  if (!rows?.length) { el.replaceChildren(emptyState(emptyText)); return; }
+  const max = Math.max(...rows.map((r) => r.count), 1);
+  el.replaceChildren(...rows.slice(0, 12).map((row) => createEl("div", { className: "admin-bar-row" }, [
+    createEl("span", { text: String(row.label) }),
+    createEl("div", { className: "admin-bar-track" }, [
+      createEl("div", { className: "admin-bar-fill", style: { width: `${Math.max(3, row.count / max * 100)}%` } }),
+    ]),
+    createEl("strong", { text: formatNumber(row.count) }),
+  ])));
+}
+function renderDashboard() {
+  const s = dashboardData.summary;
+  document.getElementById("overview-updated").textContent = `Updated ${formatDate(dashboardData.generatedAt)}`;
+  document.getElementById("kpi-grid").replaceChildren(
+    kpi(s.users, "Total users", `${s.onboardedUsers} ne setup complete kiya hai.`),
+    kpi(s.activeToday, "Active today", "Aaj app mein activity karne wale students."),
+    kpi(s.active7d, "Active last 7 days", "Pichhle 7 din mein active students."),
+    kpi(s.newUsers7d, "New users, 7 days", "Pichhle 7 din mein join karne wale."),
+    kpi(s.vaultItems, "Vault files", `${s.sharedItems} files section ya university ke sath shared hain.`),
+    kpi(formatBytes(s.storageBytes), "Storage used", "Uploaded files ka kul size, duplicate files samet estimate."),
+    kpi(s.deadlines, "Deadlines", "Calendar mein add ki gayi deadlines."),
+    kpi(s.pendingReports, "Reports to review", "Moderation queue mein pending reports."),
+    kpi(s.pendingCrClaims, "CR claims pending", "CR banne ki pending requests."),
+    kpi(s.newFeedback, "New feedback", "Students ki nayi issue ya suggestion reports."),
+    kpi(s.byokConnected, "Own AI key connected", `${s.byokFallback} students ke paas fallback key bhi hai. Key kabhi yahan nahi dikhti.`),
+    kpi(s.pushSubscriptions, "Push notifications on", "Kitne devices par push subscription hai."),
+  );
+  const trend = dashboardData.trend14d || [];
+  const maxTrend = Math.max(1, ...trend.flatMap((d) => [d.newUsers, d.activity, d.uploads]));
+  document.getElementById("trend-chart").replaceChildren(...trend.map((day) => createEl("div", {
+    className: "admin-trend-day",
+    attrs: { title: `${day.date}: ${day.newUsers} new users, ${day.activity} activity, ${day.uploads} uploads` },
+  }, [
+    createEl("div", { className: "admin-trend-bars" }, [
+      createEl("div", { className: "admin-trend-bar", style: { height: `${Math.max(3, day.newUsers / maxTrend * 100)}%` } }),
+      createEl("div", { className: "admin-trend-bar activity", style: { height: `${Math.max(3, day.activity / maxTrend * 100)}%` } }),
+      createEl("div", { className: "admin-trend-bar uploads", style: { height: `${Math.max(3, day.uploads / maxTrend * 100)}%` } }),
+    ]),
+    createEl("span", { text: day.date.slice(5) }),
+  ])));
+  renderBars("breakdown-degree", dashboardData.breakdowns.usersByDegree, "Abhi koi user degree ke sath nahi hai.");
+  renderBars("breakdown-semester", dashboardData.breakdowns.usersBySemester, "Abhi semester data nahi hai.");
+  renderBars("breakdown-section", dashboardData.breakdowns.usersBySection, "Abhi section data nahi hai.");
+  renderBars("breakdown-course", dashboardData.breakdowns.vaultByCourse, "Abhi koi file upload nahi hui.");
+  renderBars("breakdown-visibility", dashboardData.breakdowns.vaultByVisibility, "Abhi koi file nahi hai.");
+  renderBars("breakdown-agent", dashboardData.breakdowns.activityByAgent, "Last 7 days mein AI activity nahi hui.");
+  const system = dashboardData.system;
+  document.getElementById("system-kpis").replaceChildren(
+    kpi(`${system.emailToday} / ${system.emailDailyLimit || "no limit"}`, "Emails sent today", "OTP, reminders aur feedback emails. Limit ke qareeb ho to email pause ho sakti hai."),
+    kpi(system.emailRemaining ?? "No limit", "Emails left today", "Aaj ke liye baqi email quota."),
+    kpi(formatBytes(system.storageBytes), "Storage used", "Vault files ka kul estimate."),
+    kpi(s.agentRunsToday, "AI activity today", "Aaj ke agent runs."),
+    kpi(s.agentRuns7d, "AI activity, 7 days", "Pichhle 7 din ke agent runs."),
+    kpi(s.notifications, "Notifications created", "App ke andar bani notifications."),
+  );
+  const truncated = Object.keys(system.truncated || {});
+  document.getElementById("system-notes").replaceChildren(
+    truncated.length
+      ? statusText(`Note: ${truncated.join(", ")} ka data bohat zyada hai, is liye dashboard ne safe limit tak scan kiya. Numbers us limit ke andar ke hain.`, "status-text status-error")
+      : statusText("Data complete scan hua hai, koi safe limit hit nahi hui.", "status-text status-ok")
+  );
+}
+async function loadDashboard() {
+  dashboardData = await apiFetch(`/api/admin/dashboard${uniQuery()}`);
+  renderDashboard();
+}
+function fillSelect(id, rows, allLabel) {
+  const select = document.getElementById(id);
+  const current = select.value;
+  select.replaceChildren(createOption("", allLabel, !current), ...(rows || []).map((row) =>
+    createOption(String(row.label), `${row.label} (${row.count})`, current === String(row.label))));
+}
+async function loadUsers() {
+  const params = new URLSearchParams();
+  if (selectedUni()) params.set("uniId", selectedUni());
+  const q = document.getElementById("users-q").value.trim();
+  const degree = document.getElementById("users-degree").value;
+  const semester = document.getElementById("users-semester").value;
+  const section = document.getElementById("users-section").value.trim();
+  const role = document.getElementById("users-role").value;
+  if (q) params.set("q", q);
+  if (degree) params.set("degree", degree);
+  if (semester) params.set("semester", semester);
+  if (section) params.set("section", section);
+  if (role) params.set("role", role);
+  usersData = await apiFetch(`/api/admin/users?${params.toString()}`);
+  fillSelect("users-degree", usersData.facets.degrees, "All degrees");
+  fillSelect("users-semester", usersData.facets.semesters, "All semesters");
+  document.getElementById("users-count").textContent = `${usersData.total} user(s) mile`;
+  const el = document.getElementById("users-list");
+  if (!usersData.users.length) {
+    el.replaceChildren(emptyState("Is search se koi user nahi mila. Search saaf karke dobara dekho."));
+    return;
+  }
+  const table = createEl("table", { className: "admin-table" });
+  const head = createEl("thead", {}, [createEl("tr", {}, ["Student", "Degree / section", "Role", "Joined", "Last active", "Files", "Own AI key", "Actions"].map((label) => createEl("th", { text: label })))]);
+  const body = createEl("tbody");
+  for (const user of usersData.users) {
+    const roleSelect = createEl("select", { className: "select", dataset: { userRole: user.uid }, attrs: { "aria-label": `Role for ${user.name}` } },
+      [["student", "Student"], ["university_admin", "University admin"], ["platform_admin", "Platform admin"]].map(([value, label]) => createOption(value, label, user.role === value)));
+    const sharingBtn = createEl("button", {
+      className: "btn btn-secondary", type: "button",
+      text: user.sharingRestricted ? "Allow sharing" : "Restrict sharing",
+      dataset: { userSharing: user.uid, restricted: String(!user.sharingRestricted), name: user.name },
+    });
+    body.append(createEl("tr", {}, [
+      createEl("td", {}, [createEl("div", { className: "admin-user-name", text: user.name }), createEl("div", { className: "admin-muted", text: user.email || user.uid })]),
+      createEl("td", { text: `${user.degree || "No degree"} • Semester ${user.semester || "-"} • ${user.section}` }),
+      createEl("td", {}, [createEl("span", { className: "badge", text: user.role.replaceAll("_", " ") }), user.isCr ? createEl("span", { className: "badge", text: "CR" }) : null, !user.onboarded ? createEl("div", { className: "admin-muted", text: "Setup incomplete" }) : null]),
+      createEl("td", { text: formatDate(user.joinedAt) }),
+      createEl("td", {}, [createEl("div", { text: formatDate(user.lastActivityAt) }), createEl("div", { className: "admin-muted", text: `${user.activityCount} activity` })]),
+      createEl("td", { text: `${user.vaultCount} total, ${user.sharedCount} shared` }),
+      createEl("td", { text: user.byok.connected ? `Connected (${user.byok.providers.join(", ") || "provider hidden"})` : "Not connected" }),
+      createEl("td", {}, [createEl("div", { className: "admin-actions" }, [roleSelect, sharingBtn])]),
+    ]));
+  }
+  table.append(head, body);
+  el.replaceChildren(createEl("div", { className: "admin-table-wrap" }, [table]));
+  el.querySelectorAll("[data-user-role]").forEach((select) => select.addEventListener("change", async () => {
+    if (!window.confirm(`Role change karna hai? Ye user ab ${select.value.replaceAll("_", " ")} hoga.`)) { await loadUsers(); return; }
+    try {
+      await apiFetch(`/api/admin/users/${encodeURIComponent(select.dataset.userRole)}`, { method: "PATCH", body: JSON.stringify({ role: select.value, reason: "Admin dashboard" }) });
+      showToast("Role saved", "success"); await loadAll();
+    } catch (err) { showToast(err.message, "error"); await loadUsers(); }
+  }));
+  el.querySelectorAll("[data-user-sharing]").forEach((button) => button.addEventListener("click", async () => {
+    const restrict = button.dataset.restricted === "true";
+    if (!window.confirm(restrict ? `${button.dataset.name} ki sharing restrict karni hai?` : `${button.dataset.name} ko sharing dobara allow karni hai?`)) return;
+    try {
+      await apiFetch(`/api/admin/users/${encodeURIComponent(button.dataset.userSharing)}`, { method: "PATCH", body: JSON.stringify({ sharingRestricted: restrict, reason: "Admin dashboard" }) });
+      showToast("Sharing setting saved", "success"); await loadAll();
+    } catch (err) { showToast(err.message, "error"); }
+  }));
+}
+async function loadActivity() {
+  const params = new URLSearchParams({ kind: document.getElementById("activity-kind").value, days: document.getElementById("activity-days").value });
+  if (selectedUni()) params.set("uniId", selectedUni());
+  const q = document.getElementById("activity-q").value.trim();
+  if (q) params.set("q", q);
+  const res = await apiFetch(`/api/admin/activity?${params.toString()}`);
+  document.getElementById("activity-count").textContent = `${res.total} activity mili`;
+  const el = document.getElementById("activity-list");
+  if (!res.activity.length) { el.replaceChildren(emptyState("Is time mein koi activity nahi mili. Time barha kar ya search saaf karke dekho.")); return; }
+  el.replaceChildren(...res.activity.map((item) => createEl("div", { className: "admin-list-row" }, [
+    createEl("div", {}, [
+      createEl("strong", { text: item.title || item.type }),
+      createEl("div", { className: "admin-muted", text: `${item.actorName} • ${item.type} • ${item.status}` }),
+      item.summary ? createEl("div", { className: "admin-muted", text: item.summary }) : null,
+    ]),
+    createEl("span", { className: "badge", text: formatDate(item.createdAt) }),
+  ])));
+}
+function simpleRows(id, rows, title, meta, emptyText) {
+  const el = document.getElementById(id);
+  if (!rows?.length) { el.replaceChildren(emptyState(emptyText)); return; }
+  el.replaceChildren(...rows.map((row) => createEl("div", { className: "admin-list-row" }, [
+    createEl("div", {}, [createEl("strong", { text: title(row) }), createEl("div", { className: "admin-muted", text: meta(row) })]),
+    createEl("span", { className: "badge", text: formatDate(row.createdAt) }),
+  ])));
+}
+async function loadContent() {
+  const res = await apiFetch(`/api/admin/content${uniQuery()}`);
+  const c = res.counts;
+  document.getElementById("content-kpis").replaceChildren(
+    kpi(c.vaultItems, "Files and notes", "Vault mein kul items."),
+    kpi(c.deadlines, "Deadlines", "Calendar deadlines."),
+    kpi(c.groups, "Groups", "Study/project groups."),
+    kpi(c.posts, "Posts", "Feed posts."),
+    kpi(c.rooms, "Study rooms", "Live ya purane rooms."),
+    kpi(c.messageThreads, "Message threads", "Direct message conversations."),
+  );
+  simpleRows("content-vault", res.recentVault, (r) => r.title || "Untitled file", (r) => `${r.courseCode || "Unsorted"} • ${r.visibility || "private"} • ${r.ownerName || "Unknown student"} • ${formatBytes(r.sizeBytes)}`, "Abhi koi file upload nahi hui.");
+  simpleRows("content-deadlines", res.recentDeadlines, (r) => r.title || "Deadline", (r) => `${r.courseCode || "Course not set"} • due ${formatDate(r.dueAt)} • ${r.status || "status not set"}`, "Abhi koi deadline add nahi hui.");
+  simpleRows("content-groups", res.recentGroups, (r) => r.name || r.title || "Group", (r) => r.archived ? "Closed" : "Open", "Abhi koi group nahi bana.");
+  simpleRows("content-posts", res.recentPosts, (r) => r.title || r.body || r.text || "Post", (r) => r.ownerName || "Student post", "Abhi koi post nahi hai.");
+  simpleRows("content-rooms", res.recentRooms, (r) => r.name || r.title || "Study room", (r) => r.archived ? "Closed" : (r.topic || "Open room"), "Abhi koi study room nahi bana.");
+  renderBars("content-courses", res.vaultByCourse, "Abhi koi file upload nahi hui.");
+}
+async function loadFeedback() {
+  const res = await apiFetch("/api/admin/feedback");
+  const rows = (res.feedback || []).filter((r) => !selectedUni() || r.uniId === selectedUni());
+  document.getElementById("feedback-count").textContent = `${rows.length} report(s)`;
+  const el = document.getElementById("feedback-list");
+  if (!rows.length) { el.replaceChildren(emptyState("Abhi koi feedback nahi aya. Jab student report bhejega, yahan dikhega.")); return; }
+  el.replaceChildren(...rows.map((r) => createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
+    createEl("div", { className: "admin-section-head" }, [createEl("strong", { text: `${r.type || "feedback"}: ${r.name || r.email || "Student"}` }), createEl("span", { className: "badge", text: formatDate(r.createdAt) })]),
+    statusText(r.message || ""),
+    createEl("small", { text: `${r.email || ""} • ${r.degree || ""} semester ${r.semester || "-"} section ${r.sectionName || "-"} • page ${r.page || "-"} • email ${r.emailStatus || "unknown"}` }),
+  ])));
+}
+async function loadJobs() {
+  const el = document.getElementById("jobs-list");
+  try {
+    const res = await apiFetch("/api/admin/jobs?limit=50");
+    if (!res.runs?.length) { el.replaceChildren(emptyState("Abhi koi background job record nahi hai. Pehla scheduled job chalne ke baad yahan dikhega.")); return; }
+    el.replaceChildren(...res.runs.map((job) => createEl("div", { className: "admin-list-row" }, [
+      createEl("div", {}, [createEl("strong", { text: job.job || job.name || job.id }), createEl("div", { className: "admin-muted", text: `${job.status || "unknown"} • processed ${job.processed ?? "-"} • failed ${job.failed ?? "-"}` })]),
+      createEl("span", { className: "badge", text: formatDate(job.startedAt) }),
+    ])));
+  } catch (err) {
+    el.replaceChildren(emptyState(`Jobs sirf platform admin ko dikhte hain. ${err.message}`));
+  }
+}
+function bindAdminTabs() {
+  document.querySelectorAll("[data-admin-tab]").forEach((button) => button.addEventListener("click", () => {
+    document.querySelectorAll("[data-admin-tab]").forEach((tab) => tab.setAttribute("aria-selected", String(tab === button)));
+    document.querySelectorAll("[data-admin-panel]").forEach((panel) => { panel.hidden = panel.dataset.adminPanel !== button.dataset.adminTab; });
+  }));
+}

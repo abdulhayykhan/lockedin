@@ -26,6 +26,26 @@ overview endpoint confirms admin access, and every admin API route
 re-checks scope server-side. Every admin action writes an entry to the
 `adminAuditLog` collection, visible in the admin audit log.
 
+## Advanced dashboard
+
+The admin page starts with a plain-language summary, then organized tabs:
+Overview, Users, Activity, Content, Moderation, Feedback, Catalog, and
+Jobs and system. Overview shows total and active users, new users, Vault
+files and sharing, storage estimate, deadlines, pending reports and CR
+claims, new feedback, BYOK connected counts, push subscriptions, a
+14-day trend, and breakdowns by degree, semester, section, course,
+visibility, and agent. Users can be searched and filtered by degree,
+semester, section, and role; each row shows university email, joined and
+last-active times, file counts, push count, and BYOK connected status.
+BYOK key material is never returned. Role changes and sharing
+restrictions require confirmation in the UI and write audit entries.
+Activity combines student and AI runs, admin changes, and feedback with
+type, search, and time filters. Content shows recent files, deadlines,
+groups, posts, and rooms. System shows email quota, storage, AI activity,
+background job runs, and whether any bounded aggregate scan hit its safe
+cap. University admins only see their tenant; platform admins can filter
+by university.
+
 ## Moderation queue
 
 Student reports from every shared surface (posts, comments, rooms, room

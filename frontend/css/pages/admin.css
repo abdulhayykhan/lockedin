@@ -1,0 +1,45 @@
+.admin-main { max-width: 1240px; }
+.admin-hero { overflow: hidden; }
+.admin-eyebrow { margin: 0 0 .25rem; color: var(--accent); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; }
+.admin-toolbar { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; }
+.admin-toolbar .form-field { min-width: min(320px, 100%); flex: 1; }
+.admin-tabs { display: flex; gap: .45rem; overflow-x: auto; padding: .25rem 0 .5rem; scrollbar-width: thin; }
+.admin-tabs button { flex: 0 0 auto; min-height: 44px; padding: .55rem .9rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-weight: 800; cursor: pointer; }
+.admin-tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.admin-section-head { display: flex; flex-wrap: wrap; gap: .8rem; justify-content: space-between; align-items: start; }
+.admin-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .8rem; }
+.admin-kpi { border: 1px solid var(--border); border-radius: var(--r-md); padding: 1rem; background: var(--bg); min-width: 0; }
+.admin-kpi strong { display: block; font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1; }
+.admin-kpi span { display: block; margin-top: .35rem; font-weight: 800; }
+.admin-kpi small { display: block; margin-top: .3rem; color: var(--muted); line-height: 1.35; }
+.admin-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 1rem; align-items: start; }
+.admin-bar-row { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr auto; gap: .7rem; align-items: center; }
+.admin-bar-track { height: .65rem; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.admin-bar-fill { height: 100%; min-width: 3px; border-radius: inherit; background: var(--accent); }
+.admin-trend { display: grid; grid-template-columns: repeat(14, minmax(34px, 1fr)); gap: .45rem; overflow-x: auto; padding-bottom: .4rem; }
+.admin-trend-day { display: grid; gap: .3rem; align-content: end; text-align: center; color: var(--muted); font-size: .72rem; }
+.admin-trend-bars { height: 110px; display: flex; align-items: end; justify-content: center; gap: 2px; border-bottom: 1px solid var(--border); }
+.admin-trend-bar { width: 7px; min-height: 3px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.admin-trend-bar.activity { background: var(--highlighter); }
+.admin-trend-bar.uploads { background: var(--success, #15803d); }
+.admin-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; align-items: end; }
+.admin-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+.admin-table { width: 100%; border-collapse: collapse; min-width: 980px; }
+.admin-table th, .admin-table td { padding: .75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.admin-table th { background: var(--surface-2); font-size: .82rem; }
+.admin-table tr:last-child td { border-bottom: 0; }
+.admin-user-name { font-weight: 800; }
+.admin-muted { color: var(--muted); font-size: .88rem; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.admin-actions .btn { min-height: 38px; padding: .4rem .65rem; font-size: .86rem; }
+.admin-list-row { display: flex; flex-wrap: wrap; gap: .7rem; justify-content: space-between; padding: .8rem 0; border-bottom: 1px solid var(--border); }
+.admin-list-row:last-child { border-bottom: 0; }
+.admin-empty { padding: 1rem; border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--muted); background: var(--bg); }
+@media (max-width: 720px) {
+  .admin-main { padding-inline: .75rem; }
+  .admin-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-kpi { padding: .8rem; }
+  .admin-bar-row { grid-template-columns: minmax(76px, 1fr) 1.4fr auto; }
+  .admin-table { min-width: 860px; }
+}
+@media (max-width: 430px) { .admin-kpi-grid { grid-template-columns: 1fr 1fr; } }

@@ -149,3 +149,9 @@ class LaunchChecklistRequest(BaseModel):
 class RoomAgendaRequest(BaseModel):
     agenda: str = Field(default="", max_length=1000)
     summary: Optional[str] = Field(default=None, max_length=2000)
+
+
+class AdminUserUpdateRequest(BaseModel):
+    role: Optional[Literal["student", "university_admin", "platform_admin"]] = None
+    sharingRestricted: Optional[bool] = None
+    reason: str = Field(default="", max_length=500)
