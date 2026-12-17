@@ -34,3 +34,39 @@ def test_vault_search_inside_content_column_before_items():
     css = (ROOT / "frontend/css/pages/vault.css").read_text()
     assert "#vault-search-form" in css
     assert "scroll-margin-bottom" in css
+
+
+def test_frontend_assets_are_versioned_against_stale_cache():
+    """Entry JS/CSS carry ?v= so a browser holding stale-while-revalidate
+    copies from before the no-cache header change cannot run old page JS
+    against new HTML (the delete-form null addEventListener bug)."""
+    import re
+
+    unversioned = []
+    for html_path in (ROOT / "frontend").glob("*.html"):
+        for ref in re.findall(r'(?:src|href)="((?:js|css)/[^"]+)"', html_path.read_text()):
+            if "?v=" not in ref:
+                unversioned.append(f"{html_path.name}: {ref}")
+    assert unversioned == []
+
+
+def test_profile_dom_contract():
+    """Every getElementById in profile.js exists in profile.html, is
+    dynamically created by the same module, or is optional-chained."""
+    import re
+
+    html_ids = set(re.findall(r'id="([^"]+)"', (ROOT / "frontend/profile.html").read_text()))
+    js = (ROOT / "frontend/js/pages/profile.js").read_text()
+    # IDs the module itself creates at runtime (push panel, semester report).
+    dynamic = set(re.findall(r'id:\s*"([^"]+)"', js)) | set(
+        re.findall(r'\.id\s*=\s*"([^"]+)"', js)
+    )
+    missing = []
+    for match in re.finditer(r'getElementById\("([^"]+)"\)(\?\.)?', js):
+        element_id, guarded = match.group(1), match.group(2)
+        if element_id not in html_ids and element_id not in dynamic and not guarded:
+            missing.append(element_id)
+    assert missing == []
+    # The removed account-deletion form must never be referenced again.
+    assert "delete-form" not in js
+    assert "delete-form" not in (ROOT / "frontend/profile.html").read_text()
