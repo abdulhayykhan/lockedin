@@ -382,3 +382,14 @@ input[type="file"].input {
 .vault-item-title, .vault-item-meta { overflow-wrap: anywhere; }
 .tree-btn span:first-child { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 1024px) { .vault-layout { padding-bottom: 1rem; } }
+
+/* Search lives in the content column, above the item list, so it is
+   reachable without scrolling past every item and never lands in the
+   narrow folder column leaving a blank area beside it. */
+#vault-search-form { flex-wrap: wrap; align-items: center; }
+#vault-search-q { min-width: min(100%, 14rem); }
+#vault-search-form .btn { scroll-margin-bottom: calc(var(--tabbar-h, 64px) + 2rem); }
+@media (max-width: 1023px) {
+  .vault-layout { padding-bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom) + 2.5rem); }
+  .vault-item .btn, .vault-items .btn { scroll-margin-bottom: calc(var(--tabbar-h, 64px) + 2rem); }
+}

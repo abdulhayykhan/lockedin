@@ -509,6 +509,11 @@ async function init() {
   document.getElementById("p-email-reminders").checked = p.emailDeadlineReminders === true;
   document.getElementById("p-email-conflicts").checked = p.emailConflictAlerts === true;
   document.getElementById("roll-section").value = p.sectionName || "";
+  prefillAcademic(p);
+  initAcademic(p).catch((err) => {
+    const status = document.getElementById("a-status");
+    if (status) status.textContent = `Could not load academic details: ${err.message}`;
+  });
 
   document.getElementById("profile-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -673,12 +678,20 @@ async function init() {
     apiFetch("/api/admin/overview").catch(() => null), // non-admins get 403: card stays hidden
   ]);
   if (admin) document.getElementById("admin-card").hidden = false;
-  try {
-    await initAcademic(p);
-  } catch (err) {
-    document.getElementById("a-status").textContent =
-      `Could not load academic details: ${err.message}`;
+}
+
+function prefillAcademic(profile) {
+  const degreeSelect = document.getElementById("a-degree");
+  const semesterSelect = document.getElementById("a-semester");
+  const saveBtn = document.getElementById("a-save-btn");
+  if (degreeSelect && profile.degree) {
+    degreeSelect.replaceChildren(createOption(profile.degree, profile.degree));
+    degreeSelect.value = profile.degree;
   }
+  if (semesterSelect) {
+    semesterSelect.value = String(Math.min(8, Math.max(1, profile.semester || 1)));
+  }
+  if (saveBtn) saveBtn.disabled = true;
 }
 
 async function initAcademic(profile) {
@@ -695,12 +708,7 @@ async function initAcademic(profile) {
   // Prefill from the saved profile immediately, so the form never shows an
   // empty degree or semester 1 while the catalog loads, and cannot be saved
   // with wrong defaults if the catalog request fails.
-  if (profile.degree) {
-    degreeSelect.replaceChildren(createOption(profile.degree, profile.degree));
-    degreeSelect.value = profile.degree;
-  }
-  semesterSelect.value = String(Math.min(8, Math.max(1, profile.semester || 1)));
-  saveBtn.disabled = true;
+  prefillAcademic(profile);
   const catalog = await apiFetch(`/api/tenants/${encodeURIComponent(profile.uniId)}/catalog`);
   const degrees = catalog.university?.degrees || [profile.degree];
   degreeSelect.replaceChildren(...degrees.map((d) => createOption(d, d)));
@@ -790,15 +798,15 @@ async function initAcademic(profile) {
       renderConsequences();
     },
   });
-  degreeSelect.addEventListener("change", () => {
+  degreeSelect?.addEventListener("change", () => {
     picker.refresh();
     renderConsequences();
   });
-  semesterSelect.addEventListener("change", () => {
+  semesterSelect?.addEventListener("change", () => {
     picker.refresh();
     renderConsequences();
   });
-  coursesList.addEventListener("change", renderConsequences);
+  coursesList?.addEventListener("change", renderConsequences);
   renderConsequences();
 
   const customList = document.getElementById("a-custom-courses-list");
