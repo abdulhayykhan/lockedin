@@ -50,6 +50,72 @@ def duet_section_catalog_entries() -> list[dict[str, Any]]:
     return entries
 
 
+DUET_BSAI_COURSES = {
+    1: [
+        ("CS-1101", "Programming Fundamentals"),
+        ("HS-1003", "Functional English"),
+        ("IT-1501", "Introduction to Information and Communication Technologies"),
+        ("NS-1001", "Applied Physics"),
+        ("NS-1008", "Calculus and Analytical Geometry"),
+    ],
+    2: [
+        ("CS-1102", "Object Oriented Programming"),
+        ("CS-1103", "Digital Logic Design"),
+        ("HS-1001", "Islamic Studies / Ethics"),
+        ("HS-1002", "Pakistan Studies"),
+        ("HS-1004", "Communication Skills"),
+        ("NS-1009", "Linear Algebra"),
+    ],
+    3: [
+        ("CS-2104", "Database Systems"),
+        ("CS-2105", "Data Structures"),
+        ("CS-2106", "Information Security"),
+        ("HS-2005", "Technical Report Writing"),
+        ("NS-2010", "Differential Equations"),
+        ("SS-2011", "Organizational Behaviour"),
+    ],
+    4: [
+        ("AI-2201", "Programming for AI"),
+        ("CS-2107", "Artificial Intelligence"),
+        ("CS-2108", "Computer Networks"),
+        ("CS-2109", "Software Engineering"),
+        ("IDE-2401", "Discrete Structures"),
+        ("SS-2015", "Introduction to Economics"),
+    ],
+    5: [
+        ("AI-3202", "Machine Learning"),
+        ("AI-3203", "Artificial Neural Networks & Deep Learning"),
+        ("CS-3110", "Computer Organization & Assembly Language"),
+        ("NS-3012", "Probability & Statistics"),
+        ("SS-3012", "Logical and Critical Thinking"),
+        ("SS-3014", "Professional Ethics"),
+    ],
+}
+
+
+def duet_bsai_course_catalog_entries() -> list[dict[str, Any]]:
+    """Confirmed DUET BSAI courses, semesters 1-5, theory/lab as one course."""
+    return [
+        {
+            "id": code,
+            "code": code,
+            "title": title,
+            "uniId": DUET_UNI_ID,
+            "degree": "BSAI",
+            "degrees": ["BSAI"],
+            "semester": semester,
+            "department": "Artificial Intelligence",
+            "catalogOnly": True,
+            "active": True,
+        }
+        for semester, rows in DUET_BSAI_COURSES.items()
+        for code, title in rows
+    ]
+
+
+def is_duet_bsai_catalog_scope(uni_id: str, degree: str, semester: int) -> bool:
+    return uni_id == DUET_UNI_ID and slugify(degree) == "BSAI" and semester in DUET_BSAI_COURSES
+
 def slugify(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]+", "-", (value or "").strip()).strip("-").upper()
 
@@ -327,6 +393,23 @@ def resolve_enrollment(
                 + ". Pick from the catalog or add them as custom courses."
             ),
         )
+
+    if is_duet_bsai_catalog_scope(uni_id, chosen_degree, semester):
+        allowed = {code for code, _ in DUET_BSAI_COURSES[semester]}
+        wrong = [cid for cid in enrolled if cid not in allowed]
+        if wrong:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Select only listed BSAI semester "
+                    f"{semester} courses: " + ", ".join(sorted(wrong)) + "."
+                ),
+            )
+        if custom_courses:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Manual course entry is not available for listed BSAI courses. Select from the catalog.",
+            )
 
     new_custom: dict[str, dict[str, Any]] = {}
     for custom in custom_courses or []:

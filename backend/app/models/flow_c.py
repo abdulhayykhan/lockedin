@@ -118,6 +118,7 @@ class CourseUpsertRequest(BaseModel):
     department: str = Field(default="Computer Science", max_length=100)
     creditHours: int = Field(default=3, ge=1, le=6)
     semester: Optional[int] = Field(default=None, ge=1, le=12)
+    degrees: list[str] = Field(default_factory=list, max_length=20)
     active: bool = True
 
 

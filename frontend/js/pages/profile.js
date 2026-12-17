@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261218-4";
-import { requireAuth } from "../lib/guard.js?v=20261218-4";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261218-6";
+import { requireAuth } from "../lib/guard.js?v=20261218-6";
 import {
   bindTopbarActions,
   createEl,
@@ -8,9 +8,9 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261218-4";
-import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261218-4";
-import { renderByokPanel } from "../lib/byok.js?v=20261218-4";
+} from "../lib/ui.js?v=20261218-6";
+import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261218-6";
+import { renderByokPanel } from "../lib/byok.js?v=20261218-6";
 
 initTheme();
 bindTopbarActions();
@@ -722,13 +722,28 @@ async function initAcademic(profile) {
   saveBtn.disabled = false;
 
   const enrolled = new Set(profile.courses || []);
-  const courses = catalog.courses || [];
-  if (courses.length) {
+  const allCourses = catalog.courses || [];
+  const isDuetBsaiCatalog = () =>
+    profile.uniId === "dawood-uet" && degreeSelect.value === "BSAI" &&
+    Number(semesterSelect.value) >= 1 && Number(semesterSelect.value) <= 5;
+  const renderCourses = () => {
+    const selected = new Set(Array.from(document.querySelectorAll('input[name="a-courseIds"]:checked')).map((el) => el.value));
+    const courses = allCourses.filter((c) => {
+      const degrees = c.degrees || (c.degree ? [c.degree] : []);
+      if (isDuetBsaiCatalog()) return degrees.includes("BSAI") && Number(c.semester) === Number(semesterSelect.value);
+      return !degrees.length || degrees.includes(degreeSelect.value) || enrolled.has(c.id);
+    });
+    document.getElementById("a-custom-course-details").hidden = isDuetBsaiCatalog();
+    if (isDuetBsaiCatalog()) customCourses.length = 0;
+    if (!courses.length) {
+      coursesList.replaceChildren(createEl("p", { className: "status-text", text: isDuetBsaiCatalog() ? "No listed courses for this semester yet." : "No preloaded courses yet for this campus. Add yours below." }));
+      return;
+    }
     coursesList.replaceChildren(
       ...courses.map((c) =>
         createEl("label", { className: "course-check" }, [
           createEl("input", {
-            attrs: { type: "checkbox", name: "a-courseIds", value: c.id, checked: enrolled.has(c.id) },
+            attrs: { type: "checkbox", name: "a-courseIds", value: c.id, checked: selected.size ? selected.has(c.id) : enrolled.has(c.id) },
           }),
           createEl("span", {}, [
             createEl("strong", { text: c.code }),
@@ -739,14 +754,8 @@ async function initAcademic(profile) {
         ])
       )
     );
-  } else {
-    coursesList.replaceChildren(
-      createEl("p", {
-        className: "status-text",
-        text: "No preloaded courses yet for this campus. Add yours below.",
-      })
-    );
-  }
+  };
+  renderCourses();
 
   function selectedCourseIds() {
     return Array.from(document.querySelectorAll('input[name="a-courseIds"]:checked')).map(
@@ -806,10 +815,12 @@ async function initAcademic(profile) {
   });
   degreeSelect?.addEventListener("change", () => {
     picker.refresh();
+    renderCourses();
     renderConsequences();
   });
   semesterSelect?.addEventListener("change", () => {
     picker.refresh();
+    renderCourses();
     renderConsequences();
   });
   coursesList?.addEventListener("change", renderConsequences);
@@ -920,3 +931,29 @@ async function initAcademic(profile) {
 }
 
 init().catch(reportAsyncError);
+
+document.getElementById("feedback-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("feedback-btn");
+  const status = document.getElementById("feedback-status");
+  btn.disabled = true;
+  status.textContent = "Sending...";
+  try {
+    const res = await apiFetch("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({
+        type: document.getElementById("feedback-type").value,
+        message: document.getElementById("feedback-message").value.trim(),
+        page: window.location.pathname,
+      }),
+    });
+    status.textContent = res.message || "Thanks, your report was sent.";
+    document.getElementById("feedback-message").value = "";
+    showToast(status.textContent, "success");
+  } catch (err) {
+    status.textContent = err.message || "Could not send your report. Try again.";
+    showToast(status.textContent, "error");
+  } finally {
+    btn.disabled = false;
+  }
+});

@@ -2,7 +2,7 @@
 
 Production starts clean: no demo students, sample files, or pre-seeded
 course catalogs. Universities are config-ready from seed/universities.json,
-and students create their own courses during onboarding. Dawood UET sections are pre-seeded as a select-only catalog.
+and students create their own courses during onboarding. Dawood UET sections and confirmed BSAI semester 1-5 courses are pre-seeded as a select-only catalog.
 Dawood University of Engineering & Technology (DUET) is the phase-1 pilot
 university.
 """
@@ -17,7 +17,10 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.auth import get_db  # noqa: E402
-from app.services.academic import duet_section_catalog_entries  # noqa: E402
+from app.services.academic import (
+    duet_bsai_course_catalog_entries,
+    duet_section_catalog_entries,
+)  # noqa: E402
 
 
 def seed_tenants() -> dict[str, int]:
@@ -64,9 +67,16 @@ def seed_tenants() -> dict[str, int]:
             entry, merge=True
         )
 
+    course_entries = duet_bsai_course_catalog_entries()
+    for entry in course_entries:
+        # Merge preserves existing course sections, members and any
+        # fields already on the live semester 5 course documents.
+        duet_ref.collection("courses").document(entry["id"]).set(entry, merge=True)
+
     return {
         "universities": uni_count,
         "duetSectionCatalog": len(entries),
+        "duetBsaiCourses": len(course_entries),
     }
 
 

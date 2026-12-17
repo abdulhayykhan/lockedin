@@ -571,3 +571,32 @@ def verify_email_otp(
     status_code, detail = run_transaction(db, _verify)
     if status_code != 200:
         raise HTTPException(status_code=status_code, detail=detail)
+
+
+FEEDBACK_RECIPIENT = "24f-ai-051@students.duet.edu.pk"
+
+
+def build_feedback_message(sender: str, feedback: dict[str, Any]) -> EmailMessage:
+    msg = EmailMessage()
+    kind = "Issue" if feedback.get("type") == "issue" else "Suggestion"
+    msg["Subject"] = f"lockedin {kind.lower()} report from {feedback.get('name') or 'a student'}"
+    msg["From"] = sender
+    msg["To"] = FEEDBACK_RECIPIENT
+    if feedback.get("email"):
+        msg["Reply-To"] = str(feedback["email"])
+    msg.set_content(
+        f"Type: {kind}\n"
+        f"From: {feedback.get('name') or ''} <{feedback.get('email') or ''}>\n"
+        f"University: {feedback.get('uniId') or ''}\n"
+        f"Degree/semester/section: {feedback.get('degree') or ''} / {feedback.get('semester') or ''} / {feedback.get('sectionName') or ''}\n"
+        f"Page: {feedback.get('page') or ''}\n"
+        f"Feedback ID: {feedback.get('id') or ''}\n\n"
+        f"{feedback.get('message') or ''}\n"
+    )
+    return msg
+
+
+async def send_feedback_email(settings: Settings, feedback: dict[str, Any]) -> None:
+    sender = (settings.smtp_from or settings.smtp_user).strip()
+    message = build_feedback_message(sender, feedback)
+    await asyncio.to_thread(_send_message_via_smtp_sync, settings, message)

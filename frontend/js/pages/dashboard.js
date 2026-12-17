@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261218-4";
-import { requireAuth } from "../lib/guard.js?v=20261218-4";
-import { deadlineRowElement } from "../lib/format.js?v=20261218-4";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-4";
+import { apiFetch } from "../lib/api.js?v=20261218-6";
+import { requireAuth } from "../lib/guard.js?v=20261218-6";
+import { deadlineRowElement } from "../lib/format.js?v=20261218-6";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-6";
 
 initTheme();
 bindTopbarActions();
@@ -24,9 +24,9 @@ async function init() {
   const { profile, user } = ctx;
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const firstName = (profile.name || "").split(" ")[0];
+  const fullName = (profile.name || "").trim();
   document.getElementById("tenant-badge").textContent = profile.uniName || "Your university";
-  document.getElementById("welcome-heading").textContent = firstName ? `${greeting}, ${firstName}` : greeting;
+  document.getElementById("welcome-heading").textContent = fullName ? `${greeting}, ${fullName}` : greeting;
   document.getElementById("academic-meta").textContent =
     `${profile.degree}, semester ${profile.semester}, section ${profile.sectionName}`;
 

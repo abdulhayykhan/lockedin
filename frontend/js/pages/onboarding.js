@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261218-4";
-import { requireAuth } from "../lib/guard.js?v=20261218-4";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261218-6";
+import { requireAuth } from "../lib/guard.js?v=20261218-6";
 import {
   bindTopbarActions,
   createEl,
@@ -7,10 +7,10 @@ import {
   initTheme,
   reportAsyncError,
   showToast,
-} from "../lib/ui.js?v=20261218-4";
-import { pendingInvitePath } from "../lib/invite.js?v=20261218-4";
-import { createSectionPicker } from "../lib/section-picker.js?v=20261218-4";
-import { renderByokPanel } from "../lib/byok.js?v=20261218-4";
+} from "../lib/ui.js?v=20261218-6";
+import { pendingInvitePath } from "../lib/invite.js?v=20261218-6";
+import { createSectionPicker } from "../lib/section-picker.js?v=20261218-6";
+import { renderByokPanel } from "../lib/byok.js?v=20261218-6";
 
 initTheme();
 bindTopbarActions();
@@ -89,23 +89,28 @@ async function init() {
         sectionPicker.refresh();
       },
     });
-    degreeSelect.addEventListener("change", () => sectionPicker.refresh());
-    semesterSelect.addEventListener("change", () => sectionPicker.refresh());
-
     saveBtn.disabled = false;
-    const courses = catalog.courses || [];
-    if (courses.length === 0) {
-      coursesList.replaceChildren(
-        createEl("p", {
-          className: "status-text",
-          text: "No preloaded courses yet for this campus, add yours below!",
-        })
-      );
-    } else {
+    const allCourses = catalog.courses || [];
+    const isDuetBsaiCatalog = () =>
+      uniInfo.uniId === "dawood-uet" && degreeSelect.value === "BSAI" &&
+      Number(semesterSelect.value) >= 1 && Number(semesterSelect.value) <= 5;
+    const renderCourses = () => {
+      const selected = new Set(Array.from(document.querySelectorAll('input[name="courseIds"]:checked')).map((el) => el.value));
+      const courses = allCourses.filter((c) => {
+        const degrees = c.degrees || (c.degree ? [c.degree] : []);
+        if (isDuetBsaiCatalog()) return degrees.includes("BSAI") && Number(c.semester) === Number(semesterSelect.value);
+        return !degrees.length || degrees.includes(degreeSelect.value);
+      });
+      document.getElementById("custom-course-details").hidden = isDuetBsaiCatalog();
+      if (isDuetBsaiCatalog()) { customCourses.length = 0; renderCustomCourses(); }
+      if (courses.length === 0) {
+        coursesList.replaceChildren(createEl("p", { className: "status-text", text: isDuetBsaiCatalog() ? "No listed courses for this semester yet." : "No preloaded courses yet for this campus, add yours below!" }));
+        return;
+      }
       coursesList.replaceChildren(
         ...courses.map((c) =>
           createEl("label", { className: "course-check" }, [
-            createEl("input", { attrs: { type: "checkbox", name: "courseIds", value: c.id } }),
+            createEl("input", { attrs: { type: "checkbox", name: "courseIds", value: c.id, checked: selected.has(c.id) } }),
             createEl("span", {}, [
               createEl("strong", { text: c.code }),
               `, ${c.title}`,
@@ -118,7 +123,10 @@ async function init() {
           ])
         )
       );
-    }
+    };
+    degreeSelect.addEventListener("change", () => { sectionPicker.refresh(); renderCourses(); });
+    semesterSelect.addEventListener("change", () => { sectionPicker.refresh(); renderCourses(); });
+    renderCourses();
   } catch (err) {
     statusEl.replaceChildren(
       `Could not load your university catalog: ${String(err.message).replace(/\.+$/, "")}. `,

@@ -260,6 +260,8 @@ async def upsert_course(
         "department": req.department.strip(),
         "creditHours": req.creditHours,
         "semester": req.semester,
+        "degrees": [academic.slugify(d) for d in req.degrees if d.strip()],
+        "degree": academic.slugify(req.degrees[0]) if req.degrees else "",
         "uniId": uni_id,
         "active": req.active,
         "updatedAt": utc_now(),
@@ -844,3 +846,18 @@ async def admin_jobs(
     ]
     state.sort(key=lambda r: r.get("job") or "")
     return {"runs": runs[:limit], "state": state}
+
+
+@router.get("/feedback")
+async def admin_feedback(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Recent student issue/suggestion reports for platform admins."""
+    safety.require_admin(db, user)
+    rows = [
+        {"id": snap.id, **(snap.to_dict() or {})}
+        for snap in db.collection("feedbackReports").limit(200).stream()
+    ]
+    rows.sort(key=lambda r: str(r.get("createdAt") or ""), reverse=True)
+    return {"feedback": rows[:100]}

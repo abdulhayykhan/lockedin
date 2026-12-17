@@ -1,4 +1,4 @@
-import { signOutUser } from "./auth.js?v=20261218-4";
+import { signOutUser } from "./auth.js?v=20261218-6";
 
 const THEME_KEY = "lockedin_theme";
 
@@ -72,6 +72,18 @@ export function bindTopbarActions() {
     .forEach((btn) => btn.addEventListener("click", () => { signOutUser().catch(reportAsyncError); }));
 
   const sheet = document.getElementById("more-sheet");
+  if (sheet && !sheet.querySelector('[href="/profile#feedback"]')) {
+    const nav = sheet.querySelector("nav");
+    if (nav) {
+      const label = createEl("p", { className: "sheet-group-label", text: "Help" });
+      const grid = createEl("div", { className: "sheet-grid" }, [
+        createEl("a", { className: "sheet-link", attrs: { href: "/profile#feedback" } }, [
+          createEl("span", { text: "Report / Feedback" }),
+        ]),
+      ]);
+      nav.append(label, grid);
+    }
+  }
   const opener = document.querySelector("[data-more-open]");
   if (sheet && opener && typeof sheet.showModal === "function") {
     opener.addEventListener("click", () => {

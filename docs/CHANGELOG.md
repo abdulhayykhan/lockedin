@@ -26,6 +26,12 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- Report / Feedback (2026-12-18): signed-in students can send an issue or suggestion from Profile or the More menu. Reports are stored for admins and emailed to the operator through the existing SMTP relay, with rate limits and the global email quota breaker; if email is paused the report is still saved and the student is told honestly.
+
+- Dashboard and landing greetings now use the student full profile name instead of only the first name.
+
+- Dawood UET BSAI courses (2026-12-18): the confirmed 29 courses for BSAI semesters 1 to 5 are pre-seeded in the catalog, theory and lab as one course. Onboarding and Profile show only the selected degree and semester courses, and manual course entry is hidden and rejected by the backend for BSAI semesters 1 to 5. Existing users, Vault files and course sections are preserved.
+
 - Dawood UET select-only sections (2026-12-18): 104 selectable cohorts are pre-seeded for semesters 1 to 8, BSCS sections A to D and BSAI, BSCY and BSDS sections A to C. DUET onboarding and Profile show only listed sections, the backend rejects a non-catalog DUET section, and admins can add selectable sections without inventing courses. Other universities keep their existing section flow.
 
 ### Security

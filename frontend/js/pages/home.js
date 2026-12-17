@@ -51,7 +51,7 @@ const healthStatus = document.getElementById("health-status");
 healthBtn?.addEventListener("click", async () => {
   healthStatus.textContent = "Checking…";
   try {
-    const { apiFetch } = await import("../lib/api.js?v=20261218-4");
+    const { apiFetch } = await import("../lib/api.js?v=20261218-6");
     const data = await apiFetch("/api/health", { auth: false });
     healthStatus.textContent = `All systems running (${data.service}).`;
   } catch (err) {
@@ -107,13 +107,13 @@ async function applyAuthState(user, getUserProfile) {
     });
     return;
   }
-  const firstName = (profile?.name || "").split(" ")[0];
+  const fullName = (profile?.name || "").trim();
   setAuthCtas({
     href: "/dashboard",
     navLabel: "Open app",
     heroLabel: "Open your dashboard",
-    note: firstName
-      ? `Welcome back, ${firstName}. Your semester is waiting.`
+    note: fullName
+      ? `Welcome back, ${fullName}. Your semester is waiting.`
       : "Welcome back. Your semester is waiting.",
   });
 }
@@ -125,8 +125,8 @@ if (authCtas.length) {
   const fallback = window.setTimeout(showSignedOutCtas, 8000);
   Promise.all([
     import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
-    import("../lib/firebase.js?v=20261218-4"),
-    import("../lib/auth.js?v=20261218-4"),
+    import("../lib/firebase.js?v=20261218-6"),
+    import("../lib/auth.js?v=20261218-6"),
   ])
     .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
       onAuthStateChanged(auth, (user) => {
