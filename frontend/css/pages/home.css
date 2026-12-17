@@ -122,6 +122,11 @@
   font-size: 0.9rem;
 }
 
+/* Auth-aware CTAs dim briefly while the signed-in state resolves. */
+[data-auth-cta][aria-busy="true"] {
+  opacity: 0.65;
+}
+
 @media (min-width: 560px) {
   .hero-actions .btn {
     flex: 0 0 auto;

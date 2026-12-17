@@ -1,5 +1,7 @@
-// Homepage: theme switch, the hero's pointer tilt, and the service status check.
-// Kept free of Firebase so the landing page loads fast.
+// Homepage: theme switch, the hero's pointer tilt, the service status check,
+// and auth-aware calls to action. Firebase loads lazily in the background so
+// the landing page still paints fast, but a signed-in student sees a way
+// back into the app instead of a Sign in button.
 
 const THEME_KEY = "lockedin_theme";
 
@@ -56,3 +58,84 @@ healthBtn?.addEventListener("click", async () => {
     healthStatus.textContent = `The service is not responding right now: ${err.message}`;
   }
 });
+
+// Auth-aware CTAs: signed-out students get Sign in, onboarded students get
+// their dashboard, and signed-in students who still owe onboarding go there.
+// The listener stays attached so signing out in another tab updates this page.
+const authCtas = document.querySelectorAll("[data-auth-cta]");
+const authNote = document.querySelector("[data-auth-note]");
+const SIGN_IN_NOTE = "Free for students. Sign in with a verified email from your university.";
+
+function setAuthCtas({ href, navLabel, heroLabel, note }) {
+  authCtas.forEach((cta) => {
+    cta.href = href;
+    cta.textContent = cta.dataset.authCta === "nav" ? navLabel : heroLabel;
+    cta.removeAttribute("aria-busy");
+  });
+  if (authNote) authNote.textContent = note;
+}
+
+function showSignedOutCtas() {
+  setAuthCtas({
+    href: "login.html",
+    navLabel: "Sign in",
+    heroLabel: "Sign in with university email",
+    note: SIGN_IN_NOTE,
+  });
+}
+
+async function applyAuthState(user, getUserProfile) {
+  if (!user) {
+    showSignedOutCtas();
+    return;
+  }
+  let profile = null;
+  let profileLoaded = false;
+  try {
+    profile = await getUserProfile(user.uid);
+    profileLoaded = true;
+  } catch {
+    // Profile check failed, not a sign-out: send them to the dashboard and
+    // let its guard show the retry state instead of a misleading Sign in.
+  }
+  if (profileLoaded && !profile?.onboarded) {
+    setAuthCtas({
+      href: "onboarding.html",
+      navLabel: "Finish setup",
+      heroLabel: "Finish setting up your profile",
+      note: "You are signed in. One short setup step left before your dashboard.",
+    });
+    return;
+  }
+  const firstName = (profile?.name || "").split(" ")[0];
+  setAuthCtas({
+    href: "dashboard.html",
+    navLabel: "Open app",
+    heroLabel: "Open your dashboard",
+    note: firstName
+      ? `Welcome back, ${firstName}. Your semester is waiting.`
+      : "Welcome back. Your semester is waiting.",
+  });
+}
+
+if (authCtas.length) {
+  authCtas.forEach((cta) => cta.setAttribute("aria-busy", "true"));
+  // If auth never resolves, fall back to the signed-out CTAs already in the
+  // HTML rather than leaving them dimmed forever.
+  const fallback = window.setTimeout(showSignedOutCtas, 8000);
+  Promise.all([
+    import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
+    import("../lib/firebase.js"),
+    import("../lib/auth.js"),
+  ])
+    .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
+      onAuthStateChanged(auth, (user) => {
+        window.clearTimeout(fallback);
+        applyAuthState(user, getUserProfile);
+      });
+    })
+    .catch(() => {
+      window.clearTimeout(fallback);
+      showSignedOutCtas();
+    });
+}
