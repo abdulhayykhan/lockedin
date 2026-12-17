@@ -359,6 +359,11 @@ async def update_visibility(
     if widening:
         await enforce_llm_rate_limit(user)
         text = item_share_text(db, user.uid, item_id, data)
+        media_parts = None
+        from app.services.vault_store import has_extracted_text, moderation_media_parts
+
+        if not has_extracted_text(db, user.uid, item_id, data):
+            media_parts = moderation_media_parts(data)
         await moderation.enforce_moderation(
             db,
             uid=user.uid,
@@ -367,6 +372,7 @@ async def update_visibility(
             context=f"vault.share ({visibility})",
             trigger="vault.visibility",
             item_id=item_id,
+            media_parts=media_parts,
         )
 
     updates: dict[str, Any] = {

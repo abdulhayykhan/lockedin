@@ -131,3 +131,35 @@ def release_blob(
     delete_path = run_transaction(db, _txn)
     if delete_path:
         storage.delete_blob(delete_path)
+
+
+def delete_if_unreferenced(db: Any, storage_path: Optional[str]) -> bool:
+    """Delete a stored object only when nothing references it.
+
+    Failed-ingest cleanup must never delete the canonical deduplicated
+    object other students' items point at. Checks the fileBlobs
+    registry (by storagePath) and vaultItems references first.
+    Returns True when the object was deleted.
+    """
+    if not storage_path:
+        return False
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    for snap in (
+        db.collection(FILE_BLOBS)
+        .where(filter=FieldFilter("storagePath", "==", storage_path))
+        .limit(1)
+        .stream()
+    ):
+        data = snap.to_dict() or {}
+        if int(data.get("refCount") or 0) > 0 or (data.get("refs") or []):
+            return False
+    for _snap in (
+        db.collection("vaultItems")
+        .where(filter=FieldFilter("storagePath", "==", storage_path))
+        .limit(1)
+        .stream()
+    ):
+        return False
+    storage.delete_blob(storage_path)
+    return True

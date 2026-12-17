@@ -1,6 +1,8 @@
 """Firebase Admin initialization and Firebase ID token verification."""
 
+import hashlib
 import json
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -51,6 +53,18 @@ class CurrentUser:
     auth_time: Optional[int] = None
 
 
+_AUTH_CACHE: dict[str, tuple[float, dict, tuple]] = {}
+_AUTH_CACHE_TTL = 30.0
+
+
+def _cached_auth(token: str):
+    key = hashlib.sha256(token.encode()).hexdigest()
+    hit = _AUTH_CACHE.get(key)
+    if hit and hit[0] > time.monotonic():
+        return key, hit[1], hit[2]
+    return key, None, None
+
+
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
 ) -> CurrentUser:
@@ -62,9 +76,17 @@ def get_current_user(
         )
     token = authorization.removeprefix("Bearer ").strip()
     init_firebase()
+    cache_key, cached_decoded, cached_profile = _cached_auth(token)
+    if cached_decoded is not None:
+        decoded = cached_decoded
+        role, uni_id, deleted = cached_profile
+        if deleted:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been deleted.")
+        return CurrentUser(uid=decoded["uid"], email=decoded.get("email"), role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"))
     try:
         # check_revoked: a password change / sign-out-everywhere must kill
-        # already-issued ID tokens, not just refresh tokens.
+        # already-issued ID tokens, not just refresh tokens. Result is
+        # cached 30s per instance, so revocation lands within 30s.
         decoded = fb_auth.verify_id_token(token, check_revoked=True)
     except Exception as exc:
         raise HTTPException(
@@ -87,14 +109,22 @@ def get_current_user(
     deleted = False
     try:
         user_doc = get_db().collection("users").document(uid).get()
-        if user_doc.exists:
-            data = user_doc.to_dict() or {}
-            deleted = bool(data.get("deleted"))
-            role = data.get("role", "student")
-            uni_id = data.get("uniId")
-    except Exception:
-        # User profile may not exist yet during onboarding.
-        pass
+    except Exception as exc:
+        # Fail closed: a Firestore error must not wave a deleted or
+        # restricted account through. Missing doc (pre-onboarding) is
+        # the exists=False branch below, not an exception.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Account check is unavailable right now. Try again shortly.",
+        ) from exc
+    if user_doc.exists:
+        data = user_doc.to_dict() or {}
+        deleted = bool(data.get("deleted"))
+        role = data.get("role", "student")
+        uni_id = data.get("uniId")
+    if len(_AUTH_CACHE) > 2000:
+        _AUTH_CACHE.clear()
+    _AUTH_CACHE[cache_key] = (time.monotonic() + _AUTH_CACHE_TTL, decoded, (role, uni_id, deleted))
     if deleted:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

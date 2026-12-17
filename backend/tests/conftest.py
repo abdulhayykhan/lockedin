@@ -98,6 +98,15 @@ class Stubs:
         self.calls: list[str] = []
 
 
+@pytest.fixture(autouse=True)
+def _clear_auth_cache():
+    from app import auth as _auth
+
+    _auth._AUTH_CACHE.clear()
+    yield
+    _auth._AUTH_CACHE.clear()
+
+
 @pytest.fixture
 def db() -> FakeFirestore:
     fake = FakeFirestore()
@@ -146,8 +155,9 @@ def stubs(monkeypatch) -> Stubs:
             raise s.embed_error
         return [[0.1, 0.2, 0.3] for _ in texts]
 
-    async def fake_moderation(text, *, context, user_id):
+    async def fake_moderation(text, *, context, user_id, media_parts=None):
         s.calls.append("moderation")
+        s.moderation_media = media_parts
         return s.moderation
 
     monkeypatch.setattr(organizer, "run", fake_organizer)

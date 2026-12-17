@@ -419,19 +419,19 @@ async def ingest_vault_item(
         item_ref.delete()
         if req.kind == "file" and req.storagePath and not _trusted_storage_path:
             uploads.cancel_reservation(db, uid=user.uid, storage_path=req.storagePath)
-            storage.delete_blob(req.storagePath)
+            file_blobs.delete_if_unreferenced(db, req.storagePath)
         raise
     except ValueError as exc:  # too large
         item_ref.delete()
         if req.storagePath and not _trusted_storage_path:
             uploads.cancel_reservation(db, uid=user.uid, storage_path=req.storagePath)
-            storage.delete_blob(req.storagePath)
+            file_blobs.delete_if_unreferenced(db, req.storagePath)
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except Exception as exc:
         item_ref.delete()
         if req.storagePath and not _trusted_storage_path:
             uploads.cancel_reservation(db, uid=user.uid, storage_path=req.storagePath)
-            storage.delete_blob(req.storagePath)
+            file_blobs.delete_if_unreferenced(db, req.storagePath)
         logger.exception("Could not read uploaded file")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -637,11 +637,17 @@ async def ingest_vault_item(
                 ) if p
             ).strip()
             try:
+                media_parts = None
+                if not (text or "").strip():
+                    from app.services.vault_store import moderation_media_parts
+
+                    media_parts = moderation_media_parts(item, raw=raw or None)
                 await moderation.enforce_moderation(
                     db, uid=user.uid, uni_id=uni_id,
                     text=share_text or (item.get("title") or "Shared vault item"),
                     context=f"vault.upload ({req.visibility})",
                     trigger="vault.ingest.visibility", item_id=item_id,
+                    media_parts=media_parts,
                 )
                 updates = {"visibility": req.visibility, "sectionId": section_id,
                            "updatedAt": utc_now()}

@@ -11,6 +11,10 @@ from app.auth import CurrentUser, get_current_user, get_db
 from app.services.vault_store import (
     VAULT,
     filed_in_label,
+    has_extracted_text,
+    item_share_text,
+    load_profile,
+    moderation_media_parts,
     public_item,
     update_chunk_placement,
     update_chunk_visibility,
@@ -91,7 +95,10 @@ def _undo_refile(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
     return {"item": public_item(undo["itemId"], data), "filedIn": filed_in_label(data)}
 
 
-def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
+_VIS_RANK = {"private": 0, "section": 1, "public": 2}
+
+
+async def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
     item_ref = db.collection(VAULT).document(undo["itemId"])
     snap = item_ref.get()
     data = snap.to_dict() if snap.exists else None
@@ -101,6 +108,35 @@ def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
             detail="The item this action shared no longer exists.",
         )
     prev = undo.get("previousVisibility", "private")
+    current = data.get("visibility", "private")
+    widening = _VIS_RANK.get(prev, 0) > _VIS_RANK.get(current, 0) or (
+        prev == "section" and current == "section"
+        and undo.get("previousSectionId") != data.get("sectionId")
+    )
+    if widening:
+        # Undoing a narrowing is a new widening: re-check membership,
+        # sharing restriction and moderation on current content.
+        from app.agents import moderation
+        from app.agents.section_sync import reconciled_section_ids
+
+        profile = load_profile(db, uid)
+        if prev == "section":
+            target = undo.get("previousSectionId")
+            if not target or target not in reconciled_section_ids(db, profile, uid):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="You are no longer in that section, so this cannot be re-shared there. Share it again from the Vault.",
+                )
+        media_parts = None
+        if not has_extracted_text(db, uid, undo["itemId"], data):
+            media_parts = moderation_media_parts(data)
+        await moderation.enforce_moderation(
+            db, uid=uid, uni_id=profile["uniId"],
+            text=item_share_text(db, uid, undo["itemId"], data) or (data.get("title") or "Shared vault item"),
+            context=f"vault.undo-share ({prev})",
+            trigger="vault.visibility.undo", item_id=undo["itemId"],
+            media_parts=media_parts,
+        )
     updates = {"visibility": prev, "updatedAt": utc_now()}
     if "previousSectionId" in undo:
         updates["sectionId"] = undo["previousSectionId"] if prev == "section" else None
@@ -139,5 +175,7 @@ async def undo_run(
         reason = flow_b.non_reversible_reason(run) or "This action cannot be undone."
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=reason)
     result = handler(db, user.uid, undo)
+    if hasattr(result, "__await__"):
+        result = await result
     run_ref.update({"undone": True, "undoable": False, "undoneAt": utc_now()})
     return {"runId": run_id, "undone": True, **result}

@@ -29,7 +29,7 @@ MAX_TOTAL_REVIEW_CHARS = 400_000
 _DECISION_RANK = {"allow": 0, "escalate": 1, "block": 2}
 
 
-async def _run_chunk(text: str, *, context: str, user_id: str) -> ModerationResult:
+async def _run_chunk(text: str, *, context: str, user_id: str, media_parts: list | None = None) -> ModerationResult:
     """Evaluate one chunk of shared text for spam, abuse, or off-topic abuse."""
     settings = get_settings()
     agent = build_structured_agent(
@@ -53,12 +53,13 @@ async def _run_chunk(text: str, *, context: str, user_id: str) -> ModerationResu
         "Content to review, between the markers:\n"
         f"<<<CONTENT\n{text}\nCONTENT>>>"
     )
+    parts = [types.Part(text=prompt), *(media_parts or [])]
     return await run_structured_agent(
-        agent, [types.Part(text=prompt)], ModerationResult, user_id=user_id
+        agent, parts, ModerationResult, user_id=user_id
     )
 
 
-async def run(text: str, *, context: str, user_id: str) -> ModerationResult:
+async def run(text: str, *, context: str, user_id: str, media_parts: list | None = None) -> ModerationResult:
     """Evaluate shared text, chunking long content so all of it is reviewed.
 
     The worst chunk decision wins (block over escalate over allow).
@@ -78,7 +79,7 @@ async def run(text: str, *, context: str, user_id: str) -> ModerationResult:
     worst: ModerationResult | None = None
     for index, chunk in enumerate(chunks):
         chunk_context = context if len(chunks) == 1 else f"{context} (part {index + 1}/{len(chunks)})"
-        result = await _run_chunk(chunk, context=chunk_context, user_id=user_id)
+        result = await _run_chunk(chunk, context=chunk_context, user_id=user_id, media_parts=media_parts if index == 0 else None)
         if worst is None or _DECISION_RANK[result.decision] > _DECISION_RANK[worst.decision]:
             worst = result
         if worst.decision == "block":
@@ -96,6 +97,7 @@ async def enforce_moderation(
     context: str,
     trigger: str,
     item_id: Optional[str] = None,
+    media_parts: list | None = None,
 ) -> ModerationResult:
     """Run Moderation, log in `agentRuns`, and publish only content it allows.
 
@@ -110,7 +112,7 @@ async def enforce_moderation(
             detail="Sharing is paused on your account after a moderation review. Private material still works.",
         )
     try:
-        res = await run(text, context=context, user_id=uid)
+        res = await run(text, context=context, user_id=uid, media_parts=media_parts)
     except Exception as exc:  # noqa: BLE001 - Gemini missing or failed: share nothing
         record_run(
             db,

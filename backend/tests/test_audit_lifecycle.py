@@ -83,7 +83,7 @@ def test_photo_url_must_be_https(client, db):
 def test_enrollment_rejects_path_like_course_id(client, db):
     res = client.post(
         "/api/onboarding/complete",
-        headers=auth("alice"),
+        headers=auth("newbie"),
         json={
             "name": "Alice",
             "degree": "BSCS",

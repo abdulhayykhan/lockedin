@@ -187,3 +187,67 @@ def item_share_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> st
     chunks.sort(key=lambda c: c.get("index") or 0)
     parts.extend(c.get("text") or "" for c in chunks)
     return "\n".join(p for p in parts if p).strip()[:SHARE_TEXT_LIMIT]
+
+
+VISUAL_MIME_PREFIXES = ("image/",)
+VISUAL_MIMES = {"application/pdf"}
+MAX_MODERATION_MEDIA_BYTES = 10 * 1024 * 1024
+
+
+def is_visual_item(data: dict[str, Any]) -> bool:
+    mime = (data.get("mimeType") or "").lower()
+    return mime.startswith(VISUAL_MIME_PREFIXES) or mime in VISUAL_MIMES
+
+
+def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> list | None:
+    """Multimodal parts so Moderation sees pixels, not only text.
+
+    Returns None when the item is not visual. Raises HTTPException
+    (fail closed) when a visual item cannot be inspected: no bytes,
+    too large, or storage read failure. Callers only invoke this when
+    extracted text is missing, so scanned PDFs and images are never
+    shared on the strength of a title or AI summary alone.
+    """
+    if not is_visual_item(data):
+        return None
+    mime = (data.get("mimeType") or "").lower()
+    if raw is None:
+        path = data.get("storagePath")
+        if not path:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This file has no readable text and cannot be safety-checked, so it stays private.",
+            )
+        from app.services import storage
+
+        try:
+            raw = storage.read_bytes(path, MAX_MODERATION_MEDIA_BYTES + 1)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Safety check could not read this file, so it was not shared.",
+            ) from exc
+    if not raw or len(raw) > MAX_MODERATION_MEDIA_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This file has no readable text and is too large to safety-check, so it stays private.",
+        )
+    from google.genai import types
+
+    return [types.Part.from_bytes(data=raw, mime_type=mime)]
+
+
+def has_extracted_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> bool:
+    """True when chunks or note text exist beyond title/summary."""
+    if (data.get("text") or "").strip():
+        return True
+    for snap in (
+        db.collection(CHUNKS)
+        .where(filter=FieldFilter("itemId", "==", item_id))
+        .where(filter=FieldFilter("uid", "==", uid))
+        .limit(1)
+        .stream()
+    ):
+        if ((snap.to_dict() or {}).get("text") or "").strip():
+            return True
+    return False

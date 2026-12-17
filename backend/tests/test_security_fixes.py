@@ -137,7 +137,7 @@ def test_vault_share_moderates_full_content_and_checks_section(client, db, stubs
     )
     seen: list[str] = []
 
-    async def capture(text, *, context, user_id):
+    async def capture(text, *, context, user_id, **kwargs):
         seen.append(text)
         return ModerationResult(decision="allow", reason="ok")
 

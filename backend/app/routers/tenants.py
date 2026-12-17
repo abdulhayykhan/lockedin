@@ -167,6 +167,20 @@ async def complete_onboarding(
     uni = resolve_university_by_email(db, user.email)
     uni_id = uni["id"]
 
+    # Re-onboarding must not leak old section memberships, reset
+    # privacy, or keep a CR role from another cohort. Academic changes
+    # go through PATCH /api/profile/academic, which migrates properly.
+    _existing = db.collection("users").document(user.uid).get()
+    if _existing.exists:
+        _data = _existing.to_dict() or {}
+        if _data.get("deleted"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been deleted.")
+        if _data.get("onboarded"):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Already onboarded. Change degree, semester, section or courses from Profile.",
+            )
+
     enrollment = academic.resolve_enrollment(
         db,
         uni=uni,

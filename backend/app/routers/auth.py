@@ -1,6 +1,7 @@
 """Authentication routes for 6-digit university email OTP verification."""
 
 import ipaddress
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -26,13 +27,34 @@ def _upsert_verified_firebase_user(email: str, password: str | None) -> tuple[st
     try:
         user_record = fb_auth.get_user_by_email(email)
         updates: dict[str, Any] = {}
-        if not user_record.email_verified:
+        untrusted = not user_record.email_verified
+        if untrusted:
+            # Pre-registered unverified record: anyone could have created
+            # it with their own password/providers before the owner proved
+            # the inbox. Discard every existing credential.
+            extra_providers = [
+                getattr(pr, "provider_id", None)
+                for pr in (getattr(user_record, "provider_data", None) or [])
+                if getattr(pr, "provider_id", None) not in (None, "password")
+            ]
+            if extra_providers:
+                # Admin SDK cannot unlink providers. An unverified record
+                # cannot have onboarded (verified email is required), so
+                # delete and recreate it clean rather than trusting any
+                # credential an attacker may have attached.
+                fb_auth.delete_user(user_record.uid)
+                create_kwargs = {"email": email, "email_verified": True}
+                if password:
+                    create_kwargs["password"] = password
+                fresh = fb_auth.create_user(**create_kwargs)
+                return fresh.uid, bool(password)
             updates["email_verified"] = True
-        if password:
+            updates["password"] = password or secrets.token_urlsafe(32)
+        elif password:
             updates["password"] = password
         if updates:
             user_record = fb_auth.update_user(user_record.uid, **updates)
-        if password:
+        if password or untrusted:
             fb_auth.revoke_refresh_tokens(user_record.uid)
         return user_record.uid, bool(password)
     except fb_auth.UserNotFoundError:

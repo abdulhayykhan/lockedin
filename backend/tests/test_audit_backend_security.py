@@ -422,7 +422,7 @@ def test_moderation_reviews_long_text_in_chunks(monkeypatch):
 
     seen_lengths = []
 
-    async def fake_chunk(text, *, context, user_id):
+    async def fake_chunk(text, *, context, user_id, **kwargs):
         seen_lengths.append(len(text))
         decision = "block" if "BADTAIL" in text else "allow"
         return moderation.ModerationResult(decision=decision, reason="chunk")
