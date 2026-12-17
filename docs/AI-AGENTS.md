@@ -71,7 +71,7 @@ lockedin defines 36 agents built with Google ADK and Gemini. Fifteen are live in
 | 7 | Vault Search | Academic Vault | Roadmap | Plain-language search across all semesters as a dedicated surface |
 | 8 | Deadline Tracker | Tracker and Planning | Live | Extracts deadlines from announcements, screenshots, and outlines |
 | 9 | Planner | Tracker and Planning | Live | Builds a prioritized 7-day study plan around deadlines and weak topics |
-| 10 | Reminder | Tracker and Planning | Live | Keeps urgent work in front of the student with in-app reminders |
+| 10 | Reminder | Tracker and Planning | Live | Deterministic reminders from deadlines and today's tasks; no LLM call |
 | 11 | Clash Detector | Tracker and Planning | Roadmap | Warns about crowded deadline days and what to start early |
 | 12 | Attendance Watch | Tracker and Planning | Roadmap | Warns before attendance falls below the university minimum |
 | 13 | GPA Advisor | Tracker and Planning | Roadmap | Shows marks needed per course to reach a target GPA |
@@ -137,7 +137,7 @@ Specifications use one template: trigger, inputs, outputs, and guardrails. Field
 | :--- | :--- | :--- | :--- | :--- |
 | Deadline Tracker | Announcement, screenshot, or file is shared | Pasted message, screenshot, or outline text | Deadline type, course, due date and time, topics | Student reviews under Check these before sharing; nothing publishes unreviewed |
 | Planner | Deadline changes or scheduled job runs | Deadlines, workload, weak topics | Prioritized 7-day study plan | Rebuildable on demand; plan changes visible in Activity |
-| Reminder | Plan rebuilt or scheduled reminder job runs | Plan and deadline urgency | Prioritized in-app reminders | In-app only today; push delivery is roadmap |
+| Reminder | Plan rebuilt, section deadline event, or scheduled reminder job runs | Plan and deadline urgency | Prioritized in-app reminders, deduped per deadline per day | Deterministic rules, no LLM; push queued when the student opted in |
 
 ### 3.4 Study
 

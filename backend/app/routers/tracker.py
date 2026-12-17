@@ -2,9 +2,10 @@
 
 import hmac
 import logging
+import time
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.genai import types
 
@@ -268,12 +269,21 @@ async def _notify_cr_of_conflicts(
          "options": [{"dueAt": c.get("dueAt"), "proposerName": "a classmate"}]}
         for _, c in fresh
     ]
+    budget_day = email_auth.reserve_global_email(db, settings)
+    if budget_day is None:
+        logger.error(
+            "CR conflict email paused by the global daily email circuit breaker"
+        )
+        for marker, _conflict in fresh:
+            db.collection("conflictEmailMarkers").document(marker).delete()
+        return result
     try:
         await email_auth.send_conflict_alert_email(
             settings, recipient, cr_profile.get("name") or "", to_send
         )
     except Exception:  # noqa: BLE001 - in-app alert already landed
         logger.exception("CR conflict email failed")
+        email_auth.release_global_email(db, settings, budget_day)
         for marker, _conflict in fresh:
             db.collection("conflictEmailMarkers").document(marker).delete()
         return result
@@ -379,7 +389,7 @@ async def publish_section_deadlines(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """CR publishes confirmed deadlines → Section Sync → Planner → Reminder."""
+    """CR publishes confirmed deadlines; member plans go stale, rebuild lazily."""
     profile = load_profile(db, user.uid)
     uni_id = profile["uniId"]
     section = section_sync.get_audience_or_403(
@@ -398,7 +408,8 @@ async def publish_section_deadlines(
         is_cr_publish=True,
     )
     members_updated = await tracker_service.sync_section_plans_and_reminders(
-        db, uni_id=uni_id, section=section, trigger="section.deadlines.publish"
+        db, uni_id=uni_id, section=section, trigger="section.deadlines.publish",
+        deadlines=sync_res["created"],
     )
     return {
         "deadlines": sync_res["created"],
@@ -464,7 +475,8 @@ async def confirm_section_deadline(
             db, uni_id, ("whole:" + updated["cohortId"]) if updated.get("audienceType") == "whole_section" else updated["sectionId"], user.uid, require_cr=False
         )
         await tracker_service.sync_section_plans_and_reminders(
-            db, uni_id=uni_id, section=section, trigger="deadline.confirmed"
+            db, uni_id=uni_id, section=section, trigger="deadline.confirmed",
+            deadlines=[updated],
         )
     return {"deadline": updated}
 
@@ -561,12 +573,15 @@ async def resolve_deadline_conflict(
         tracker_service.create_direct_notification(
             db, uid=member_uid, uni_id=uni_id,
             title=f"Official date decided: {data.get('title')}",
-            body=f"Your CR picked {updates['dueAt']} as the official date. Your plan has been updated.",
+            body=f"Your CR picked {updates['dueAt']} as the official date. Your plan refreshes next time you open lockedin.",
             deadline_id=snap.id, urgency="high", kind="deadline_resolved",
             dedupe_key=f"deadline-resolved:{snap.id}:{updates['dueAt']}",
         )
+    # Members already got the official-date notification above; this
+    # only marks plans stale for a lazy rebuild on their next fetch.
     members_synced = await tracker_service.sync_section_plans_and_reminders(
-        db, uni_id=uni_id, section=section, trigger="deadline.conflict_resolved"
+        db, uni_id=uni_id, section=section, trigger="deadline.conflict_resolved",
+        send_reminders=False,
     )
     return {
         "deadline": {"id": snap.id, **data},
@@ -580,13 +595,16 @@ async def get_study_plan(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Fetch the student's current weekly study plan."""
+    """Fetch the student's weekly plan, lazily rebuilding it if stale.
+
+    Section events only mark plans stale; the Planner call happens
+    here, once, for the student who actually opened the app, bounded
+    by a timeout that returns the stale plan instead of hanging.
+    """
     profile = load_profile(db, user.uid)
-    snap = db.collection("plans").document(user.uid).get()
-    if not snap.exists:
-        plan: dict[str, Any] = {"uid": user.uid, "summary": "No plan generated yet.", "tasks": []}
-    else:
-        plan = snap.to_dict() or {}
+    plan = await tracker_service.ensure_fresh_plan(
+        db, uid=user.uid, profile=profile
+    )
     if "clashWarnings" not in plan:
         deadlines = tracker_service.list_user_deadlines(db, profile)
         plan["clashWarnings"] = flow_b.clash_warnings(deadlines)
@@ -601,10 +619,15 @@ async def rebuild_study_plan(
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Rebuild the student's weekly plan and reminders using Planner + Reminder."""
+    """Rebuild the student's weekly plan and deterministic reminders.
+
+    An explicit rebuild always runs the Planner, even when inputs are
+    unchanged; scheduled and lazy rebuilds skip unchanged inputs.
+    """
     profile = load_profile(db, user.uid)
     return await tracker_service.rebuild_plan_for_user(
-        db, uid=user.uid, profile=profile, trigger="plan.manual_rebuild", notify=True
+        db, uid=user.uid, profile=profile, trigger="plan.manual_rebuild",
+        notify=True, force=True,
     )
 
 
@@ -761,80 +784,202 @@ async def mark_notification_read(
     return {"id": notif_id, "read": True}
 
 
+JOB_RUNS = "jobRuns"
+JOB_STATE = "jobState"
+KNOWN_JOBS = {"planner", "reminder", "ingest-retry", "upload-orphans", "push", "semester-reports"}
+
+
+def _start_job_run(db: Any, name: str, cursor: Optional[str]) -> str:
+    """Write a running ``jobRuns`` doc first, so a timed-out run stays visible."""
+    ref = db.collection(JOB_RUNS).document()
+    ref.set(
+        {
+            "id": ref.id,
+            "job": name,
+            "status": "running",
+            "cursorStart": cursor,
+            "startedAt": utc_now(),
+        }
+    )
+    return ref.id
+
+
+def _finish_job_run(db: Any, run_id: str, name: str, started: float, **fields: Any) -> None:
+    """Close out a ``jobRuns`` doc and persist the pagination cursor."""
+    doc = {
+        "finishedAt": utc_now(),
+        "durationMs": int((time.monotonic() - started) * 1000),
+        **fields,
+    }
+    try:
+        db.collection(JOB_RUNS).document(run_id).update(doc)
+        if "nextCursor" in fields or fields.get("status") == "completed":
+            db.collection(JOB_STATE).document(name).set(
+                {
+                    "job": name,
+                    "cursor": fields.get("nextCursor"),
+                    "lastRunId": run_id,
+                    "lastStatus": fields.get("status"),
+                    "updatedAt": utc_now(),
+                }
+            )
+    except Exception:  # noqa: BLE001 - bookkeeping must not fail the job
+        logger.exception("Could not record job run %s for %s", run_id, name)
+
+
 @router.post("/jobs/{name}")
 async def run_scheduled_job(
     name: str,
     x_scheduler_secret: Optional[str] = Header(default=None),
     authorization: Optional[str] = Header(default=None),
+    cursor: Optional[str] = Query(default=None),
+    limit: Optional[int] = Query(default=None, ge=1, le=500),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Protected scheduler route for daily/weekly planner & reminder jobs."""
+    """Protected scheduler route for daily/weekly planner & reminder jobs.
+
+    Planner and reminder process onboarded users in pages ordered by
+    user id. The cursor persists in ``jobState/{name}`` so a run that
+    hits its page size or time budget resumes where it stopped on the
+    next call instead of restarting at the first 500 users or timing
+    out mid-list; ``hasMore`` and ``nextCursor`` in the response let a
+    scheduler call again immediately. Every run lands in ``jobRuns``
+    for admin visibility, including runs that never finish.
+    """
     settings = get_settings()
     if not _job_authorized(x_scheduler_secret, authorization, settings):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid scheduler secret.",
         )
-    if name == "ingest-retry":
-        from app.agents import orchestrator
-
-        return await orchestrator.process_ingest_retry_queue(db)
-    if name == "upload-orphans":
-        from app.services import uploads
-
-        return uploads.cleanup_expired_uploads(db)
-    if name == "push":
-        from app.services.safety import process_push_outbox
-
-        return {"job": name, **process_push_outbox(db)}
-    if name == "semester-reports":
-        from app.routers.account import process_queued_reports
-
-        return {"job": name, **process_queued_reports(db)}
-    if name not in {"planner", "reminder"}:
+    if name not in KNOWN_JOBS:
         raise HTTPException(status_code=404, detail=f"Unknown job: {name}")
 
-    users = [
-        (s.id, s.to_dict() or {})
-        for s in db.collection("users")
-        .where(filter=FieldFilter("onboarded", "==", True))
-        .limit(500)
-        .stream()
-    ]
-    processed = 0
-    failed = 0
-    email_reminders_sent = 0
-    email_reminder_failures = 0
-    for uid, profile in users:
-        if not profile.get("uniId"):
-            continue
-        try:
-            await tracker_service.rebuild_plan_for_user(
-                db,
-                uid=uid,
-                profile=profile,
-                trigger=f"scheduler.{name}",
-                notify=(name == "reminder"),
+    started = time.monotonic()
+    if name in {"planner", "reminder"} and cursor is None:
+        state = db.collection(JOB_STATE).document(name).get()
+        cursor = (state.to_dict() or {}).get("cursor") if state.exists else None
+    run_id = _start_job_run(db, name, cursor)
+    try:
+        if name == "ingest-retry":
+            from app.agents import orchestrator
+
+            result = await orchestrator.process_ingest_retry_queue(db)
+            _finish_job_run(
+                db, run_id, name, started, status="completed",
+                processedUsers=int(result.get("processed") or 0),
+                failedUsers=int(result.get("failed") or 0),
             )
-            if name == "reminder":
-                try:
-                    email_result = await tracker_service.send_email_deadline_reminders(
-                        db, uid=uid, profile=profile, settings=settings
-                    )
-                    if email_result.get("sent"):
-                        email_reminders_sent += 1
-                except Exception:  # noqa: BLE001 - in-app reminders already landed
-                    logger.exception("Email deadline reminder failed for one user")
-                    email_reminder_failures += 1
-        except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
-            logger.exception("Scheduled %s job failed for one user", name)
-            failed += 1
-            continue
-        processed += 1
-    return {
-        "job": name,
-        "processedUsers": processed,
-        "failedUsers": failed,
-        "emailRemindersSent": email_reminders_sent,
-        "emailReminderFailures": email_reminder_failures,
-    }
+            return {"job": name, "runId": run_id, **result}
+        if name == "upload-orphans":
+            from app.services import uploads
+
+            result = uploads.cleanup_expired_uploads(db)
+            _finish_job_run(db, run_id, name, started, status="completed")
+            return {"job": name, "runId": run_id, **result}
+        if name == "push":
+            from app.services.safety import process_push_outbox
+
+            result = process_push_outbox(db)
+            _finish_job_run(db, run_id, name, started, status="completed")
+            return {"job": name, "runId": run_id, **result}
+        if name == "semester-reports":
+            from app.routers.account import process_queued_reports
+
+            result = process_queued_reports(db)
+            _finish_job_run(db, run_id, name, started, status="completed")
+            return {"job": name, "runId": run_id, **result}
+
+        page_size = limit or max(1, settings.job_page_size)
+        budget = max(0.0, settings.job_time_budget_seconds)
+        query = (
+            db.collection("users")
+            .where(filter=FieldFilter("onboarded", "==", True))
+            .order_by("__name__")
+        )
+        if cursor:
+            query = query.start_after(cursor)
+        # One extra row tells us whether another page exists.
+        rows = [(snap.id, snap.to_dict() or {}) for snap in query.limit(page_size + 1).stream()]
+        has_more = len(rows) > page_size
+        page = rows[:page_size]
+
+        processed = 0
+        failed = 0
+        skipped = 0
+        planner_skipped = 0
+        email_reminders_sent = 0
+        email_reminder_failures = 0
+        last_seen: Optional[str] = None
+        budget_exhausted = False
+        for uid, profile in page:
+            if processed + failed + skipped > 0 and time.monotonic() - started > budget:
+                budget_exhausted = True
+                has_more = True
+                break
+            last_seen = uid
+            if not profile.get("uniId") or profile.get("deleted"):
+                skipped += 1
+                continue
+            try:
+                rebuild = await tracker_service.rebuild_plan_for_user(
+                    db,
+                    uid=uid,
+                    profile=profile,
+                    trigger=f"scheduler.{name}",
+                    notify=(name == "reminder"),
+                )
+                if rebuild.get("plannerSkipped"):
+                    planner_skipped += 1
+                if name == "reminder":
+                    try:
+                        email_result = await tracker_service.send_email_deadline_reminders(
+                            db, uid=uid, profile=profile, settings=settings
+                        )
+                        if email_result.get("sent"):
+                            email_reminders_sent += 1
+                    except Exception:  # noqa: BLE001 - in-app reminders already landed
+                        logger.exception("Email deadline reminder failed for one user")
+                        email_reminder_failures += 1
+            except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
+                logger.exception("Scheduled %s job failed for one user", name)
+                failed += 1
+                continue
+            processed += 1
+
+        next_cursor = last_seen if has_more else None
+        run_status = "partial" if has_more else "completed"
+        _finish_job_run(
+            db, run_id, name, started,
+            status=run_status,
+            processedUsers=processed,
+            failedUsers=failed,
+            skippedUsers=skipped,
+            plannerSkippedUsers=planner_skipped,
+            emailRemindersSent=email_reminders_sent,
+            emailReminderFailures=email_reminder_failures,
+            pageSize=page_size,
+            timeBudgetSeconds=budget,
+            budgetExhausted=budget_exhausted,
+            nextCursor=next_cursor,
+            hasMore=has_more,
+        )
+        return {
+            "job": name,
+            "runId": run_id,
+            "status": run_status,
+            "processedUsers": processed,
+            "failedUsers": failed,
+            "skippedUsers": skipped,
+            "plannerSkippedUsers": planner_skipped,
+            "emailRemindersSent": email_reminders_sent,
+            "emailReminderFailures": email_reminder_failures,
+            "nextCursor": next_cursor,
+            "hasMore": has_more,
+            "budgetExhausted": budget_exhausted,
+        }
+    except Exception as exc:
+        _finish_job_run(
+            db, run_id, name, started, status="failed", error=type(exc).__name__
+        )
+        raise

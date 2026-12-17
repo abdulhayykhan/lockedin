@@ -768,3 +768,34 @@ async def audit_log(
         entries.append({"id": snap.id, **data})
     entries.sort(key=lambda e: e.get("createdAt") or "", reverse=True)
     return {"entries": entries[:limit]}
+
+
+@router.get("/jobs")
+async def admin_jobs(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Recent scheduled-job runs and pagination cursors, platform admins only.
+
+    Job runs are platform-wide (counts and cursors, no student data),
+    so university admins do not see them. A run stuck in ``running``
+    means the invocation timed out or died before finishing.
+    """
+    scope = safety.require_admin(db, user)
+    if scope["scope"] != "platform":
+        raise HTTPException(
+            status_code=403,
+            detail="Scheduled job runs are visible to platform admins only.",
+        )
+    runs = [
+        {"id": snap.id, **(snap.to_dict() or {})}
+        for snap in db.collection("jobRuns").stream()
+    ]
+    runs.sort(key=lambda r: r.get("startedAt") or "", reverse=True)
+    state = [
+        {"id": snap.id, **(snap.to_dict() or {})}
+        for snap in db.collection("jobState").stream()
+    ]
+    state.sort(key=lambda r: r.get("job") or "")
+    return {"runs": runs[:limit], "state": state}

@@ -1,5 +1,17 @@
-"""Moderation agent (#31): blocks spam, abuse, and off-topic content before anything is shared beyond Private."""
+"""Moderation agent (#31): blocks spam, abuse, and off-topic content.
 
+Chat, DMs, comments and posts first pass a deterministic prefilter:
+clean text from an established sender is allowed with no LLM call.
+The LLM only reviews flagged text, anything carrying a link or
+contact detail, and everything from a new sender. Shared documents
+(vault shares, section notes, profile text, group tasks, deadlines)
+always get the full LLM check and fail closed when it cannot run.
+LLM moderation charges its own per-user budget, never the student's
+AI budget.
+"""
+
+import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 
 from fastapi import HTTPException, status
@@ -27,6 +39,115 @@ class ModerationResult(BaseModel):
 MAX_REVIEW_CHARS = 30000
 MAX_TOTAL_REVIEW_CHARS = 400_000
 _DECISION_RANK = {"allow": 0, "escalate": 1, "block": 2}
+
+
+# Contexts where the deterministic prefilter may allow clean text from
+# an established sender without an LLM call. Everything else (shared
+# documents) always goes to the LLM and fails closed.
+PREFILTER_CONTEXTS = ("direct_message", "room.message", "feed.comment", "feed.post")
+
+_LINK_RE = re.compile(
+    r"(https?://|www\.)\S+"
+    r"|\b[\w-]+\.(?:com|net|org|io|pk|me|ly|gg|xyz|top|click|site|online|info|biz|co)"
+    r"(?:/\S*)?\b",
+    re.IGNORECASE,
+)
+_EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b")
+_PHONE_RE = re.compile(r"(?:\+92|0)3\d{2}[\s-]?\d{7}\b|\b\d{4}[\s-]\d{7}\b")
+_CONTACT_WORD_RE = re.compile(r"\b(whatsapp|telegram|signal me|dm me on)\b", re.IGNORECASE)
+
+# A flag only routes text to the LLM, which makes the real decision,
+# so this list favours recall over precision. Common academic words
+# (password, hack, exam stress) are deliberately absent.
+_FLAGGED_TERMS = (
+    "fuck", "shit", "bitch", "bastard", "asshole", "dick", "pussy",
+    "whore", "slut", "retard", "nigger", "faggot", "chutiya",
+    "madarchod", "bhenchod", "harami", "gaandu", "randi", "kanjar",
+    "kill yourself", "kys", "i will kill you", "send nudes",
+    "nude pics", "sex chat",
+)
+_SCAM_TERMS = (
+    "earn money online", "double your money", "investment profit",
+    "crypto giveaway", "free recharge", "online earning",
+    "paisa kamao", "forex signals", "binary options", "betting",
+    "casino", "gift card giveaway", "send your otp",
+    "share your otp", "share your password", "work from home earn",
+    "guaranteed profit", "daily profit",
+)
+_LEET = str.maketrans({"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "@": "a", "$": "s"})
+
+
+def _normalize(text: str) -> str:
+    lowered = text.lower().translate(_LEET)
+    # Collapse stretched letters (fuuuck) so term matching still hits.
+    return re.sub(r"(.)\1{2,}", r"\1\1", lowered)
+
+
+def _contains_term(normalized: str, terms: tuple[str, ...]) -> bool:
+    squeezed = re.sub(r"(.)\1+", r"\1", normalized)
+    for term in terms:
+        pattern = r"\b" + re.escape(term) + r"\b"
+        if re.search(pattern, normalized):
+            return True
+        squeezed_term = re.sub(r"(.)\1+", r"\1", term)
+        if re.search(r"\b" + re.escape(squeezed_term) + r"\b", squeezed):
+            return True
+    return False
+
+
+def prefilter_flags(text: str) -> list[str]:
+    """Deterministic risk flags for chat-like text. Empty means clean."""
+    flags: list[str] = []
+    if _LINK_RE.search(text):
+        flags.append("link")
+    if _EMAIL_RE.search(text) or _PHONE_RE.search(text) or _CONTACT_WORD_RE.search(text):
+        flags.append("contact")
+    normalized = _normalize(text)
+    if _contains_term(normalized, _FLAGGED_TERMS):
+        flags.append("flagged_term")
+    if _contains_term(normalized, _SCAM_TERMS):
+        flags.append("scam_term")
+    words = normalized.split()
+    if words and max(words.count(w) for w in set(words)) >= 6 and len(words) >= 8:
+        flags.append("spam_pattern")
+    elif re.search(r"(.)\1{11,}", text):
+        flags.append("spam_pattern")
+    elif len(text) > 40:
+        letters = [c for c in text if c.isalpha()]
+        if letters and sum(c.isupper() for c in letters) / len(letters) > 0.7:
+            flags.append("spam_pattern")
+    if text.count("@") + text.count("#") >= 8:
+        flags.append("spam_pattern")
+    if len(text) > 8000:
+        flags.append("long_content")
+    return sorted(set(flags))
+
+
+def _is_new_sender(profile: Optional[dict[str, Any]]) -> bool:
+    """True when the account is younger than the configured window.
+
+    A missing or unparseable ``createdAt`` counts as new: unknown age
+    gets the LLM check, never the benefit of the doubt.
+    """
+    settings = get_settings()
+    raw = str((profile or {}).get("createdAt") or "")
+    try:
+        created = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    return created > datetime.now(timezone.utc) - timedelta(
+        days=max(0, settings.moderation_new_sender_days)
+    )
+
+
+def _prefilter_eligible(context: str) -> bool:
+    return any(
+        context == prefix or context.startswith(prefix + " ")
+        or context.startswith(prefix + " (")
+        for prefix in PREFILTER_CONTEXTS
+    )
 
 
 async def _run_chunk(text: str, *, context: str, user_id: str, media_parts: list | None = None) -> ModerationResult:
@@ -101,15 +222,74 @@ async def enforce_moderation(
 ) -> ModerationResult:
     """Run Moderation, log in `agentRuns`, and publish only content it allows.
 
-    Fails closed: if the agent cannot run, nothing is shared. Unclear content is
-    filed as a report for a University Admin and is not published.
+    Clean chat, DM, comment and post text from an established sender
+    passes the deterministic prefilter with no LLM call and no budget
+    charge. Flagged, link-carrying or new-sender text, and all shared
+    documents, go to the LLM on the separate moderation budget and
+    fail closed: if the check cannot run, nothing is shared. Unclear
+    content is filed as a report for a University Admin and is not
+    published.
     """
-    from app.services.safety import sharing_restricted
-
-    if sharing_restricted(db, uid):
+    snap = db.collection("users").document(uid).get()
+    profile = snap.to_dict() if snap.exists else None
+    if (profile or {}).get("sharingRestricted"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Sharing is paused on your account after a moderation review. Private material still works.",
+        )
+
+    flags: list[str] = []
+    if _prefilter_eligible(context) and not media_parts:
+        flags = prefilter_flags(text)
+        if _is_new_sender(profile):
+            flags = sorted(set(flags) | {"new_sender"})
+        if not flags:
+            record_run(
+                db,
+                uid=uid,
+                uni_id=uni_id,
+                agent="Moderation",
+                trigger=trigger,
+                input_summary=f"{context}: {text[:100]}",
+                output_summary="allow: deterministic prefilter, no LLM check needed",
+                status="skipped",
+                item_id=item_id,
+            )
+            return ModerationResult(
+                decision="allow", reason="Passed deterministic prefilter."
+            )
+
+    # Separate moderation budget: charged only when the LLM runs, and
+    # exhaustion fails closed exactly like an unavailable check.
+    settings = get_settings()
+    from app.rate_limit import check_rate_limit
+
+    retry_after = check_rate_limit(
+        f"moderation:{uid}",
+        settings.moderation_rate_limit_requests,
+        settings.moderation_rate_limit_window_seconds,
+    )
+    if retry_after is not None:
+        wait = int(retry_after) + 1
+        record_run(
+            db,
+            uid=uid,
+            uni_id=uni_id,
+            agent="Moderation",
+            trigger=trigger,
+            input_summary=f"{context}: {text[:100]}",
+            output_summary="Moderation budget paused, so nothing was shared.",
+            status="skipped",
+            item_id=item_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Safety check budget paused: too many checked messages in "
+                f"this window. Nothing was sent or shared; try again in "
+                f"about {wait} seconds."
+            ),
+            headers={"Retry-After": str(wait)},
         )
     try:
         res = await run(text, context=context, user_id=uid, media_parts=media_parts)

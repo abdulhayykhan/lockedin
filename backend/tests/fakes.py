@@ -99,12 +99,13 @@ _OPS = {
 
 
 class FakeQuery:
-    def __init__(self, db: "FakeFirestore", path: tuple[str, ...], filters=None, orders=None, limit=None):
+    def __init__(self, db: "FakeFirestore", path: tuple[str, ...], filters=None, orders=None, limit=None, start_after=None):
         self._db = db
         self._path = path
         self._filters = list(filters or [])
         self._orders = list(orders or [])
         self._limit = limit
+        self._start_after = start_after
 
     def _clone(self, **kw) -> "FakeQuery":
         return FakeQuery(
@@ -113,6 +114,7 @@ class FakeQuery:
             kw.get("filters", self._filters),
             kw.get("orders", self._orders),
             kw.get("limit", self._limit),
+            kw.get("start_after", self._start_after),
         )
 
     def where(self, field_path=None, op_string=None, value=None, *, filter=None) -> "FakeQuery":
@@ -127,6 +129,12 @@ class FakeQuery:
 
     def limit(self, count: int) -> "FakeQuery":
         return self._clone(limit=count)
+
+    def start_after(self, cursor) -> "FakeQuery":
+        # Cursor is a document id (or snapshot) when ordering by
+        # __name__, matching the scheduled-job pagination query.
+        value = getattr(cursor, "id", cursor)
+        return self._clone(start_after=value)
 
     def find_nearest(self, vector_field, query_vector, limit, distance_measure=None,
                      distance_result_field=None, distance_threshold=None):
@@ -172,10 +180,18 @@ class FakeQuery:
             if all(_OPS[op](data.get(f), v) for f, op, v in self._filters):
                 rows.append((path, data))
         for field, direction in reversed(self._orders):
-            rows.sort(
-                key=lambda r: (r[1].get(field) is None, r[1].get(field)),
-                reverse=str(direction).upper().startswith("DESC"),
-            )
+            if field == "__name__":
+                rows.sort(
+                    key=lambda r: r[0][-1],
+                    reverse=str(direction).upper().startswith("DESC"),
+                )
+            else:
+                rows.sort(
+                    key=lambda r: (r[1].get(field) is None, r[1].get(field)),
+                    reverse=str(direction).upper().startswith("DESC"),
+                )
+        if self._start_after is not None:
+            rows = [r for r in rows if r[0][-1] > str(self._start_after)]
         if self._limit is not None:
             rows = rows[: self._limit]
         return iter(FakeSnapshot(FakeDocRef(self._db, p), d) for p, d in rows)

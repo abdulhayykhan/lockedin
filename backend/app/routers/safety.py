@@ -20,7 +20,7 @@ from app.models.flow_c import (
     PushSubscriptionRequest,
     ReportRequest,
 )
-from app.rate_limit import check_rate_limit, enforce_llm_rate_limit, write_rate_limit
+from app.rate_limit import check_rate_limit, write_rate_limit
 from app.services import cr_claims, safety, web_push
 from app.services.vault_store import VAULT, load_profile
 
@@ -698,7 +698,9 @@ async def list_messages(
     }
 
 
-@router.post("/messages/{other_uid}", dependencies=[Depends(enforce_llm_rate_limit)])
+# Moderation charges its own budget only when the LLM runs; clean
+# DMs from established senders pass the deterministic prefilter.
+@router.post("/messages/{other_uid}", dependencies=[Depends(write_rate_limit("direct-message", 240, 600))])
 async def send_message(
     other_uid: str,
     req: DirectMessageRequest,

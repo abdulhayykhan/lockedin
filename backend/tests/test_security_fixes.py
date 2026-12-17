@@ -378,12 +378,18 @@ def test_rate_limiter_disabled_when_limit_is_zero():
     reset_rate_limits()
 
 
-def test_llm_route_returns_429_over_limit(client, monkeypatch):
+def test_moderation_budget_returns_429_over_limit(client, monkeypatch):
+    # Posts charge the separate moderation budget (alice has no
+    # createdAt, so she counts as a new sender and every post gets an
+    # LLM check), never her own AI budget: a tiny AI limit must not
+    # block posting, and the moderation cap must.
     from app.config import get_settings
     from app.rate_limit import reset_rate_limits
 
-    monkeypatch.setattr(get_settings(), "llm_rate_limit_requests", 2)
+    monkeypatch.setattr(get_settings(), "llm_rate_limit_requests", 1)
     monkeypatch.setattr(get_settings(), "llm_rate_limit_window_seconds", 600)
+    monkeypatch.setattr(get_settings(), "moderation_rate_limit_requests", 2)
+    monkeypatch.setattr(get_settings(), "moderation_rate_limit_window_seconds", 600)
     reset_rate_limits()
     payload = {
         "kind": "resource",

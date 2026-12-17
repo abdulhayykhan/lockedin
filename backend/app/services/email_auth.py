@@ -7,6 +7,7 @@ import logging
 import secrets
 import smtplib
 import time
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Any, Optional
 
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 OTP_COLLECTION = "_auth_otps"
 IP_RATE_COLLECTION = "_auth_ip_limits"
+RECIPIENT_RATE_COLLECTION = "_auth_recipient_limits"
+EMAIL_BUDGET_COLLECTION = "_email_budget"
 
 
 def smtp_is_configured(settings: Settings) -> bool:
@@ -226,6 +229,81 @@ def _ip_limit_outcome(
     return False
 
 
+def _email_budget_day(now: float) -> str:
+    return datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+
+
+def _seconds_to_utc_midnight(now: float) -> int:
+    current = datetime.fromtimestamp(now, timezone.utc)
+    midnight = (current + timedelta(days=1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    return max(1, int((midnight - current).total_seconds()))
+
+
+def reserve_global_email(
+    db: Any, settings: Settings, now: Optional[float] = None
+) -> Optional[str]:
+    """Reserve one slot in today's global email budget.
+
+    Returns the UTC day key reserved against (pass it to
+    ``release_global_email`` if delivery fails), or None when the
+    daily circuit breaker has tripped. A limit of 0 disables the
+    breaker and always reserves. Tripping logs an error so the
+    operator sees it in function logs, not just in user reports.
+    """
+    limit = settings.email_global_daily_limit
+    moment = time.time() if now is None else now
+    day = _email_budget_day(moment)
+    if limit <= 0:
+        return day
+    ref = db.collection(EMAIL_BUDGET_COLLECTION).document(day)
+
+    def _reserve(txn: Any) -> bool:
+        snap = txn.get(ref)
+        count = int((snap.to_dict() or {}).get("count") or 0) if snap.exists else 0
+        if count >= limit:
+            return False
+        txn.set(
+            ref,
+            {"date": day, "count": count + 1, "limit": limit, "updatedAtEpoch": moment},
+        )
+        return True
+
+    if run_transaction(db, _reserve):
+        return day
+    logger.error(
+        "Global daily email circuit breaker tripped: %d emails already "
+        "sent on %s (UTC), limit %d. Further email is paused until tomorrow.",
+        limit,
+        day,
+        limit,
+    )
+    return None
+
+
+def release_global_email(db: Any, settings: Settings, day: Optional[str]) -> None:
+    """Give back a reserved email slot after a failed delivery."""
+    if not day or settings.email_global_daily_limit <= 0:
+        return
+    ref = db.collection(EMAIL_BUDGET_COLLECTION).document(day)
+
+    def _release(txn: Any) -> None:
+        snap = txn.get(ref)
+        if not snap.exists:
+            return
+        data = snap.to_dict() or {}
+        txn.update(
+            ref,
+            {
+                "count": max(0, int(data.get("count") or 0) - 1),
+                "updatedAtEpoch": time.time(),
+            },
+        )
+
+    run_transaction(db, _release)
+
+
 async def issue_email_otp(
     db: Any,
     settings: Settings,
@@ -235,11 +313,14 @@ async def issue_email_otp(
 ) -> int:
     """Generate, store, and send a hashed single-use 6-digit OTP.
 
-    Cooldown, per-IP dispatch cap, and the OTP document itself are
-    written in one transaction before sending, so concurrent requests
-    cannot each pass the cooldown or IP check. If delivery then fails,
-    the reservation is removed (only if it is still this code) so the
-    student can retry immediately.
+    Cooldown, per-IP cap, per-recipient caps (5 per rolling hour, 10
+    per rolling day by default, so rotating IPs cannot bomb one
+    inbox), the global daily email circuit breaker, and the OTP
+    document itself are all decided in one transaction before sending:
+    every counter is read first and written only when the code will
+    actually be issued, so a rejected request burns nobody's quota.
+    If delivery then fails, the reservation is rolled back (OTP doc,
+    recipient slot and global slot) so the student can retry at once.
     """
     if not smtp_is_configured(settings):
         raise HTTPException(
@@ -263,23 +344,83 @@ async def issue_email_otp(
         if client_ip and settings.otp_ip_max_per_hour > 0
         else None
     )
+    recipient_ref = db.collection(RECIPIENT_RATE_COLLECTION).document(
+        otp_doc_id(f"recipient:{email.strip().lower()}")
+    )
+    budget_day = _email_budget_day(now)
+    budget_ref = db.collection(EMAIL_BUDGET_COLLECTION).document(budget_day)
 
-    def _reserve(txn: Any) -> Optional[tuple[int, int]]:
+    def _reserve(txn: Any) -> Optional[tuple[str, int]]:
+        # Read everything before writing anything (Firestore rule, and
+        # it keeps rejected requests from consuming any counter).
         snap = txn.get(doc_ref)
+        recipient_snap = txn.get(recipient_ref)
+        ip_snap = txn.get(ip_ref) if ip_ref is not None else None
+        budget_snap = txn.get(budget_ref)
+
         if snap.exists:
             data = snap.to_dict() or {}
             elapsed = now - float(data.get("lastSentAtEpoch") or 0)
             if elapsed < settings.otp_resend_cooldown_seconds:
                 wait = max(1, int(settings.otp_resend_cooldown_seconds - elapsed))
-                return (429, wait)
-        if ip_ref is not None and _ip_limit_outcome(
-            txn,
-            ip_ref,
-            limit=settings.otp_ip_max_per_hour,
-            window_seconds=settings.otp_ip_window_seconds,
-            now=now,
+                return ("cooldown", wait)
+
+        sent_epochs = [
+            float(t)
+            for t in ((recipient_snap.to_dict() or {}).get("sentAtEpochs") or [])
+            if now - float(t) < 86400
+        ] if recipient_snap.exists else []
+        hour_epochs = [t for t in sent_epochs if now - t < 3600]
+        if (
+            settings.otp_recipient_max_per_hour > 0
+            and len(hour_epochs) >= settings.otp_recipient_max_per_hour
         ):
-            return (429, 0)
+            wait = max(1, int(3600 - (now - min(hour_epochs))))
+            return ("recipient_hour", wait)
+        if (
+            settings.otp_recipient_max_per_day > 0
+            and len(sent_epochs) >= settings.otp_recipient_max_per_day
+        ):
+            wait = max(1, int(86400 - (now - min(sent_epochs))))
+            return ("recipient_day", wait)
+
+        ip_write = None
+        if ip_ref is not None:
+            ip_data = (ip_snap.to_dict() or {}) if ip_snap is not None and ip_snap.exists else None
+            if not ip_data or now - float(ip_data.get("windowStartEpoch") or 0) >= settings.otp_ip_window_seconds:
+                ip_write = {"windowStartEpoch": now, "count": 1}
+            elif int(ip_data.get("count") or 0) >= settings.otp_ip_max_per_hour:
+                return ("ip", 0)
+            else:
+                ip_write = {
+                    "windowStartEpoch": ip_data["windowStartEpoch"],
+                    "count": int(ip_data.get("count") or 0) + 1,
+                }
+
+        budget_count = (
+            int((budget_snap.to_dict() or {}).get("count") or 0)
+            if budget_snap.exists
+            else 0
+        )
+        if (
+            settings.email_global_daily_limit > 0
+            and budget_count >= settings.email_global_daily_limit
+        ):
+            return ("global", _seconds_to_utc_midnight(now))
+
+        if ip_ref is not None and ip_write is not None:
+            txn.set(ip_ref, ip_write)
+        txn.set(recipient_ref, {"sentAtEpochs": sent_epochs + [now]})
+        if settings.email_global_daily_limit > 0:
+            txn.set(
+                budget_ref,
+                {
+                    "date": budget_day,
+                    "count": budget_count + 1,
+                    "limit": settings.email_global_daily_limit,
+                    "updatedAtEpoch": now,
+                },
+            )
         txn.set(
             doc_ref,
             {
@@ -296,11 +437,46 @@ async def issue_email_otp(
 
     outcome = run_transaction(db, _reserve)
     if outcome is not None:
-        _, wait = outcome
-        if wait:
+        kind, wait = outcome
+        if kind == "cooldown":
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"Please wait {wait}s before requesting another code.",
+                headers={"Retry-After": str(wait)},
+            )
+        if kind == "recipient_hour":
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Too many sign-in codes sent to this email in the last "
+                    f"hour. Try again in about {max(1, wait // 60)} minutes."
+                ),
+                headers={"Retry-After": str(wait)},
+            )
+        if kind == "recipient_day":
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Too many sign-in codes sent to this email today. "
+                    "Try again tomorrow."
+                ),
+                headers={"Retry-After": str(wait)},
+            )
+        if kind == "global":
+            logger.error(
+                "Global daily email circuit breaker tripped on OTP issue: "
+                "limit %d reached for %s (UTC). Sign-in codes are paused "
+                "until tomorrow.",
+                settings.email_global_daily_limit,
+                budget_day,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "Daily email limit reached, so sign-in codes are paused "
+                    "until tomorrow (UTC). Please try again later."
+                ),
+                headers={"Retry-After": str(wait)},
             )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -311,9 +487,25 @@ async def issue_email_otp(
     except Exception:
         def _rollback(txn: Any) -> None:
             snap = txn.get(doc_ref)
+            recipient_snap = txn.get(recipient_ref)
+            budget_snap = txn.get(budget_ref)
             data = snap.to_dict() if snap.exists else None
             if data and data.get("codeHash") == code_hash:
                 txn.delete(doc_ref)
+            if recipient_snap.exists:
+                epochs = [
+                    float(t)
+                    for t in ((recipient_snap.to_dict() or {}).get("sentAtEpochs") or [])
+                ]
+                if now in epochs:
+                    epochs.remove(now)
+                    txn.set(recipient_ref, {"sentAtEpochs": epochs})
+            if budget_snap.exists and settings.email_global_daily_limit > 0:
+                budget_data = budget_snap.to_dict() or {}
+                txn.update(
+                    budget_ref,
+                    {"count": max(0, int(budget_data.get("count") or 0) - 1)},
+                )
 
         run_transaction(db, _rollback)
         raise

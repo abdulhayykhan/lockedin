@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     # Empty by default: /api/jobs/* refuse every call until SCHEDULER_SECRET or CRON_SECRET (16+ chars) is set.
     scheduler_secret: str = ""
     cron_secret: str = ""
+    # Scheduled planner/reminder jobs process onboarded users in pages
+    # ordered by user id, resuming from a stored cursor, and stop
+    # starting new users once the time budget is spent so one cron call
+    # cannot run into the platform function timeout and lose the rest.
+    job_page_size: int = 50
+    job_time_budget_seconds: float = 240.0
+    # How long a dashboard/plan fetch waits for a lazy rebuild of a
+    # stale plan before returning the stale plan and letting the
+    # rebuild finish in the background. Kept under the dashboard
+    # bootstrap panel timeout so the panel degrades, not errors.
+    lazy_plan_rebuild_timeout_seconds: float = 6.0
 
     # Direct SMTP for 6-digit university email verification codes (falls back to Firebase email link if unset).
     smtp_host: str = ""
@@ -72,6 +83,15 @@ class Settings(BaseSettings):
     otp_ip_max_per_hour: int = 20
     otp_ip_window_seconds: int = 3600
     otp_verify_ip_max_per_hour: int = 60
+    # Per-recipient OTP caps (rolling windows, hashed recipient key), so
+    # rotating IPs cannot bomb one inbox. 0 disables a cap.
+    otp_recipient_max_per_hour: int = 5
+    otp_recipient_max_per_day: int = 10
+    # Global daily circuit breaker for all SMTP email (OTP, deadline
+    # reminders, CR conflict alerts), counted per UTC day in Firestore.
+    # Keeps a shared free-tier mailbox under its provider quota with
+    # headroom. 0 disables the breaker.
+    email_global_daily_limit: int = 240
     # Server secret keying the OTP HMAC. Empty falls back to other
     # server-only secrets (SMTP password, scheduler/cron/BYOK secrets);
     # OTP issue refuses to run with no secret available at all.
@@ -87,6 +107,16 @@ class Settings(BaseSettings):
     # Moderation queue response expectation shown to reporters and admins.
     moderation_response_hours: int = 72
     moderation_urgent_response_hours: int = 24
+    # Separate per-user budget for LLM moderation checks, so chat and
+    # posts never eat the student's own AI budget (and vice versa).
+    # Charged only when the LLM actually runs: clean chat from an
+    # established sender passes a deterministic prefilter for free.
+    # 0 disables the cap.
+    moderation_rate_limit_requests: int = 120
+    moderation_rate_limit_window_seconds: int = 600
+    # Accounts younger than this always get LLM moderation on chat,
+    # DMs, comments and posts, even when the prefilter is clean.
+    moderation_new_sender_days: int = 7
 
     # Semester rollover can be undone for this many days after confirming.
     rollover_undo_days: int = 14

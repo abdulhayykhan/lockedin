@@ -1,8 +1,12 @@
 """Orchestration helpers for Phase 3 Smart Tracker (plans, reminders, notifications)."""
 
+import asyncio
+import hashlib
+import json
 import logging
+import threading
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -43,6 +47,53 @@ def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]
     return items
 
 
+def plan_input_hash(
+    deadlines: list[dict[str, Any]],
+    group_deadlines: list[dict[str, Any]],
+    courses: list[dict[str, Any]],
+    weak_topics: list[str],
+    today: str,
+) -> str:
+    """Hash of everything the Planner prompt is built from.
+
+    Includes ``today`` because the plan is a rolling 7-day window: the
+    same deadlines tomorrow need a fresh plan, but a same-day rerun
+    (cron after a manual rebuild, reminder job after planner job, a
+    second section publish) must not spend another LLM call.
+    """
+
+    def _deadline(d: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": d.get("id"),
+            "courseId": d.get("courseId"),
+            "type": d.get("type"),
+            "title": d.get("title"),
+            "dueAt": d.get("dueAt"),
+            "status": d.get("status"),
+            "topics": sorted(str(t) for t in (d.get("topics") or [])),
+        }
+
+    payload = {
+        "today": today,
+        "deadlines": sorted(
+            (_deadline(d) for d in deadlines), key=lambda d: str(d["id"])
+        ),
+        "groupDeadlines": sorted(
+            (_deadline(d) for d in group_deadlines), key=lambda d: str(d["id"])
+        ),
+        "courses": sorted(
+            (
+                {"id": c.get("id"), "code": c.get("code"), "title": c.get("title")}
+                for c in courses
+            ),
+            key=lambda c: str(c["code"] or c["id"]),
+        ),
+        "weakTopics": sorted(str(t) for t in weak_topics),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 async def rebuild_plan_for_user(
     db: Any,
     *,
@@ -50,8 +101,17 @@ async def rebuild_plan_for_user(
     profile: dict[str, Any],
     trigger: str = "plan.rebuild",
     notify: bool = True,
+    force: bool = False,
+    budget_check: Optional[Callable[[], bool]] = None,
 ) -> dict[str, Any]:
-    """Run Planner (+ optional Reminder) for one student and save `plans/{uid}`."""
+    """Run Planner (+ deterministic reminders) for one student, save `plans/{uid}`.
+
+    Skips the Planner LLM call entirely when the stored plan was built
+    from identical inputs today (``inputHash`` match), unless
+    ``force``. ``budget_check`` runs only when an LLM call is actually
+    needed; returning False keeps the old plan, marked stale, instead
+    of spending quota the caller said is unavailable.
+    """
     uni_id = profile["uniId"]
     courses = load_user_courses(db, profile)
     deadlines = [
@@ -74,100 +134,140 @@ async def rebuild_plan_for_user(
     ]
     weak_topics = list(profile.get("weakTopics") or [])
     today = today_iso()
+    input_hash = plan_input_hash(deadlines, group_deadlines, courses, weak_topics, today)
 
-    plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
-    now = utc_now()
-    tasks = [t.model_dump() for t in plan_result.tasks]
-    # Preserve done state across rebuilds: a plan refresh must never
-    # resurrect work the student already finished.
     existing_snap = db.collection("plans").document(uid).get()
-    existing_tasks = (
-        (existing_snap.to_dict() or {}).get("tasks") or [] if existing_snap.exists else []
-    )
-    done_ids = {t.get("id") for t in existing_tasks if t.get("done")}
-    done_deadlines = {
-        t.get("deadlineId") for t in existing_tasks if t.get("done") and t.get("deadlineId")
-    }
-    done_titles = {
-        str(t.get("title") or "").strip().lower() for t in existing_tasks if t.get("done")
-    }
-    for task in tasks:
-        if (
-            task.get("id") in done_ids
-            or (task.get("deadlineId") and task["deadlineId"] in done_deadlines)
-            or str(task.get("title") or "").strip().lower() in done_titles
-        ):
-            task["done"] = True
-    planned_ids = {t.get("deadlineId") for t in tasks}
-    for t in group_tasks:
-        marker = f"group:{t['groupId']}:{t['id']}"
-        if marker in planned_ids:
-            continue
-        due_day = str(t.get("dueAt") or today)[:10]
-        # The weekly plan only carries group work due this week or overdue;
-        # later group deadlines still reach the Planner as context above.
-        from datetime import date as _date, timedelta as _td
-        try:
-            if _date.fromisoformat(due_day) > _date.fromisoformat(today) + _td(days=7):
-                continue
-        except ValueError:
-            pass
-        tasks.append(
-            {
-                "id": marker,
-                "date": max(due_day, today) if due_day >= today else today,
-                "title": f"Group ({t.get('groupName') or 'project'}): {t.get('title')}",
-                "courseId": t.get("courseId"),
-                "deadlineId": marker,
-                "durationMins": min(240, max(15, int((t.get("estimatedHours") or 1) * 60))),
-                "priority": "high" if due_day <= today else "medium",
-                "done": marker in done_ids or marker in done_deadlines,
-                "source": "group",
-                "groupId": t["groupId"],
-                "groupTaskId": t["id"],
-                "dueAt": t.get("dueAt"),
-            }
-        )
-    plan_doc = {
-        "uid": uid,
-        "uniId": uni_id,
-        "summary": plan_result.summary,
-        "tasks": tasks,
-        "clashWarnings": flow_b.clash_warnings(deadlines + group_deadlines),
-        "updatedAt": now,
-    }
-    db.collection("plans").document(uid).set(plan_doc)
+    existing_plan = (existing_snap.to_dict() or {}) if existing_snap.exists else None
 
-    record_run(
-        db,
-        uid=uid,
-        uni_id=uni_id,
-        agent="Planner",
-        trigger=trigger,
-        input_summary=f"{len(deadlines)} deadline(s), {len(courses)} course(s)",
-        output_summary=f"Built weekly plan with {len(plan_doc['tasks'])} task(s)",
-    )
+    planner_skipped = False
+    if (
+        not force
+        and existing_plan is not None
+        and existing_plan.get("inputHash") == input_hash
+        and "tasks" in existing_plan
+    ):
+        # Inputs unchanged: the stored plan already reflects them, so a
+        # stale flag from a section publish is cleared without an LLM
+        # call and the student's done state is untouched.
+        plan_doc = existing_plan
+        planner_skipped = True
+        if plan_doc.get("stale"):
+            plan_doc = {**plan_doc, "stale": False, "staleClearedAt": utc_now()}
+            db.collection("plans").document(uid).update(
+                {"stale": False, "staleClearedAt": plan_doc["staleClearedAt"]}
+            )
+    elif budget_check is not None and not budget_check():
+        plan_doc = existing_plan or {
+            "uid": uid,
+            "uniId": uni_id,
+            "summary": "No plan generated yet.",
+            "tasks": [],
+        }
+        if not plan_doc.get("stale"):
+            plan_doc = {**plan_doc, "stale": True, "staleReason": trigger}
+            db.collection("plans").document(uid).set(plan_doc, merge=True)
+        return {
+            "plan": plan_doc,
+            "notifications": [],
+            "plannerSkipped": True,
+            "budgetPaused": True,
+            "stale": True,
+        }
+    else:
+        plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
+        now = utc_now()
+        tasks = [t.model_dump() for t in plan_result.tasks]
+        # Preserve done state across rebuilds: a plan refresh must never
+        # resurrect work the student already finished.
+        existing_tasks = (existing_plan or {}).get("tasks") or []
+        done_ids = {t.get("id") for t in existing_tasks if t.get("done")}
+        done_deadlines = {
+            t.get("deadlineId") for t in existing_tasks if t.get("done") and t.get("deadlineId")
+        }
+        done_titles = {
+            str(t.get("title") or "").strip().lower() for t in existing_tasks if t.get("done")
+        }
+        for task in tasks:
+            if (
+                task.get("id") in done_ids
+                or (task.get("deadlineId") and task["deadlineId"] in done_deadlines)
+                or str(task.get("title") or "").strip().lower() in done_titles
+            ):
+                task["done"] = True
+        planned_ids = {t.get("deadlineId") for t in tasks}
+        for t in group_tasks:
+            marker = f"group:{t['groupId']}:{t['id']}"
+            if marker in planned_ids:
+                continue
+            due_day = str(t.get("dueAt") or today)[:10]
+            # The weekly plan only carries group work due this week or overdue;
+            # later group deadlines still reach the Planner as context above.
+            from datetime import date as _date, timedelta as _td
+            try:
+                if _date.fromisoformat(due_day) > _date.fromisoformat(today) + _td(days=7):
+                    continue
+            except ValueError:
+                pass
+            tasks.append(
+                {
+                    "id": marker,
+                    "date": max(due_day, today) if due_day >= today else today,
+                    "title": f"Group ({t.get('groupName') or 'project'}): {t.get('title')}",
+                    "courseId": t.get("courseId"),
+                    "deadlineId": marker,
+                    "durationMins": min(240, max(15, int((t.get("estimatedHours") or 1) * 60))),
+                    "priority": "high" if due_day <= today else "medium",
+                    "done": marker in done_ids or marker in done_deadlines,
+                    "source": "group",
+                    "groupId": t["groupId"],
+                    "groupTaskId": t["id"],
+                    "dueAt": t.get("dueAt"),
+                }
+            )
+        plan_doc = {
+            "uid": uid,
+            "uniId": uni_id,
+            "summary": plan_result.summary,
+            "tasks": tasks,
+            "clashWarnings": flow_b.clash_warnings(deadlines + group_deadlines),
+            "inputHash": input_hash,
+            "stale": False,
+            "updatedAt": now,
+        }
+        db.collection("plans").document(uid).set(plan_doc)
+        record_run(
+            db,
+            uid=uid,
+            uni_id=uni_id,
+            agent="Planner",
+            trigger=trigger,
+            input_summary=f"{len(deadlines)} deadline(s), {len(courses)} course(s)",
+            output_summary=f"Built weekly plan with {len(plan_doc['tasks'])} task(s)",
+        )
 
     created_notifs: list[dict[str, Any]] = []
-    if notify and (deadlines or group_tasks or plan_doc["tasks"]):
+    if notify and (deadlines or group_tasks or plan_doc.get("tasks")):
         try:
-            rem_result = await reminder.run(deadlines + group_deadlines, plan_doc["tasks"], today, uid)
+            # Deterministic reminders: no LLM, deduped per student,
+            # deadline and day so publish, cron and lazy rebuild on the
+            # same day cannot stack copies of the same reminder.
+            rem_result = await reminder.run(
+                deadlines + group_deadlines, plan_doc.get("tasks") or [], today, uid
+            )
             for item in rem_result.reminders:
-                n_ref = db.collection("notifications").document()
-                n_doc = {
-                    "id": n_ref.id,
-                    "uid": uid,
-                    "uniId": uni_id,
-                    "title": item.title,
-                    "body": item.body,
-                    "deadlineId": item.deadlineId,
-                    "urgency": item.urgency,
-                    "category": "deadlines",
-                    "read": False,
-                    "createdAt": now,
-                }
-                n_ref.set(n_doc)
-                created_notifs.append(n_doc)
+                doc = create_direct_notification(
+                    db,
+                    uid=uid,
+                    uni_id=uni_id,
+                    title=item.title,
+                    body=item.body,
+                    deadline_id=item.deadlineId,
+                    urgency=item.urgency,
+                    kind="deadline_reminder",
+                    dedupe_key=f"reminder:{today}:{item.deadlineId or item.title}",
+                )
+                if not doc.get("skipped"):
+                    created_notifs.append(doc)
             record_run(
                 db,
                 uid=uid,
@@ -183,7 +283,40 @@ async def rebuild_plan_for_user(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Reminder failed for %s: %s", uid, exc)
 
-    return {"plan": plan_doc, "notifications": created_notifs}
+    return {
+        "plan": plan_doc,
+        "notifications": created_notifs,
+        "plannerSkipped": planner_skipped,
+        "stale": bool(plan_doc.get("stale")),
+    }
+
+
+def mark_plan_stale(db: Any, *, uid: str, uni_id: str, trigger: str) -> None:
+    """Flag ``plans/{uid}`` stale so the next plan fetch rebuilds it lazily."""
+    ref = db.collection("plans").document(uid)
+    now = utc_now()
+    if ref.get().exists:
+        ref.update({"stale": True, "staleSince": now, "staleReason": trigger})
+    else:
+        ref.set(
+            {
+                "uid": uid,
+                "uniId": uni_id,
+                "summary": "No plan generated yet.",
+                "tasks": [],
+                "stale": True,
+                "staleSince": now,
+                "staleReason": trigger,
+                "updatedAt": now,
+            }
+        )
+
+
+# Cap on members marked stale inline per section event. Writes are
+# cheap (no LLM), but one request must not fan out unbounded; members
+# past the cap are picked up by the daily planner job, whose input
+# hash includes the new deadline.
+MAX_INLINE_SYNC_MEMBERS = 200
 
 
 async def sync_section_plans_and_reminders(
@@ -192,20 +325,37 @@ async def sync_section_plans_and_reminders(
     uni_id: str,
     section: dict[str, Any],
     trigger: str,
+    deadlines: Optional[list[dict[str, Any]]] = None,
+    send_reminders: bool = True,
 ) -> int:
-    """Update plans and reminders for every member of ``section``.
+    """Mark member plans stale and notify inline; never rebuild with LLM here.
 
-    Quota guard: each rebuild spends shared LLM quota, so the fan-out is
-    capped, deduplicated, skips archived/deleted members, and charges
-    each member's own AI budget (a member over budget keeps their old
-    plan instead of burning platform quota on someone else's publish).
+    A CR publish, a deadline confirmation or a conflict resolution used
+    to rebuild every member's plan sequentially inside the request,
+    one LLM call per student, so a large section timed the CR out and
+    burned shared quota for students who might not open the app for
+    days. Now each member's plan is flagged stale and deterministic
+    reminder notifications land immediately; the plan itself rebuilds
+    lazily on that student's next dashboard or plan fetch (see
+    ``ensure_fresh_plan``) or in the daily planner job.
     """
-    from app.config import get_settings
-    from app.rate_limit import check_rate_limit
-
-    settings = get_settings()
-    updated = 0
-    members = list(dict.fromkeys(section.get("members") or []))[:60]
+    today = today_iso()
+    members = list(dict.fromkeys(section.get("members") or []))
+    if len(members) > MAX_INLINE_SYNC_MEMBERS:
+        logger.warning(
+            "Section sync capped at %d of %d members for trigger %s; "
+            "the daily planner job covers the rest",
+            MAX_INLINE_SYNC_MEMBERS,
+            len(members),
+            trigger,
+        )
+        members = members[:MAX_INLINE_SYNC_MEMBERS]
+    reminder_items = (
+        reminder.build_reminders(deadlines, [], today).reminders
+        if send_reminders and deadlines
+        else []
+    )
+    marked = 0
     for member_uid in members:
         snap = db.collection("users").document(member_uid).get()
         profile = snap.to_dict() if snap.exists else None
@@ -213,20 +363,134 @@ async def sync_section_plans_and_reminders(
             continue
         if member_uid in (section.get("archivedMemberUids") or []):
             continue
-        if check_rate_limit(
-            member_uid,
-            settings.llm_rate_limit_requests,
-            settings.llm_rate_limit_window_seconds,
-        ) is not None:
-            continue
         try:
-            await rebuild_plan_for_user(
-                db, uid=member_uid, profile=profile, trigger=trigger, notify=True
+            mark_plan_stale(db, uid=member_uid, uni_id=uni_id, trigger=trigger)
+            if reminder_items:
+                for item in reminder_items:
+                    create_direct_notification(
+                        db,
+                        uid=member_uid,
+                        uni_id=uni_id,
+                        title=item.title,
+                        body=item.body,
+                        deadline_id=item.deadlineId,
+                        urgency=item.urgency,
+                        kind="deadline_reminder",
+                        dedupe_key=f"reminder:{today}:{item.deadlineId or item.title}",
+                    )
+            elif send_reminders:
+                create_direct_notification(
+                    db,
+                    uid=member_uid,
+                    uni_id=uni_id,
+                    title="Section deadlines updated",
+                    body=(
+                        "New deadline information was shared with your section. "
+                        "Your study plan refreshes next time you open lockedin."
+                    ),
+                    urgency="medium",
+                    kind="plan_stale",
+                    dedupe_key=(
+                        f"plan-stale:{trigger}:{section.get('id') or ''}:{today}"
+                    ),
+                )
+            marked += 1
+        except Exception as exc:  # noqa: BLE001 - one member must not stop the rest
+            logger.warning("Plan stale-mark failed for %s: %s", member_uid, exc)
+    return marked
+
+
+_lazy_lock = threading.Lock()
+_lazy_rebuilds: dict[str, threading.Thread] = {}
+_lazy_local = threading.local()
+
+
+def _charge_lazy_budget(db: Any, uid: str) -> bool:
+    """Charge the student's AI budget for a lazy Planner call, if any is left."""
+    from app.config import get_settings
+    from app.rate_limit import check_rate_limit
+
+    settings = get_settings()
+    bucket = uid
+    limit = settings.llm_rate_limit_requests
+    try:
+        from app.services import byok
+
+        if byok.has_connected_key(db, uid):
+            bucket = f"byok:{uid}"
+            limit = settings.byok_rate_limit_requests
+    except Exception:  # noqa: BLE001 - fall back to the platform bucket
+        pass
+    return (
+        check_rate_limit(bucket, limit, settings.llm_rate_limit_window_seconds)
+        is None
+    )
+
+
+def _lazy_rebuild_sync(db: Any, *, uid: str, profile: dict[str, Any], trigger: str) -> None:
+    _lazy_local.active = True
+    try:
+        asyncio.run(
+            rebuild_plan_for_user(
+                db,
+                uid=uid,
+                profile=profile,
+                trigger=trigger,
+                notify=True,
+                budget_check=lambda: _charge_lazy_budget(db, uid),
             )
-            updated += 1
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Plan sync failed for %s: %s", member_uid, exc)
-    return updated
+        )
+    except Exception:  # noqa: BLE001 - stale plan stays; next fetch or cron retries
+        logger.exception("Lazy plan rebuild failed for %s", uid)
+    finally:
+        _lazy_local.active = False
+        with _lazy_lock:
+            if _lazy_rebuilds.get(uid) is threading.current_thread():
+                del _lazy_rebuilds[uid]
+
+
+async def ensure_fresh_plan(
+    db: Any,
+    *,
+    uid: str,
+    profile: dict[str, Any],
+    trigger: str = "plan.lazy_rebuild",
+) -> dict[str, Any]:
+    """Return the student's plan, lazily rebuilding it first if stale.
+
+    The rebuild runs on its own thread (the dashboard bootstrap already
+    runs panels on threads with their own event loops) and the fetch
+    waits only up to ``lazy_plan_rebuild_timeout_seconds``: on timeout
+    or failure the stale plan is returned and the rebuild finishes in
+    the background or retries on the next fetch. A per-student registry
+    stops concurrent fetches starting duplicate rebuilds, and a
+    thread-local guard stops a rebuild recursing into itself.
+    """
+    snap = db.collection("plans").document(uid).get()
+    plan = (snap.to_dict() or {}) if snap.exists else None
+    if plan is None:
+        return {"uid": uid, "summary": "No plan generated yet.", "tasks": []}
+    if not plan.get("stale") or getattr(_lazy_local, "active", False):
+        return plan
+
+    from app.config import get_settings
+
+    timeout = max(0.0, get_settings().lazy_plan_rebuild_timeout_seconds)
+    with _lazy_lock:
+        thread = _lazy_rebuilds.get(uid)
+        if thread is None or not thread.is_alive():
+            thread = threading.Thread(
+                target=_lazy_rebuild_sync,
+                kwargs={"db": db, "uid": uid, "profile": profile, "trigger": trigger},
+                name=f"lazy-plan-{uid}",
+                daemon=True,
+            )
+            _lazy_rebuilds[uid] = thread
+            thread.start()
+    if timeout:
+        await asyncio.to_thread(thread.join, timeout)
+    snap = db.collection("plans").document(uid).get()
+    return (snap.to_dict() or plan) if snap.exists else plan
 
 
 def create_direct_notification(
@@ -399,10 +663,29 @@ async def send_email_deadline_reminders(
     if not fresh:
         return {"sent": False, "reason": "nothing_new", "deadlineIds": []}
 
+    # Global daily email circuit breaker: a tripped breaker releases
+    # the markers so tomorrow's run retries, instead of silently
+    # dropping the digest or burning SMTP quota past the limit.
+    from app.config import get_settings
+
+    budget_settings = settings if settings is not None else get_settings()
+    budget_day = email_auth.reserve_global_email(db, budget_settings)
+    if budget_day is None:
+        for deadline in fresh:
+            db.collection(EMAIL_REMINDER_MARKERS).document(
+                _email_marker_id(uid, deadline)
+            ).delete()
+        logger.error(
+            "Deadline reminder email paused by the global daily email "
+            "circuit breaker for one user"
+        )
+        return {"sent": False, "reason": "email_budget_exhausted", "deadlineIds": []}
+
     send = mailer or email_auth.send_deadline_reminder_email
     try:
         await send(settings, recipient, profile.get("name") or "", fresh)
     except Exception:
+        email_auth.release_global_email(db, budget_settings, budget_day)
         for deadline in fresh:
             db.collection(EMAIL_REMINDER_MARKERS).document(
                 _email_marker_id(uid, deadline)

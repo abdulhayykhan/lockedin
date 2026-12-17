@@ -173,6 +173,43 @@ Provisioning:
 Until step 4 is done on the live deployment, push is code-complete but
 not live. In-app and email preferences work regardless.
 
+## Scheduled jobs
+
+Planner and reminder jobs page through onboarded users in user-id
+order (`JOB_PAGE_SIZE`, default 50) and stop starting new users once
+`JOB_TIME_BUDGET_SECONDS` (default 240) is spent. The cursor persists
+in Firestore `jobState/{job}`, so the next call resumes where the
+last stopped instead of restarting from the first users; the response
+carries `hasMore` and `nextCursor` so a scheduler can call again
+immediately. Every job run writes a `jobRuns` document before it
+starts and closes it with counts and status (`completed`, `partial`,
+`failed`); a run stuck in `running` timed out or died. Platform
+admins read both at `GET /api/admin/jobs`.
+
+Reminders are deterministic (no LLM). The Planner skips students
+whose plan inputs are unchanged today, so the reminder job after the
+planner job costs no LLM calls. A CR publish, deadline confirmation
+or conflict resolution only marks member plans stale and sends
+deterministic notifications inline; each plan rebuilds lazily on that
+student's next dashboard or plan fetch, bounded by
+`LAZY_PLAN_REBUILD_TIMEOUT_SECONDS`, after which the stale plan is
+returned and the rebuild finishes in the background or on the next
+fetch.
+
+Moderation of chat, DMs, comments and posts starts with a
+deterministic prefilter: clean text from an established sender needs
+no LLM call. Flagged text, links, contact details and new senders
+(`MODERATION_NEW_SENDER_DAYS`) go to the LLM on a separate moderation
+budget (`MODERATION_RATE_LIMIT_REQUESTS`), never the student's AI
+budget. Shared documents always get the LLM check and fail closed.
+
+Email has a global daily circuit breaker (`EMAIL_GLOBAL_DAILY_LIMIT`,
+default 240 per UTC day) covering OTP codes, deadline reminders and
+CR conflict alerts, plus per-recipient OTP caps
+(`OTP_RECIPIENT_MAX_PER_HOUR`, `OTP_RECIPIENT_MAX_PER_DAY`). A tripped
+breaker logs an error and pauses email until the next UTC day;
+deadline and conflict markers are released so the next run retries.
+
 ## Known limits
 
 - Several admin and safety queries stream a collection and filter in

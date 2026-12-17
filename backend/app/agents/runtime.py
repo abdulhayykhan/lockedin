@@ -14,7 +14,11 @@ safety check) and the multi-student agents Study Buddy Match and Group
 Project Manager (other students' data must never be sent to the
 requesting student's personal provider account). Platform-only calls
 by a BYOK student are charged to the platform budget, since the route
-budget they consumed was the higher BYOK one.
+budget they consumed was the higher BYOK one, except Moderation,
+which charges its own separate moderation budget in
+``enforce_moderation`` and never the student's AI budget. The platform
+Groq fallback is text-only: a turn carrying file or image parts skips
+it instead of silently dropping the attachment and answering blind.
 """
 
 import asyncio
@@ -130,15 +134,46 @@ async def _run_once(
         raw = final_text
     return raw
 
+_NON_TEXT_PART_FIELDS = (
+    "inline_data",
+    "file_data",
+    "function_call",
+    "function_response",
+    "executable_code",
+    "code_execution_result",
+)
+
+
+def _parts_are_text_only(parts: list[types.Part]) -> bool:
+    """True only when every part is plain text a text-only model can read."""
+    for part in parts:
+        if any(getattr(part, field, None) is not None for field in _NON_TEXT_PART_FIELDS):
+            return False
+        if not getattr(part, "text", None):
+            return False
+    return bool(parts)
+
 
 async def _run_groq_fallback(
     agent: LlmAgent,
     parts: list[types.Part],
     schema: type[T],
 ) -> str | None:
-    """Call Groq OpenAI-compatible JSON endpoint when Gemini hits 429/503."""
+    """Call Groq OpenAI-compatible JSON endpoint when Gemini hits 429/503.
+
+    Skipped for non-text turns: Groq here cannot read file or image
+    parts, and sending only the text would produce a confident answer
+    about an attachment the model never saw. The caller then surfaces
+    the original Gemini error instead.
+    """
     settings = get_settings()
     if not settings.groq_api_key or not settings.groq_fallback_model:
+        return None
+    if not _parts_are_text_only(parts):
+        logger.warning(
+            "Groq fallback skipped on agent=%s: turn carries non-text parts",
+            agent.name,
+        )
         return None
     text_prompt = "\n\n".join(p.text for p in parts if getattr(p, "text", None)).strip()
     if not text_prompt:
@@ -249,10 +284,16 @@ async def run_structured_agent(
     byok_attempted, byok_result = await _try_byok(agent, parts, schema, user_id)
     if byok_result is not None:
         return byok_result
-    if agent.name in PLATFORM_ONLY_AGENTS and user_id and isinstance(agent.model, str):
+    if (
+        agent.name in PLATFORM_ONLY_AGENTS
+        and agent.name != "moderation"
+        and user_id
+        and isinstance(agent.model, str)
+    ):
         # This call runs on platform keys. A student with a working
         # personal key consumed the higher BYOK route budget, so charge
         # the platform budget here; without a key the route already did.
+        # Moderation is exempt: it charges its own moderation budget.
         try:
             from app.auth import get_db
             from app.services import byok

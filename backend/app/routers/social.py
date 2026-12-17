@@ -456,7 +456,9 @@ async def list_connections(
     return {"connections": items}
 
 
-@router.post("/social/posts", dependencies=[Depends(enforce_llm_rate_limit)])
+# Moderation charges its own budget only when the LLM runs; clean
+# posts from established senders pass the deterministic prefilter.
+@router.post("/social/posts", dependencies=[Depends(write_rate_limit("post-create", 60, 3600))])
 async def create_post(
     req: CreatePostRequest,
     user: CurrentUser = Depends(get_current_user),
@@ -594,7 +596,7 @@ async def toggle_post_save(
     return {"id": post_id, "saves": saves}
 
 
-@router.post("/social/posts/{post_id}/comment", dependencies=[Depends(enforce_llm_rate_limit)])
+@router.post("/social/posts/{post_id}/comment", dependencies=[Depends(write_rate_limit("post-comment", 240, 3600))])
 async def add_post_comment(
     post_id: str,
     req: CommentRequest,
@@ -784,7 +786,7 @@ async def list_room_messages(
     }
 
 
-@router.post("/social/rooms/{room_id}/messages", dependencies=[Depends(enforce_llm_rate_limit)])
+@router.post("/social/rooms/{room_id}/messages", dependencies=[Depends(write_rate_limit("room-message", 240, 600))])
 async def post_room_message(
     room_id: str,
     req: RoomMessageRequest,
