@@ -523,15 +523,22 @@ const assistantClear = document.getElementById("assistant-clear");
 let assistantConversationId = null;
 
 function llmSourceLabel(source, provider, model) {
-  if (source === "own_key") return `Your ${provider || "AI"} key${model ? `, ${model}` : ""}`;
-  if (source === "platform_fallback") return "Platform fallback, your key could not be used";
+  if (source === "own_primary_key" || source === "own_key") return `Your primary ${provider || "AI"} key${model ? `, ${model}` : ""}`;
+  if (source === "own_fallback_key") return `Your fallback ${provider || "AI"} key${model ? `, ${model}` : ""}`;
+  if (source === "platform_fallback") return "lockedin fallback, your keys could not be used";
   return "lockedin platform AI";
 }
 
 function renderAssistantKeyStatus(status) {
   if (!assistantKeyStatus || !status) return;
-  assistantKeyStatus.textContent = status.connected
-    ? `Your ${status.providerLabel || status.provider} key ending ${status.last4} (${status.model}) answers first. If it fails, lockedin platform AI is the fallback. Usage counts against your provider account.`
+  const primary = status.connected
+    ? `Your primary ${status.providerLabel || status.provider} key ending ${status.last4} (${status.model}) answers first.`
+    : "";
+  const fallback = status.fallbackConnected
+    ? ` Your fallback ${status.fallback.providerLabel || status.fallback.provider} key ending ${status.fallback.last4} (${status.fallback.model}) answers if the primary cannot.`
+    : "";
+  assistantKeyStatus.textContent = status.anyConnected
+    ? `${primary}${fallback} lockedin platform AI is the last fallback. Usage counts against your provider accounts.`
     : "lockedin platform AI answers. Connect your own key in Profile to use your provider quota first.";
   if (assistantPrompts && status.suggestedPrompts) {
     renderAssistantPrompts(status.suggestedPrompts);

@@ -8,7 +8,7 @@ the student's own material, their section material and university
 material can ever reach the model, whichever key pays for the call.
 """
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -39,6 +39,7 @@ class ConnectKeyRequest(BaseModel):
     provider: str = Field(..., max_length=40)
     model: Optional[str] = Field(default=None, max_length=120)
     apiKey: str = Field(..., min_length=10, max_length=512)
+    slot: Literal["primary", "fallback"] = "primary"
 
 
 class ChatRequest(BaseModel):
@@ -97,6 +98,7 @@ async def connect_key(
         provider=req.provider,
         model=model,
         api_key=api_key,
+        slot=req.slot,
     )
     record_run(
         db,
@@ -104,8 +106,11 @@ async def connect_key(
         uni_id=(profile or {}).get("uniId") or user.uni_id,
         agent="Personal Assistant",
         trigger="assistant.key.connect",
-        input_summary=f"Connected {req.provider} key ending {api_key[-4:]}",
-        output_summary=f"Using {model} for personal AI actions, with platform fallback",
+        input_summary=f"Connected {req.slot} {req.provider} key ending {api_key[-4:]}",
+        output_summary=(
+            f"Using {model} as the {req.slot} key for personal AI actions; "
+            "routing is primary key, then fallback key, then lockedin platform AI"
+        ),
         llm_source={},
     )
     return saved
@@ -113,11 +118,12 @@ async def connect_key(
 
 @router.delete("/key")
 async def disconnect_key(
+    slot: Literal["primary", "fallback"] = "primary",
     user: CurrentUser = Depends(get_current_user),
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Delete the connected key. Platform AI takes over immediately."""
-    existed = byok.delete_credential(db, user.uid)
+    """Delete one key slot, keeping the other key working."""
+    existed = byok.delete_credential(db, user.uid, slot)
     profile_snap = db.collection("users").document(user.uid).get()
     profile = profile_snap.to_dict() if profile_snap.exists else {}
     if existed:
@@ -127,8 +133,8 @@ async def disconnect_key(
             uni_id=(profile or {}).get("uniId") or user.uni_id,
             agent="Personal Assistant",
             trigger="assistant.key.delete",
-            input_summary="Disconnected personal AI key",
-            output_summary="Platform AI keys are used again",
+            input_summary=f"Disconnected {slot} personal AI key",
+            output_summary="The other key, if any, and lockedin platform AI remain in routing order",
             llm_source={},
         )
     return {**byok.public_status(db, user.uid), "deleted": existed}
@@ -357,8 +363,10 @@ async def assistant_chat(
     conversation_ref.set(conversation)
 
     source_label = {
+        "own_primary_key": "your primary key",
+        "own_fallback_key": "your fallback key",
         "own_key": "your connected key",
-        "platform_fallback": "platform fallback after your key could not be used",
+        "platform_fallback": "lockedin fallback after your keys could not be used",
         "platform": "lockedin platform AI",
     }.get(llm_source.get("llmSource"), "lockedin platform AI")
     record_run(

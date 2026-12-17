@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 # Which key paid for the most recent LLM call in this request:
-# {"llmSource": "own_key" | "platform" | "platform_fallback",
+# {"llmSource": "own_primary_key" | "own_fallback_key" | "own_key" (legacy)
+#  | "platform" | "platform_fallback",
 #  "llmProvider": ..., "llmModel": ...}. Set by the agent runtime and
 # consumed by record_run so Activity can show own key vs fallback.
 # It never carries key material.

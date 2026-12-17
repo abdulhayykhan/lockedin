@@ -131,7 +131,7 @@ if (authCtas.length) {
     .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
       onAuthStateChanged(auth, (user) => {
         window.clearTimeout(fallback);
-        applyAuthState(user, getUserProfile);
+        applyAuthState(user, getUserProfile).catch(showSignedOutCtas);
       });
     })
     .catch(() => {

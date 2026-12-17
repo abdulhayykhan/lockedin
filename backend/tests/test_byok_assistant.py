@@ -42,9 +42,11 @@ def _mock_test_key(monkeypatch, error=None):
     return calls
 
 
-def _connect(client, monkeypatch, uid="alice", provider="openai", model=None, key=FAKE_KEY):
+def _connect(client, monkeypatch, uid="alice", provider="openai", model=None, key=FAKE_KEY, slot=None):
     _mock_test_key(monkeypatch)
     body = {"provider": provider, "apiKey": key}
+    if slot:
+        body["slot"] = slot
     if model:
         body["model"] = model
     return client.put("/api/assistant/key", json=body, headers=auth(uid))
@@ -262,7 +264,7 @@ def test_runtime_uses_own_key_first(db, monkeypatch, byok_env):
     result, source = asyncio.run(scenario())
     assert result.answer == "from own key"
     assert seen == {"provider": "groq", "key": FAKE_KEY}
-    assert source["llmSource"] == "own_key"
+    assert source["llmSource"] == "own_primary_key"
     # Record the run in this context, as a route handler would.
     from app.agents.runs import set_llm_source
 
@@ -272,7 +274,7 @@ def test_runtime_uses_own_key_first(db, monkeypatch, byok_env):
         input_summary="q", output_summary="a",
     )
     run = [s.to_dict() for s in db.collection("agentRuns").stream()][0]
-    assert run["llmSource"] == "own_key"
+    assert run["llmSource"] == "own_primary_key"
     assert run["llmProvider"] == "groq"
     assert FAKE_KEY not in json.dumps(run)
 
@@ -381,7 +383,7 @@ def test_own_key_route_budget_is_separate_from_platform(client, db, monkeypatch,
     async def fake_run(**kwargs):
         from app.agents.runs import set_llm_source
 
-        set_llm_source("own_key", "openai", "gpt-4o-mini")
+        set_llm_source("own_primary_key", "openai", "gpt-4o-mini")
         return PersonalAssistantResult(answer="ok", usedItemIds=[], confidence="high")
 
     monkeypatch.setattr(personal_assistant, "run", fake_run)
@@ -389,7 +391,7 @@ def test_own_key_route_budget_is_separate_from_platform(client, db, monkeypatch,
         "/api/assistant/chat", json={"message": "What is due?"}, headers=auth("alice")
     )
     assert res.status_code == 200, res.text
-    assert res.json()["llmSource"] == "own_key"
+    assert res.json()["llmSource"] == "own_primary_key"
     reset_rate_limits()
 
 
@@ -593,3 +595,164 @@ def test_frontend_has_optional_connect_and_chat_ui():
     # The panel never persists the key in browser storage.
     assert "localStorage" not in panel
     assert "sessionStorage" not in panel
+
+
+# ------------------------------------------------------------- fallback key
+
+FALLBACK_KEY = "gsk-fake-fallback-key-7777"
+
+
+def test_fallback_key_connect_status_and_independent_delete(client, db, monkeypatch, byok_env):
+    assert _connect(client, monkeypatch).status_code == 200
+    res = _connect(
+        client, monkeypatch, provider="groq", key=FALLBACK_KEY, slot="fallback"
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["connected"] is True and body["provider"] == "openai"
+    assert body["fallbackConnected"] is True
+    assert body["fallback"]["provider"] == "groq"
+    assert body["fallback"]["model"] == "openai/gpt-oss-20b"
+    assert body["fallback"]["last4"] == FALLBACK_KEY[-4:]
+    assert FAKE_KEY not in res.text and FALLBACK_KEY not in res.text
+
+    stored = db.collection("byokKeys").document("alice").get().to_dict()
+    assert stored["ciphertext"] and stored["fallback"]["ciphertext"]
+    assert FAKE_KEY not in json.dumps(stored)
+    assert FALLBACK_KEY not in json.dumps(stored)
+
+    # Deleting the primary keeps the fallback working on its own.
+    deleted = client.delete("/api/assistant/key?slot=primary", headers=auth("alice"))
+    assert deleted.status_code == 200 and deleted.json()["deleted"] is True
+    assert deleted.json()["connected"] is False
+    assert deleted.json()["fallbackConnected"] is True
+    assert deleted.json()["anyConnected"] is True
+    from app.services import byok
+
+    credentials = byok.load_credentials(db, "alice")
+    assert [(c.slot, c.provider) for c in credentials] == [("fallback", "groq")]
+
+    # Deleting the fallback then removes the document entirely.
+    deleted_fb = client.delete("/api/assistant/key?slot=fallback", headers=auth("alice"))
+    assert deleted_fb.status_code == 200 and deleted_fb.json()["deleted"] is True
+    assert deleted_fb.json()["anyConnected"] is False
+    assert not db.collection("byokKeys").document("alice").get().exists
+
+
+def test_fallback_encryption_is_slot_bound(byok_env):
+    from app.services import byok
+
+    stored = byok.encrypt_key("alice", "groq", FALLBACK_KEY, slot="fallback")
+    doc = {"provider": "groq", **stored}
+    assert byok.decrypt_key("alice", doc, slot="fallback") == FALLBACK_KEY
+    # A fallback ciphertext must not decrypt as the primary key, or for
+    # another user or provider.
+    with pytest.raises(byok.ByokError):
+        byok.decrypt_key("alice", doc, slot="primary")
+    with pytest.raises(byok.ByokError):
+        byok.decrypt_key("bob", doc, slot="fallback")
+    with pytest.raises(byok.ByokError):
+        byok.decrypt_key("alice", {**doc, "provider": "openai"}, slot="fallback")
+
+
+def _save_both_keys(db):
+    from app.services import byok
+
+    byok.save_credential(
+        db, uid="alice", uni_id=UNI, provider="groq",
+        model=byok.PROVIDERS["groq"]["defaultModel"], api_key=FAKE_KEY,
+    )
+    byok.save_credential(
+        db, uid="alice", uni_id=UNI, provider="openai",
+        model=byok.PROVIDERS["openai"]["defaultModel"], api_key=FALLBACK_KEY,
+        slot="fallback",
+    )
+
+
+def test_runtime_primary_then_fallback_then_platform(db, monkeypatch, byok_env):
+    from app.agents import runtime
+    from app.agents.runs import peek_llm_source
+    from app.services import byok
+
+    _save_both_keys(db)
+    monkeypatch.setattr("app.auth.get_db", lambda: db)
+    monkeypatch.setenv("GOOGLE_API_KEY", "platform-test-key")
+    order = []
+
+    async def primary_fails_fallback_works(credential, *, instruction, parts, schema):
+        order.append(credential.slot)
+        if credential.slot == "primary":
+            raise byok.ByokError("quota", code="provider_quota", status_code=429)
+        return json.dumps({"answer": "from fallback key"})
+
+    monkeypatch.setattr(byok, "complete_structured", primary_fails_fallback_works)
+
+    async def scenario():
+        result = await runtime.run_structured_agent(
+            _agent(), [types.Part(text="q")], _Reply, "alice"
+        )
+        return result, peek_llm_source()
+
+    result, source = asyncio.run(scenario())
+    assert result.answer == "from fallback key"
+    assert order == ["primary", "fallback"]
+    assert source["llmSource"] == "own_fallback_key"
+    assert source["llmProvider"] == "openai"
+
+    # When both student keys fail, lockedin platform AI is last.
+    order.clear()
+
+    async def both_fail(credential, *, instruction, parts, schema):
+        order.append(credential.slot)
+        raise byok.ByokError("revoked", code="invalid_key")
+
+    async def fake_run_once(agent, parts, user_id):
+        return json.dumps({"answer": "from platform"})
+
+    monkeypatch.setattr(byok, "complete_structured", both_fail)
+    monkeypatch.setattr(runtime, "_run_once", fake_run_once)
+    result, source = asyncio.run(scenario())
+    assert result.answer == "from platform"
+    assert order == ["primary", "fallback"]
+    assert source["llmSource"] == "platform_fallback"
+
+
+def test_fallback_export_and_auth(client, db, monkeypatch, byok_env):
+    assert _connect(client, monkeypatch).status_code == 200
+    assert _connect(
+        client, monkeypatch, provider="groq", key=FALLBACK_KEY, slot="fallback"
+    ).status_code == 200
+    export = client.get("/api/account/export", headers=auth("alice"))
+    assert export.status_code == 200, export.text
+    assert FAKE_KEY not in export.text and FALLBACK_KEY not in export.text
+    stored = db.collection("byokKeys").document("alice").get().to_dict()
+    assert stored["fallback"]["ciphertext"] not in export.text
+    exported = export.json()["personalAiKey"]
+    assert exported["last4"] == FAKE_KEY[-4:]
+    assert exported["fallback"]["provider"] == "groq"
+    assert exported["fallback"]["last4"] == FALLBACK_KEY[-4:]
+
+    # Fallback endpoints require auth, and an unknown slot is rejected.
+    assert client.put(
+        "/api/assistant/key",
+        json={"provider": "groq", "apiKey": FALLBACK_KEY, "slot": "fallback"},
+    ).status_code == 401
+    assert client.delete("/api/assistant/key?slot=fallback").status_code == 401
+    _mock_test_key(monkeypatch)
+    assert client.put(
+        "/api/assistant/key",
+        json={"provider": "groq", "apiKey": FALLBACK_KEY, "slot": "third"},
+        headers=auth("alice"),
+    ).status_code == 422
+
+
+def test_frontend_has_fallback_key_option():
+    root = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
+    panel = open(os.path.join(root, "js", "lib", "byok.js"), encoding="utf-8").read()
+    assert "Add a fallback key" in panel
+    assert "Test and add fallback key" in panel
+    assert 'slot === "primary"' in panel
+    assert "Delete ${slot} key" in panel
+    activity = open(os.path.join(root, "js", "pages", "activity.js"), encoding="utf-8").read()
+    assert "own_fallback_key" in activity
+    assert "Your fallback" in activity

@@ -1,7 +1,9 @@
 """Bring your own key (BYOK) Personal AI Assistant support.
 
 A student may optionally connect their own Gemini, Groq, OpenAI or
-OpenRouter API key. The key is sent only to this backend over HTTPS,
+OpenRouter API key, plus an optional fallback key from any of the same
+providers. Calls try the primary key first, then the fallback key, then
+the lockedin platform keys. The key is sent only to this backend over HTTPS,
 tested with one minimal provider call, then stored encrypted at rest in
 Firestore (``byokKeys/{uid}``) with AES-256-GCM. The server encryption
 key comes from the ``BYOK_ENCRYPTION_KEY`` environment variable (base64
@@ -99,6 +101,7 @@ class ByokCredential:
     model: str
     api_key: str
     last4: str
+    slot: str = "primary"
 
 
 def provider_catalog() -> list[dict[str, Any]]:
@@ -165,11 +168,19 @@ def encryption_configured() -> bool:
     return _encryption_key() is not None
 
 
-def _aad(uid: str, provider: str) -> bytes:
-    return f"lockedin-byok:v{_VERSION}:{uid}:{provider}".encode("utf-8")
+SLOTS = ("primary", "fallback")
 
 
-def encrypt_key(uid: str, provider: str, api_key: str) -> dict[str, str]:
+def _aad(uid: str, provider: str, slot: str = "primary") -> bytes:
+    # Primary keeps the original associated data so keys connected before
+    # fallback support still decrypt. Fallback binds the slot as well, so
+    # a fallback ciphertext cannot be replayed as the primary key.
+    if slot == "primary":
+        return f"lockedin-byok:v{_VERSION}:{uid}:{provider}".encode("utf-8")
+    return f"lockedin-byok:v{_VERSION}:{uid}:{slot}:{provider}".encode("utf-8")
+
+
+def encrypt_key(uid: str, provider: str, api_key: str, slot: str = "primary") -> dict[str, str]:
     """Encrypt ``api_key`` for one user and provider. Returns stored fields."""
     key = _encryption_key()
     if key is None:
@@ -180,14 +191,14 @@ def encrypt_key(uid: str, provider: str, api_key: str) -> dict[str, str]:
             status_code=503,
         )
     nonce = os.urandom(12)
-    ciphertext = AESGCM(key).encrypt(nonce, api_key.encode("utf-8"), _aad(uid, provider))
+    ciphertext = AESGCM(key).encrypt(nonce, api_key.encode("utf-8"), _aad(uid, provider, slot))
     return {
         "nonce": base64.b64encode(nonce).decode("ascii"),
         "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
     }
 
 
-def decrypt_key(uid: str, doc: dict[str, Any]) -> str:
+def decrypt_key(uid: str, doc: dict[str, Any], slot: str = "primary") -> str:
     """Decrypt a stored key document. Raises ByokError on any tampering."""
     key = _encryption_key()
     if key is None:
@@ -195,7 +206,7 @@ def decrypt_key(uid: str, doc: dict[str, Any]) -> str:
     try:
         nonce = base64.b64decode(str(doc["nonce"]), validate=True)
         ciphertext = base64.b64decode(str(doc["ciphertext"]), validate=True)
-        plaintext = AESGCM(key).decrypt(nonce, ciphertext, _aad(uid, str(doc["provider"])))
+        plaintext = AESGCM(key).decrypt(nonce, ciphertext, _aad(uid, str(doc["provider"]), slot))
     except (InvalidTag, KeyError, ValueError, binascii.Error) as exc:
         raise ByokError(
             "Your connected key could not be read. Connect it again in Profile.",
@@ -205,8 +216,42 @@ def decrypt_key(uid: str, doc: dict[str, Any]) -> str:
     return plaintext.decode("utf-8")
 
 
+def _slot_public(slot_data: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """Browser-safe status for one key slot. Never includes the key."""
+    if not slot_data or not slot_data.get("ciphertext"):
+        return {
+            "connected": False,
+            "provider": None,
+            "providerLabel": None,
+            "model": None,
+            "last4": None,
+            "status": "not_connected",
+        }
+    provider = slot_data.get("provider")
+    return {
+        "connected": True,
+        "provider": provider,
+        "providerLabel": PROVIDERS.get(provider, {}).get("label", provider),
+        "model": slot_data.get("model"),
+        "last4": slot_data.get("last4"),
+        "status": slot_data.get("status") or "connected",
+        "connectedAt": slot_data.get("createdAt"),
+        "updatedAt": slot_data.get("updatedAt"),
+        "lastTestedAt": slot_data.get("lastTestedAt"),
+    }
+
+
+def _read_doc(db: Any, uid: str) -> Optional[dict[str, Any]]:
+    snap = db.collection(COLLECTION).document(uid).get()
+    return (snap.to_dict() or None) if getattr(snap, "exists", False) else None
+
+
 def public_status(db: Any, uid: str) -> dict[str, Any]:
-    """Connected-key status safe for the browser. Never includes the key."""
+    """Connected-key status safe for the browser. Never includes keys.
+
+    Top-level fields describe the primary key for compatibility;
+    ``fallback`` describes the optional fallback key the same way.
+    """
     base: dict[str, Any] = {
         "connected": False,
         "provider": None,
@@ -214,43 +259,90 @@ def public_status(db: Any, uid: str) -> dict[str, Any]:
         "model": None,
         "last4": None,
         "status": "not_connected",
+        "fallback": _slot_public(None),
+        "fallbackConnected": False,
+        "anyConnected": False,
         "encryptionConfigured": encryption_configured(),
         "providers": provider_catalog(),
         "suggestedPrompts": list(SUGGESTED_PROMPTS),
         "costNote": (
             "Usage counts against your own provider account and its quota or billing, "
             "including scheduled planner and reminder runs for your account. "
-            "lockedin picks a low-cost default model, and you can replace or delete "
-            "your key at any time."
+            "Your primary key is tried first, then your fallback key if you add one, "
+            "then lockedin platform AI. lockedin picks a low-cost default model, and "
+            "you can replace or delete either key at any time."
         ),
         "privacyNote": (
             "When your key is used, the prompt and the study material needed to answer "
-            "are sent to the provider you chose, under that provider's terms. Your key "
-            "is encrypted on the server and is never shown again after you connect it."
+            "are sent to the provider you chose, under that provider's terms. Your keys "
+            "are encrypted on the server and are never shown again after you connect them."
         ),
     }
     try:
-        snap = db.collection(COLLECTION).document(uid).get()
+        doc = _read_doc(db, uid)
     except Exception:  # noqa: BLE001 - status must not break Profile or Study
         return base
-    doc = snap.to_dict() if getattr(snap, "exists", False) else None
     if not doc:
         return base
-    provider = doc.get("provider")
-    base.update(
-        {
-            "connected": True,
-            "provider": provider,
-            "providerLabel": PROVIDERS.get(provider, {}).get("label", provider),
-            "model": doc.get("model"),
-            "last4": doc.get("last4"),
-            "status": doc.get("status") or "connected",
-            "connectedAt": doc.get("createdAt"),
-            "updatedAt": doc.get("updatedAt"),
-            "lastTestedAt": doc.get("lastTestedAt"),
-        }
-    )
+    primary = _slot_public(doc)
+    fallback = _slot_public(doc.get("fallback") if isinstance(doc.get("fallback"), dict) else None)
+    base.update(primary)
+    base["fallback"] = fallback
+    base["fallbackConnected"] = fallback["connected"]
+    base["anyConnected"] = bool(primary["connected"] or fallback["connected"])
     return base
+
+
+def _credential_from(uid: str, slot: str, slot_data: Optional[dict[str, Any]]) -> Optional[ByokCredential]:
+    if not slot_data or not slot_data.get("ciphertext"):
+        return None
+    provider = str(slot_data.get("provider") or "")
+    model = validate_selection(provider, slot_data.get("model"))
+    return ByokCredential(
+        provider=provider,
+        model=model,
+        api_key=decrypt_key(uid, slot_data, slot),
+        last4=str(slot_data.get("last4") or ""),
+        slot=slot,
+    )
+
+
+def load_credentials(db: Any, uid: str) -> list[ByokCredential]:
+    """Decrypt the student's keys in routing order: primary, then fallback.
+
+    A slot that cannot be decrypted is skipped so the next key, and then
+    the platform keys, can still serve the request.
+    """
+    if not encryption_configured():
+        return []
+    try:
+        doc = _read_doc(db, uid)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("BYOK credentials unavailable for a user (%s); using platform keys.",
+                       getattr(exc, "code", type(exc).__name__))
+        return []
+    if not doc:
+        return []
+    credentials = []
+    for slot, slot_data in (
+        ("primary", doc),
+        ("fallback", doc.get("fallback") if isinstance(doc.get("fallback"), dict) else None),
+    ):
+        try:
+            credential = _credential_from(uid, slot, slot_data)
+        except Exception as exc:  # noqa: BLE001 - never log key material, only the code
+            logger.warning("BYOK %s key unavailable for a user (%s); trying the next key.",
+                           slot, getattr(exc, "code", type(exc).__name__))
+            continue
+        if credential is not None:
+            credentials.append(credential)
+    return credentials
+
+
+def load_credential(db: Any, uid: str) -> Optional[ByokCredential]:
+    """The first usable student key in routing order, or None."""
+    credentials = load_credentials(db, uid)
+    return credentials[0] if credentials else None
 
 
 def has_connected_key(db: Any, uid: str) -> bool:
@@ -268,73 +360,78 @@ def has_key_document(db: Any, uid: str) -> bool:
     if not encryption_configured():
         return False
     try:
-        snap = db.collection(COLLECTION).document(uid).get()
-        return bool(getattr(snap, "exists", False) and (snap.to_dict() or {}).get("ciphertext"))
+        doc = _read_doc(db, uid)
+        if not doc:
+            return False
+        fallback = doc.get("fallback") if isinstance(doc.get("fallback"), dict) else {}
+        return bool(doc.get("ciphertext") or fallback.get("ciphertext"))
     except Exception:  # noqa: BLE001
         return False
 
 
-def load_credential(db: Any, uid: str) -> Optional[ByokCredential]:
-    """Decrypt the student's key for one server-side call, or None.
-
-    Returns None when BYOK is not configured, no key is connected, or the
-    stored document cannot be decrypted, so callers fall back to the
-    platform keys instead of failing the student's request.
-    """
-    if not encryption_configured():
-        return None
-    try:
-        snap = db.collection(COLLECTION).document(uid).get()
-        doc = snap.to_dict() if getattr(snap, "exists", False) else None
-        if not doc or not doc.get("ciphertext"):
-            return None
-        provider = str(doc.get("provider") or "")
-        model = validate_selection(provider, doc.get("model"))
-        return ByokCredential(
-            provider=provider,
-            model=model,
-            api_key=decrypt_key(uid, doc),
-            last4=str(doc.get("last4") or ""),
-        )
-    except Exception as exc:  # noqa: BLE001 - never log key material, only the code
-        logger.warning("BYOK credential unavailable for a user (%s); using platform keys.",
-                       getattr(exc, "code", type(exc).__name__))
-        return None
-
-
 def save_credential(
-    db: Any, *, uid: str, uni_id: Optional[str], provider: str, model: str, api_key: str
+    db: Any, *, uid: str, uni_id: Optional[str], provider: str, model: str,
+    api_key: str, slot: str = "primary",
 ) -> dict[str, Any]:
-    """Store a tested key encrypted. The plaintext is not persisted anywhere."""
-    encrypted = encrypt_key(uid, provider, api_key)
+    """Store a tested key encrypted in one slot, preserving the other slot."""
+    if slot not in SLOTS:
+        raise ByokError("Choose the primary or fallback key slot.", code="unknown_slot")
+    encrypted = encrypt_key(uid, provider, api_key, slot)
     now = utc_now()
-    existing = db.collection(COLLECTION).document(uid).get()
-    created = (existing.to_dict() or {}).get("createdAt") if getattr(existing, "exists", False) else None
-    db.collection(COLLECTION).document(uid).set(
-        {
-            "uid": uid,
-            "uniId": uni_id,
-            "provider": provider,
-            "model": model,
-            "last4": api_key[-4:],
-            "status": "connected",
-            "version": _VERSION,
-            "nonce": encrypted["nonce"],
-            "ciphertext": encrypted["ciphertext"],
-            "createdAt": created or now,
-            "updatedAt": now,
-            "lastTestedAt": now,
-        }
-    )
+    ref = db.collection(COLLECTION).document(uid)
+    existing = _read_doc(db, uid) or {}
+    slot_fields = {
+        "provider": provider,
+        "model": model,
+        "last4": api_key[-4:],
+        "status": "connected",
+        "version": _VERSION,
+        "nonce": encrypted["nonce"],
+        "ciphertext": encrypted["ciphertext"],
+        "updatedAt": now,
+        "lastTestedAt": now,
+    }
+    if slot == "primary":
+        slot_fields["createdAt"] = existing.get("createdAt") or now
+        doc = {**existing, **slot_fields, "uid": uid, "uniId": uni_id}
+    else:
+        previous = existing.get("fallback") if isinstance(existing.get("fallback"), dict) else {}
+        slot_fields["createdAt"] = previous.get("createdAt") or now
+        doc = {**existing, "uid": uid, "uniId": uni_id, "fallback": slot_fields}
+    ref.set(doc)
     return public_status(db, uid)
 
 
-def delete_credential(db: Any, uid: str) -> bool:
-    """Delete the stored key document. Returns True when one existed."""
+def delete_credential(db: Any, uid: str, slot: str = "primary") -> bool:
+    """Delete one key slot, keeping the other. True when that slot existed."""
+    if slot not in SLOTS:
+        raise ByokError("Choose the primary or fallback key slot.", code="unknown_slot")
     ref = db.collection(COLLECTION).document(uid)
-    existed = bool(getattr(ref.get(), "exists", False))
-    ref.delete()
-    return existed
+    doc = _read_doc(db, uid)
+    if not doc:
+        return False
+    fallback = doc.get("fallback") if isinstance(doc.get("fallback"), dict) else None
+    if slot == "fallback":
+        if not fallback or not fallback.get("ciphertext"):
+            return False
+        remaining = {k: v for k, v in doc.items() if k != "fallback"}
+        if remaining.get("ciphertext"):
+            ref.set(remaining)
+        else:
+            ref.delete()
+        return True
+    if not doc.get("ciphertext"):
+        return False
+    if fallback and fallback.get("ciphertext"):
+        # Keep the fallback key working on its own after primary deletion.
+        ref.set({
+            "uid": doc.get("uid") or uid,
+            "uniId": doc.get("uniId"),
+            "fallback": fallback,
+        })
+    else:
+        ref.delete()
+    return True
 
 
 def _provider_error(provider: str, status_code: int) -> ByokError:

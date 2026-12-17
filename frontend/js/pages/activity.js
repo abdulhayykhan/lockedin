@@ -29,11 +29,14 @@ function fillFilter(select, values, allLabel) {
 }
 
 function llmSourceLabel(r) {
-  if (r.llmSource === "own_key") {
-    return `Your ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}`;
+  if (r.llmSource === "own_primary_key" || r.llmSource === "own_key") {
+    return `Your primary ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}`;
+  }
+  if (r.llmSource === "own_fallback_key") {
+    return `Your fallback ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}`;
   }
   if (r.llmSource === "platform_fallback") {
-    return "Platform fallback, your key could not be used";
+    return "lockedin fallback, your keys could not be used";
   }
   return "lockedin platform AI";
 }

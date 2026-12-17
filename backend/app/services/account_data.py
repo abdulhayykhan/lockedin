@@ -193,12 +193,20 @@ def export_account(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, A
         raw_byok = snap.to_dict() or {}
         # Provider, model and last four only. The encrypted key itself is
         # never exported.
+        fallback = raw_byok.get("fallback") if isinstance(raw_byok.get("fallback"), dict) else {}
         byok_doc = {
             "provider": raw_byok.get("provider"),
             "model": raw_byok.get("model"),
             "last4": raw_byok.get("last4"),
             "status": raw_byok.get("status"),
             "connectedAt": raw_byok.get("createdAt"),
+            "fallback": {
+                "provider": fallback.get("provider"),
+                "model": fallback.get("model"),
+                "last4": fallback.get("last4"),
+                "status": fallback.get("status"),
+                "connectedAt": fallback.get("createdAt"),
+            } if fallback.get("ciphertext") else None,
         }
 
     return _strip_secrets({

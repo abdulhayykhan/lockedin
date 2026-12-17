@@ -70,7 +70,7 @@ Paste a WhatsApp announcement or screenshot. The deadline is extracted, confirme
 <td width="50%" valign="top">
 
 ### 🎓 Study Studio
-Ask the **Study Tutor** anything and get answers grounded in your vault and shared section material, with source citations. Chat with the **Personal AI assistant**, grounded in your material, deadlines, courses, and weak topics. Optionally connect your own Gemini, Groq, OpenAI, or OpenRouter key in onboarding or Profile; your key answers first, lockedin platform AI is the fallback, and moderation always stays on platform AI. Generate quizzes that track your weak topics, and get a day-by-day **Exam Prep** plan for the final stretch.
+Ask the **Study Tutor** anything and get answers grounded in your vault and shared section material, with source citations. Chat with the **Personal AI assistant**, grounded in your material, deadlines, courses, and weak topics. Optionally connect your own Gemini, Groq, OpenAI, or OpenRouter key in onboarding or Profile, plus an optional fallback key in Profile; routing is your primary key, then your fallback key, then lockedin platform AI, and moderation always stays on platform AI. Generate quizzes that track your weak topics, and get a day-by-day **Exam Prep** plan for the final stretch.
 
 </td>
 <td width="50%" valign="top">

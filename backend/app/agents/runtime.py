@@ -186,10 +186,11 @@ async def _try_byok(
     schema: type[T],
     user_id: str,
 ) -> tuple[bool, Optional[T]]:
-    """Try the student's connected key. Returns (attempted, result).
+    """Try the student's keys in order: primary, then fallback.
 
     ``attempted`` is True when a key was connected and tried, even when
-    it failed, so the caller can charge the platform fallback budget.
+    every student key failed, so the caller can charge the platform
+    fallback budget for the platform call that follows.
     """
     # Platform-only agents and non-string models (test fakes) never use BYOK.
     if agent.name in PLATFORM_ONLY_AGENTS or not isinstance(agent.model, str) or not user_id:
@@ -202,30 +203,34 @@ async def _try_byok(
 
     try:
         db = get_db()
-        credential = byok.load_credential(db, user_id)
+        credentials = byok.load_credentials(db, user_id)
     except Exception:  # noqa: BLE001 - no database, no BYOK; platform path decides
         return False, None
-    if credential is None:
+    if not credentials:
         # A stored but undecryptable credential still means the route
         # may have charged the BYOK bucket; report attempted so the
         # platform fallback is charged to the platform budget.
         return byok.has_key_document(db, user_id), None
-    try:
-        raw = await byok.complete_structured(
-            credential, instruction=agent.instruction, parts=parts, schema=schema
-        )
-        result = _validate_raw(agent, raw, schema)
-    except Exception as exc:  # noqa: BLE001 - fall back to platform keys
-        # Log only the safe error code, never provider bodies or key data.
-        logger.warning(
-            "BYOK call failed on agent=%s provider=%s code=%s; falling back to platform keys.",
-            agent.name,
-            credential.provider,
-            getattr(exc, "code", type(exc).__name__),
-        )
-        return True, None
-    set_llm_source("own_key", credential.provider, credential.model)
-    return True, result
+    for credential in credentials:
+        try:
+            raw = await byok.complete_structured(
+                credential, instruction=agent.instruction, parts=parts, schema=schema
+            )
+            result = _validate_raw(agent, raw, schema)
+        except Exception as exc:  # noqa: BLE001 - try the next key, then platform
+            # Log only the safe error code, never provider bodies or key data.
+            logger.warning(
+                "BYOK %s key failed on agent=%s provider=%s code=%s; trying the next key.",
+                credential.slot,
+                agent.name,
+                credential.provider,
+                getattr(exc, "code", type(exc).__name__),
+            )
+            continue
+        source = "own_primary_key" if credential.slot == "primary" else "own_fallback_key"
+        set_llm_source(source, credential.provider, credential.model)
+        return True, result
+    return True, None
 
 
 async def run_structured_agent(
@@ -236,9 +241,10 @@ async def run_structured_agent(
 ) -> T:
     """Run one turn of ``agent`` on ``parts`` with 429/503 retry + fallback and schema validation.
 
-    A connected personal key is tried first (except Moderation); on any
-    failure the platform ADK path below runs, charged to the platform
-    rate budget, and Activity records which key served the call.
+    The student's primary key is tried first, then their fallback key
+    (except Moderation, which is always platform); when both fail the
+    platform ADK path below runs, charged to the platform rate budget,
+    and Activity records which key served the call.
     """
     byok_attempted, byok_result = await _try_byok(agent, parts, schema, user_id)
     if byok_result is not None:
