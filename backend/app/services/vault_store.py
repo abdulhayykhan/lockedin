@@ -58,9 +58,18 @@ def load_user_courses(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
     uni_ref = db.collection("universities").document(profile["uniId"])
     course_ids = list(profile.get("courses", []))
     snaps = batch_get(db, [uni_ref.collection("courses").document(c) for c in course_ids])
+    # Firestore get_all does not guarantee result order, so key snapshots by
+    # document id. Zipping ids with snaps shifted code/title onto the wrong
+    # course whenever profile course order differed from document order.
+    by_id = {}
+    for snap in snaps:
+        snap_id = getattr(snap, "id", None) or getattr(getattr(snap, "reference", None), "id", None)
+        if snap_id:
+            by_id[snap_id] = snap
     courses = []
-    for course_id, snap in zip(course_ids, snaps):
-        data = snap.to_dict() if snap.exists else {}
+    for course_id in course_ids:
+        snap = by_id.get(course_id)
+        data = (snap.to_dict() if snap is not None and snap.exists else {}) or {}
         courses.append(
             {
                 "id": course_id,
@@ -68,6 +77,9 @@ def load_user_courses(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
                 "title": data.get("title", course_id),
             }
         )
+    # Sensible stable order (AI-3202 before SS-3014) regardless of the order
+    # courses were picked at onboarding, so defaults are core courses first.
+    courses.sort(key=lambda c: str(c["code"]))
     return courses
 
 

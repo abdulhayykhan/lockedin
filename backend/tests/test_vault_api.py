@@ -263,3 +263,34 @@ def test_undo_errors(client, db, fake_storage, stubs):
     assert client.post("/api/agents/runs/nope/undo", headers=auth("alice")).status_code == 404
     client.delete(f"/api/vault/items/{body['item']['id']}", headers=auth("alice"))
     assert client.post(f"/api/agents/runs/{body['undoRunId']}/undo", headers=auth("alice")).status_code == 409
+
+
+def test_load_user_courses_unordered_batch_results_not_shifted():
+    """Firestore get_all order is not guaranteed; code/title must stay with id."""
+    from app.services.vault_store import load_user_courses
+    from tests.fakes import FakeFirestore
+
+    db = FakeFirestore()
+    courses = {
+        "SS-3014": "Professional Ethics",
+        "AI-3202": "Machine Learning",
+        "AI-3203": "Artificial Neural Networks & Deep Learning",
+    }
+    for code, title in courses.items():
+        db.collection("universities").document("dawood-uet").collection("courses").document(code).set(
+            {"code": code, "title": title}
+        )
+    # Simulate Firestore returning snapshots in document-id order while the
+    # profile lists courses in onboarding order (SS first, as in production).
+    real_get_all = db.get_all if hasattr(db, "get_all") else None
+    def unordered_get_all(refs):
+        snaps = [ref.get() for ref in refs]
+        return sorted(snaps, key=lambda s: s.id)
+    db.get_all = unordered_get_all
+    profile = {"uniId": "dawood-uet", "courses": ["SS-3014", "AI-3203", "AI-3202"]}
+    loaded = load_user_courses(db, profile)
+    assert [(c["id"], c["code"], c["title"]) for c in loaded] == [
+        ("AI-3202", "AI-3202", "Machine Learning"),
+        ("AI-3203", "AI-3203", "Artificial Neural Networks & Deep Learning"),
+        ("SS-3014", "SS-3014", "Professional Ethics"),
+    ]

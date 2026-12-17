@@ -35,6 +35,7 @@ async def list_my_sections(
             sections.append(
                 {"id": snap.id, **data, "memberCount": len(data.get("members") or [])}
             )
+    sections.sort(key=lambda s: str(s.get("courseCode") or s.get("courseId") or s["id"]))
     return {"sections": sections}
 
 

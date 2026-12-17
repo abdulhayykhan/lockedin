@@ -211,6 +211,7 @@ async def list_items(
                 "memberCount": len(data.get("members") or []),
             }
         )
+    sections.sort(key=lambda s: str(s.get("courseCode") or s.get("courseId") or s["id"]))
     return {
         "items": items,
         "courses": load_user_courses(db, profile),

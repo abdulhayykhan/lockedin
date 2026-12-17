@@ -510,7 +510,7 @@ async function init() {
   document.getElementById("p-email-conflicts").checked = p.emailConflictAlerts === true;
   document.getElementById("roll-section").value = p.sectionName || "";
 
-  document.getElementById("profile-form").addEventListener("submit", async (e) => {
+  document.getElementById("profile-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const csv = (v) => v.split(",").map((s) => s.trim()).filter(Boolean);
     try {
@@ -534,7 +534,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("password-form").addEventListener("submit", async (e) => {
+  document.getElementById("password-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
       await apiFetch("/api/auth/password", {
@@ -547,7 +547,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("quiet-form").addEventListener("submit", async (e) => {
+  document.getElementById("quiet-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
       await apiFetch("/api/notifications/preferences", {
@@ -565,7 +565,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("roll-preview-btn").addEventListener("click", async () => {
+  document.getElementById("roll-preview-btn")?.addEventListener("click", async () => {
     try {
       rolloverPreview = await apiFetch("/api/rollover/preview", {
         method: "POST", body: JSON.stringify(rolloverPayload()),
@@ -603,7 +603,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("roll-confirm-btn").addEventListener("click", async () => {
+  document.getElementById("roll-confirm-btn")?.addEventListener("click", async () => {
     if (!rolloverPreview) return;
     const handovers = [];
     if (rolloverPreview.requiresConflictHandover) {
@@ -627,7 +627,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("roll-undo-btn").addEventListener("click", async () => {
+  document.getElementById("roll-undo-btn")?.addEventListener("click", async () => {
     if (!window.confirm("Undo the rollover and restore your previous semester scope?")) return;
     try {
       await apiFetch("/api/rollover/undo", { method: "POST" });
@@ -636,7 +636,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("roll-snooze-btn").addEventListener("click", async () => {
+  document.getElementById("roll-snooze-btn")?.addEventListener("click", async () => {
     try {
       await apiFetch("/api/rollover/snooze", { method: "POST", body: JSON.stringify({ days: 14 }) });
       showToast("Rollover reminder snoozed for 14 days", "success");
@@ -644,7 +644,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("report-btn").addEventListener("click", async () => {
+  document.getElementById("report-btn")?.addEventListener("click", async () => {
     try {
       await apiFetch("/api/rollover/report", {
         method: "POST",
@@ -655,7 +655,7 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("export-btn").addEventListener("click", async () => {
+  document.getElementById("export-btn")?.addEventListener("click", async () => {
     try {
       const data = await apiFetch("/api/account/export");
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -692,11 +692,21 @@ async function initAcademic(profile) {
   let baseline = { ...profile };
   let picker = null;
 
+  // Prefill from the saved profile immediately, so the form never shows an
+  // empty degree or semester 1 while the catalog loads, and cannot be saved
+  // with wrong defaults if the catalog request fails.
+  if (profile.degree) {
+    degreeSelect.replaceChildren(createOption(profile.degree, profile.degree));
+    degreeSelect.value = profile.degree;
+  }
+  semesterSelect.value = String(Math.min(8, Math.max(1, profile.semester || 1)));
+  saveBtn.disabled = true;
   const catalog = await apiFetch(`/api/tenants/${encodeURIComponent(profile.uniId)}/catalog`);
   const degrees = catalog.university?.degrees || [profile.degree];
   degreeSelect.replaceChildren(...degrees.map((d) => createOption(d, d)));
   degreeSelect.value = degrees.includes(profile.degree) ? profile.degree : degrees[0];
   semesterSelect.value = String(Math.min(8, Math.max(1, profile.semester || 1)));
+  saveBtn.disabled = false;
 
   const enrolled = new Set(profile.courses || []);
   const courses = catalog.courses || [];
@@ -828,7 +838,7 @@ async function initAcademic(profile) {
     renderConsequences();
   });
 
-  document.getElementById("academic-form").addEventListener("submit", async (e) => {
+  document.getElementById("academic-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const section = picker.value();
     if (!section.valid) {
