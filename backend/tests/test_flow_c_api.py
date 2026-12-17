@@ -477,7 +477,7 @@ def test_password_change_and_recent_signin(client, db, monkeypatch):
                        json={"newPassword": "short"}).status_code == 422
 
 
-def test_export_and_deletion_rule(client, db, monkeypatch):
+def test_export_and_no_self_service_deletion(client, db, monkeypatch):
     setup_cohort(db, cr_uid="alice")
     db.collection("vaultItems").document("v1").set(
         {"uid": "alice", "uniId": UNI, "title": "Shared", "visibility": "section",
@@ -493,13 +493,19 @@ def test_export_and_deletion_rule(client, db, monkeypatch):
     assert "secret" not in export.text
     assert export.json()["vaultItems"][0]["title"] == "Shared"
 
-    from app.routers import account as account_router
-    deleted = {}
-    monkeypatch.setattr(account_router.fb_auth, "delete_user",
-                        lambda uid: deleted.update(uid=uid))
+    # Account deletion is not self-service: no user-facing route.
     res = client.post("/api/account/delete", headers=auth("alice"),
                       json={"email": "alice@nu.edu.pk", "confirm": "DELETE"})
-    assert res.status_code == 200, res.text
+    assert res.status_code == 404
+    assert client.get("/api/account/deletion-rule",
+                      headers=auth("alice")).status_code == 404
+    # Manual deletion requests still run through the internal service.
+    from app.services import account_data
+    deleted = {}
+    profile = db.collection("users").document("alice").get().to_dict()
+    account_data.delete_account(
+        db, uid="alice", profile=profile,
+        delete_auth_user=lambda uid: deleted.update(uid=uid))
     assert deleted["uid"] == "alice"
     assert db.collection("users").document("alice").get().exists is False
     assert db.collection("vaultItems").document("v1").get().exists is False

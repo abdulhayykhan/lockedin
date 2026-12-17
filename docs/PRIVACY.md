@@ -78,7 +78,7 @@ AI features are core to lockedin, so this part matters.
 
 - When a student uses an AI feature, the relevant content is sent to an AI provider for processing. Platform providers today are Google Gemini (primary) and Groq (fallback). Examples: an uploaded lecture for summary and flashcards, a pasted announcement for deadline extraction, a tutor question with retrieved passages from the student's own material, shared content for moderation.
 - Connecting a personal AI key is optional and never required. If a student connects a Gemini, Groq, OpenAI, or OpenRouter key as their primary key, and optionally a second fallback key from any of the same providers, their AI actions are sent to the primary provider first and then the fallback provider, under those providers' terms, and usage counts against the student's own provider accounts. The prompt and the study material needed to answer, for example retrieved passages, deadlines, courses, and weak topics for the Personal AI assistant, go to whichever provider serves the call. If both personal keys fail, lockedin falls back to its platform providers and labels which key served the result in the chat and Activity log.
-- Each connected key is sent only to the lockedin backend over HTTPS, tested with one minimal provider call, and stored encrypted at rest with AES-256-GCM using a server-side encryption key that is not stored in the database. A full key is never returned to the browser, never written to the Activity log, and never included in a data export; only the provider, model, last four characters, and status are shown for each slot. The student can replace or delete either key at any time in Profile, and deleting the account deletes both stored keys and assistant conversations.
+- Each connected key is sent only to the lockedin backend over HTTPS, tested with one minimal provider call, and stored encrypted at rest with AES-256-GCM using a server-side encryption key that is not stored in the database. A full key is never returned to the browser, never written to the Activity log, and never included in a data export; only the provider, model, last four characters, and status are shown for each slot. The student can replace or delete either key at any time in Profile, and a manual account deletion request removes both stored keys and assistant conversations.
 - Moderation always runs on lockedin platform providers and fails closed. A personal key is never used for a safety check, and search embeddings stay on the platform embedding model so the study index stays consistent.
 - Embeddings, numeric representations of vault text passages, are stored so Study Studio can find the right passages and answer with citations.
 - AI output can be wrong. Summaries, deadlines, and tutor answers should be checked against the source material. See [TERMS.md](TERMS.md) for the full disclaimer.
@@ -129,7 +129,7 @@ lockedin runs on free tiers with no credit card. The providers below process dat
 
 - Account, profile, and content are kept while the account is active, so the student's semester history stays available.
 - A student can delete their own content in the app where the feature supports it, and can request account and data deletion through the contact in section 14. Deletion requests are handled manually during the pilot.
-- Honest limitation: automated backups and a self-service data export are not built yet. They are on the hardening roadmap in [ROADMAP.md](ROADMAP.md). Until then, deletion removes live data, and there is no long-term backup archive to purge.
+- Students can download their data as JSON from Profile at any time. Account deletion is not self-service in the app; it is requested through the contact in section 14 and handled manually during the pilot, removing live data under the shared-contribution rule. Honest limitation: automated backups are not built yet, so there is no long-term backup archive to purge.
 - Agent run records in the Activity log are kept for transparency and Undo. They are removed with the account on a deletion request.
 
 ## 9. Your choices and rights
@@ -141,7 +141,8 @@ lockedin runs on free tiers with no credit card. The providers below process dat
 | Undo agent actions | Use Undo in the Activity log where offered |
 | Delete content | Delete in the app, or request help through the contact below |
 | Delete your account and data | Request through the contact below |
-| Ask what data is held about you | Request through the contact below; handled manually during the pilot |
+| Ask what data is held about you | Download it as JSON from Profile, or request help through the contact below |
+| Download your data | **Your data** in Profile, as JSON |
 
 lockedin is built for students in Pakistan and aims to respect general privacy rights of access, correction, and deletion. This pilot policy does not claim certification under any specific privacy law.
 
@@ -193,3 +194,4 @@ Privacy questions, access requests, and deletion requests: contact the owner, [A
 | Version | Date | Change |
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-11 | Initial privacy policy for the DUET phase-1 pilot |
+| 1.1 | 2026-12-17 | Data export is self-service from Profile; account deletion is by manual request through the section 14 contact, not self-service in the app. Legal review still pending |

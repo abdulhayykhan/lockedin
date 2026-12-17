@@ -1,5 +1,5 @@
 """Lifecycle/medium audit fixes: membership, CR, deadlines, groups,
-social, push/email, files, rate limits, export/delete, rollover, auth."""
+social, push/email, files, rate limits, export, rollover, auth."""
 
 import io
 import zipfile
@@ -499,7 +499,7 @@ def test_quiz_score_does_not_charge_llm_budget(client, db, monkeypatch):
     assert status["remaining"] == status["limit"]
 
 
-# --------------------------------------------------------- export/delete
+# ------------------------------------------------------------------ export
 
 
 def test_export_deep_strips_secrets_and_includes_plan(client, db):
@@ -537,14 +537,18 @@ def test_delete_tombstone_first_and_retry(client, db, monkeypatch):
         .document(SECTION).get().to_dict()
     )
     assert section["crUid"] is None and "alice" not in section["members"]
-    # Retry through the API finishes the job.
-    monkeypatch.setattr(account_router.fb_auth, "delete_user", lambda uid: None)
+    # No self-service deletion route exists; retry is an internal
+    # manual-request operation only.
     res = client.post(
         "/api/account/delete",
         headers=auth("alice"),
         json={"confirm": "DELETE", "email": "alice@nu.edu.pk"},
     )
-    assert res.status_code == 200, res.text
+    assert res.status_code == 404
+    summary = account_data.delete_account(
+        db, uid="alice", profile=tombstone, delete_auth_user=lambda uid: None
+    )
+    assert not summary["failures"]
     assert not db.collection("users").document("alice").get().exists
 
 

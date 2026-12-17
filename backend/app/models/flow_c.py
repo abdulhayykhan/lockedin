@@ -98,11 +98,6 @@ class PasswordChangeRequest(BaseModel):
     newPassword: str = Field(..., min_length=8, max_length=128)
 
 
-class DeleteAccountRequest(BaseModel):
-    confirm: str = Field(..., max_length=40)
-    email: str = Field(..., max_length=254)
-
-
 class DirectMessageRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
 

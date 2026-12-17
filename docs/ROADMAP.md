@@ -75,7 +75,8 @@ Goal: make the pilot safe to grow. These are the known production gaps, tracked 
 | Push notifications | Planned | Deadline reminders only work if they reach students in time |
 | Queued vault ingest | Planned | Large uploads should not block on synchronous AI processing |
 | Pagination and read efficiency | Planned | Social and people reads must stay inside database quotas as usage grows |
-| Account deletion and data export, self-service | Planned | Privacy rights should not depend on manual requests |
+| Data export, self-service | Shipped | Students can download their data as JSON from Profile |
+| Account deletion | Manual request | Not self-service in the app by product decision; requests go through the Privacy policy contact and are handled manually during the pilot |
 | Legal review of [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md) | Planned | Pilot drafts must become counsel-reviewed before scale or charging |
 
 ## 5. Phase 3: Next campuses

@@ -668,22 +668,6 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  document.getElementById("delete-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!window.confirm("Delete your account? Private data is deleted and shared contributions are removed or anonymized under the stated rule. This cannot be undone.")) return;
-    try {
-      await apiFetch("/api/account/delete", {
-        method: "POST",
-        body: JSON.stringify({
-          email: document.getElementById("delete-email").value.trim(),
-          confirm: document.getElementById("delete-confirm").value.trim(),
-        }),
-      });
-      showToast("Account deleted", "success");
-      window.location.href = "login.html";
-    } catch (err) { showToast(err.message, "error"); }
-  });
-
   const [, admin] = await Promise.all([
     Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]),
     apiFetch("/api/admin/overview").catch(() => null), // non-admins get 403: card stays hidden

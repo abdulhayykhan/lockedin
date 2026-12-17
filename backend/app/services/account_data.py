@@ -1,4 +1,4 @@
-"""Self-service data export and account deletion.
+"""Self-service data export, plus internal account deletion for manual requests.
 
 Stated shared-contribution rule (also shown in Profile and the user
 guide): private data is deleted; shared contributions are removed from

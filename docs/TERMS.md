@@ -76,7 +76,7 @@ Students should share only material they have the right to share, at the sharing
 
 - Students own the content they upload or create: notes, files, deadlines, posts, and messages.
 - By using lockedin, a student grants lockedin a limited license to host, store, process, and display that content only as needed to run the service: filing and summarizing uploads, indexing material for search, generating flashcards and quizzes, showing shared material to the chosen audience, and moderating shared content.
-- The license ends when the content or account is deleted, except for copies already shared with others at the student's chosen sharing level, which the student should consider before sharing.
+- The license ends when the content is deleted or the account is deleted following a manual deletion request, except for copies already shared with others at the student's chosen sharing level, which the student should consider before sharing. Account deletion is not self-service in the app during the pilot; requests go through the Privacy policy contact.
 - The student is responsible for their content and for having the right to share it.
 
 ## 6. lockedin intellectual property

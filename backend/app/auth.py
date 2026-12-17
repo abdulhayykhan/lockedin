@@ -47,7 +47,7 @@ class CurrentUser:
     role: str = "student"
     uni_id: Optional[str] = None
     # Firebase auth_time (epoch seconds) for recent-sign-in checks on
-    # sensitive actions such as password change and account deletion.
+    # sensitive actions such as password change.
     auth_time: Optional[int] = None
 
 

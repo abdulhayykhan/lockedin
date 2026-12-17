@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Removed
+
+- Self-service account deletion: Profile no longer shows a Delete my account control and the account deletion route is gone. **Download my data** export stays in Profile. Account and data deletion is requested through the Privacy policy contact and handled manually during the pilot; legal review of Privacy and Terms remains pending.
+
 ### Security
 
 - SonarCloud vulnerability fixes: the whole frontend (Activity, Admin, Calendar, Groups, Home, Login, Onboarding, People, Profile, Rooms, Section, Study, Vault, the bring-your-own-key panel, the section picker, and Feed) now builds dynamic content as DOM nodes with text content instead of markup strings, with no innerHTML anywhere in the frontend JavaScript, so server and student values are never parsed as HTML; the API client only accepts `/api/` paths and rebuilds each request URL by assigning validated, encoded segments as the pathname of a fixed-base URL object (the configured API origin, or the page origin when same-origin), so a caller value cannot steer an authenticated request to another origin; Python dependencies install in CI and Docker only from hashed lockfiles (`requirements-lock.txt`, `requirements-dev-lock.txt`, `requirements-tools-lock.txt`) with `--require-hashes` and binary-only wheels; and the Vercel CLI deploys from a locked npm package under `.github/vercel-cli` installed with `npm ci`, with no on-demand package fetching in CI.

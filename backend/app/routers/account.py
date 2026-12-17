@@ -1,4 +1,4 @@
-"""Password, rollover, semester report, export/deletion, vault search."""
+"""Password, rollover, semester report, data export, vault search."""
 
 import hashlib
 import re
@@ -14,7 +14,6 @@ from app.agents import moderation
 from app.agents.runs import utc_now
 from app.auth import CurrentUser, get_current_user, get_db, init_firebase
 from app.models.flow_c import (
-    DeleteAccountRequest,
     PasswordChangeRequest,
     RolloverRequest,
     SemesterReportRequest,
@@ -387,7 +386,7 @@ def process_queued_reports(db: Any, *, limit: int = 20) -> dict[str, Any]:
     return {"processed": processed}
 
 
-# ------------------------------------------------------------- export/delete
+# ------------------------------------------------------------------- export
 
 
 @router.get("/account/export")
@@ -399,46 +398,6 @@ async def export_my_data(
     if check_rate_limit(f"export:{user.uid}", 5, 3600) is not None:
         raise HTTPException(status_code=429, detail="Too many exports. Try again later.")
     return account_data.export_account(db, uid=user.uid, profile=profile)
-
-
-@router.post("/account/delete")
-async def delete_my_account(
-    req: DeleteAccountRequest,
-    user: CurrentUser = Depends(get_current_user),
-    db: Any = Depends(get_db),
-) -> dict[str, Any]:
-    try:
-        profile = load_profile(db, user.uid)
-    except HTTPException:
-        # Retry path: a previous deletion left a tombstone (auth user
-        # may still exist). Allow finishing it instead of stranding it.
-        snap = db.collection("users").document(user.uid).get()
-        tombstone = snap.to_dict() if snap.exists else None
-        if not tombstone or not tombstone.get("deleted"):
-            raise
-        profile = tombstone
-    _require_recent_sign_in(user)
-    if req.confirm.strip() != "DELETE":
-        raise HTTPException(status_code=400, detail='Type DELETE to confirm account deletion.')
-    if req.email.strip().lower() != (user.email or "").strip().lower():
-        raise HTTPException(status_code=400, detail="Enter your university email to confirm.")
-
-    def _delete_auth(uid: str) -> None:
-        init_firebase()
-        fb_auth.delete_user(uid)
-
-    return account_data.delete_account(
-        db, uid=user.uid, profile=profile, delete_auth_user=_delete_auth
-    )
-
-
-@router.get("/account/deletion-rule")
-async def deletion_rule(
-    user: CurrentUser = Depends(get_current_user),
-    db: Any = Depends(get_db),
-) -> dict[str, Any]:
-    load_profile(db, user.uid)
-    return {"sharedContributionRule": account_data.SHARED_CONTRIBUTION_RULE}
 
 
 # --------------------------------------------------------------- vault search
