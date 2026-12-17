@@ -1,9 +1,9 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { uploadStudyFile } from "../lib/upload.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261217-6";
-import { renderAiBudget } from "../lib/quota.js?v=20261217-6";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { uploadStudyFile } from "../lib/upload.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261218-1";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-1";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -281,7 +281,8 @@ async function loadDeadlinesAndPlan() {
 
   const plan = planRes.plan || { summary: "", tasks: [] };
   planSummary.textContent = plan.summary || "";
-  const tasks = plan.tasks || [];
+  const todayKey = new Date().toLocaleDateString("en-CA");
+  const tasks = (plan.tasks || []).filter((t) => !t.date || String(t.date).slice(0, 10) >= todayKey);
   if (!tasks.length) {
     planTasks.replaceChildren(createEl("p", {
       className: "status-text",

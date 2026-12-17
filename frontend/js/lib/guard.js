@@ -1,5 +1,5 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261217-6";
-import { createEl } from "./ui.js?v=20261217-6";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261218-1";
+import { createEl } from "./ui.js?v=20261218-1";
 
 /**
  * Guard a page: redirect signed-out users to login.html and
@@ -19,7 +19,7 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
     return null;
   }
   if (!user) {
-    window.location.replace("login.html");
+    window.location.replace("/login");
     return null;
   }
 
@@ -31,10 +31,25 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
     return null;
   }
   if (requireOnboarding && (!profile || !profile.onboarded)) {
-    window.location.replace("onboarding.html");
+    window.location.replace("/onboarding");
     return null;
   }
 
+  if (profile?.isAdmin) {
+    const sheetNav = document.querySelector("#more-sheet nav");
+    if (sheetNav && !sheetNav.querySelector("[data-admin-link]")) {
+      const label = createEl("p", { className: "sheet-group-label", text: "Admin" });
+      const grid = createEl("div", { className: "sheet-grid" }, [
+        createEl("a", {
+          className: "sheet-link",
+          text: "Admin",
+          attrs: { href: "/admin" },
+          dataset: { adminLink: "" },
+        }),
+      ]);
+      sheetNav.append(label, grid);
+    }
+  }
   return { user, profile };
 }
 
@@ -54,7 +69,7 @@ function showGuardFailure(err) {
         attrs: { type: "button" },
         dataset: { guardRetry: "" },
       }),
-      createEl("a", { className: "btn btn-secondary", text: "Go to sign in", attrs: { href: "login.html" } }),
+      createEl("a", { className: "btn btn-secondary", text: "Go to sign in", attrs: { href: "/login" } }),
     ]),
   ]);
   section.querySelector("[data-guard-retry]")?.addEventListener("click", () => {

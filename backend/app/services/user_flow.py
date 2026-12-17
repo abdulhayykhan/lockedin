@@ -212,7 +212,7 @@ def activation_checklist(
             "label": "Check your section material",
             "detail": section_detail,
             "done": bool(shared_items),
-            "href": "section.html",
+            "href": "/section",
             "actionLabel": "Open section material",
         },
         {
@@ -224,7 +224,7 @@ def activation_checklist(
                 else "Upload a lecture, slides or notes. lockedin files it and makes a summary and flashcards."
             ),
             "done": bool(own_items),
-            "href": "vault.html",
+            "href": "/vault",
             "actionLabel": "Add material",
         },
         {
@@ -236,7 +236,7 @@ def activation_checklist(
                 else "Paste a class announcement and lockedin finds the dates for your section."
             ),
             "done": bool(deadlines),
-            "href": "calendar.html",
+            "href": "/calendar",
             "actionLabel": "Add a deadline",
         },
         {
@@ -248,7 +248,7 @@ def activation_checklist(
                 else "Answers and quizzes use your own and your section's material, with sources."
             ),
             "done": asked_tutor,
-            "href": "study.html",
+            "href": "/study",
             "actionLabel": "Ask the tutor",
         },
     ]

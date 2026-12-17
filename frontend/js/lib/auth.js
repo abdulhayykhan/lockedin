@@ -7,8 +7,8 @@ import {
   signInWithEmailLink,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { auth } from "./firebase.js?v=20261217-6";
-import { ApiError, apiFetch } from "./api.js?v=20261217-6";
+import { auth } from "./firebase.js?v=20261218-1";
+import { ApiError, apiFetch } from "./api.js?v=20261218-1";
 
 const EMAIL_STORAGE_KEY = "lockedin_email_for_signin";
 
@@ -185,5 +185,5 @@ export async function signOutUser() {
     // Storage unavailable: nothing parked to clear.
   }
   await signOut(auth);
-  window.location.href = "login.html";
+  window.location.href = "/login";
 }

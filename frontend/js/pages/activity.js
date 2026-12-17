@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -35,6 +35,9 @@ function llmSourceLabel(r) {
   if (r.llmSource === "own_fallback_key") {
     return `Your fallback ${r.llmProvider || "AI"} key${r.llmModel ? `, ${r.llmModel}` : ""}`;
   }
+  if (r.llmSource === "platform_privacy") {
+    return "lockedin platform AI, used for privacy with other students' data";
+  }
   if (r.llmSource === "platform_fallback") {
     return "lockedin fallback, your keys could not be used";
   }
@@ -58,7 +61,7 @@ function runCard(r) {
     actions.push(createEl("a", {
       className: "btn btn-ghost btn-small",
       text: r.deepLink.label,
-      attrs: { href: safeHref(r.deepLink.href, "dashboard.html") },
+      attrs: { href: safeHref(r.deepLink.href, "/dashboard") },
     }));
   }
   return createEl("article", { className: `card run${r.undone ? " is-undone" : ""}` }, [
@@ -98,7 +101,7 @@ async function loadRuns() {
     runsList.replaceChildren(
       createEl("p", { className: "status-text" }, [
         "Nothing matches. Clear the filters, or ",
-        createEl("a", { text: "add your first lecture file", attrs: { href: "vault.html" } }),
+        createEl("a", { text: "add your first lecture file", attrs: { href: "/vault" } }),
         " and it will show up here.",
       ])
     );

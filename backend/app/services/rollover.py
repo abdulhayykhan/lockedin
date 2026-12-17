@@ -699,7 +699,7 @@ def build_semester_report(
                 "id": f"weak:{topic}",
                 "kind": "weak_topic",
                 "label": f"Revisit weak topic: {topic}",
-                "href": "study.html",
+                "href": "/study",
             }
         )
     new_courses = set(profile.get("courses") or [])
@@ -710,7 +710,7 @@ def build_semester_report(
                     "id": f"archive:{item['id']}",
                     "kind": "archive_material",
                     "label": f"Archive material for a current course: {item.get('title')}",
-                    "href": "vault.html",
+                    "href": "/vault",
                 }
             )
             if len(suggestions) >= 10:
@@ -729,7 +729,7 @@ def build_semester_report(
                 "id": f"buddy:{conn.get('id')}",
                 "kind": "study_buddy",
                 "label": f"Study again with {other or 'a connection'}",
-                "href": "people.html",
+                "href": "/people",
             }
         )
     return {

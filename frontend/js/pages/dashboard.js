@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { deadlineRowElement } from "../lib/format.js?v=20261217-6";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { deadlineRowElement } from "../lib/format.js?v=20261218-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -45,7 +45,7 @@ async function init() {
     sectionsList.replaceChildren(
       statusText([
         "You haven't joined a section yet. ",
-        createEl("a", { text: "Add your courses in Profile", attrs: { href: "profile.html" } }),
+        createEl("a", { text: "Add your courses in Profile", attrs: { href: "/profile" } }),
         ".",
       ])
     );
@@ -92,7 +92,7 @@ async function init() {
           createEl("a", {
             className: "btn btn-primary",
             text: "Start next semester",
-            attrs: { href: "profile.html#rollover-status" },
+            attrs: { href: "/profile#rollover-status" },
           }),
           snoozeBtn,
         ]),
@@ -157,13 +157,13 @@ async function init() {
                     createEl("a", {
                       className: "btn btn-secondary btn-small",
                       text: "Re-quiz",
-                      attrs: { href: safeHref(t.requizHref, "study.html?action=quiz") },
+                      attrs: { href: safeHref(t.requizHref, "/study?action=quiz") },
                     }),
                     " ",
                     createEl("a", {
                       className: "btn btn-ghost btn-small",
                       text: "Plan",
-                      attrs: { href: safeHref(t.planHref, "study.html") },
+                      attrs: { href: safeHref(t.planHref, "/study") },
                     }),
                   ]),
                 ]
@@ -176,7 +176,7 @@ async function init() {
       weakEl.replaceChildren(
         statusText([
           "No weak topics yet. ",
-          createEl("a", { text: "Make a quiz", attrs: { href: "study.html?action=quiz" } }),
+          createEl("a", { text: "Make a quiz", attrs: { href: "/study?action=quiz" } }),
           " and anything you miss will show up here.",
         ])
       );
@@ -197,10 +197,10 @@ async function init() {
     const deepLinks = {
       "section-material": profile.sectionIds?.[0]
         ? `section.html?section=${encodeURIComponent(profile.sectionIds[0])}`
-        : "section.html",
-      "add-material": "vault.html#file-form",
-      "add-deadline": "calendar.html#add-title",
-      "ask-tutor": "study.html#assistant",
+        : "/section",
+      "add-material": "/vault#file-form",
+      "add-deadline": "/calendar#add-title",
+      "ask-tutor": "/study#assistant",
     };
     if (!activationRes) {
       document.getElementById("activation-progress").textContent = "Unavailable";
@@ -235,7 +235,7 @@ async function init() {
           "You're set up. ",
           createEl("a", {
             text: "Ask the tutor or make a quiz",
-            attrs: { href: "study.html#assistant" },
+            attrs: { href: "/study#assistant" },
           }),
           " from your material."
         );
@@ -261,7 +261,7 @@ async function init() {
               createEl("a", {
                 className: `btn ${isNext ? "btn-primary" : "btn-secondary"} btn-small`,
                 text: step.actionLabel,
-                attrs: { href: safeHref(deepLinks[step.id] || step.href, "dashboard.html") },
+                attrs: { href: safeHref(deepLinks[step.id] || step.href, "/dashboard") },
               }),
             ]
           );
@@ -305,7 +305,7 @@ async function init() {
       todayTasksEl.replaceChildren(
         statusText([
           "Nothing planned for today. ",
-          createEl("a", { text: "Add a deadline", attrs: { href: "calendar.html" } }),
+          createEl("a", { text: "Add a deadline", attrs: { href: "/calendar" } }),
           " and your plan builds itself.",
         ])
       );
@@ -339,7 +339,7 @@ async function init() {
           "No deadlines yet. ",
           createEl("a", {
             text: "Add one from a class announcement",
-            attrs: { href: "calendar.html" },
+            attrs: { href: "/calendar" },
           }),
           ".",
         ])
@@ -371,9 +371,9 @@ async function init() {
       notifEl.replaceChildren(
         statusText([
           "You're all caught up. ",
-          createEl("a", { text: "Add material", attrs: { href: "vault.html" } }),
+          createEl("a", { text: "Add material", attrs: { href: "/vault" } }),
           " or ",
-          createEl("a", { text: "ask the tutor", attrs: { href: "study.html" } }),
+          createEl("a", { text: "ask the tutor", attrs: { href: "/study" } }),
           " to keep going.",
         ])
       );

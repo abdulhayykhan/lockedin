@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
 import {
   bindTopbarActions,
   createEl,
@@ -9,8 +9,8 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261217-6";
-import { renderAiBudget } from "../lib/quota.js?v=20261217-6";
+} from "../lib/ui.js?v=20261218-1";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -220,6 +220,10 @@ el.tree.addEventListener("click", (event) => {
   const course = btn.dataset.course === "__all__" ? null : btn.dataset.course;
   const week = btn.dataset.week === "" ? null : Number(btn.dataset.week);
   state.selected = { semester, courseId: course, week };
+  const searchResults = document.getElementById("vault-search-results");
+  if (searchResults) searchResults.replaceChildren();
+  const searchInput = document.getElementById("vault-search-q");
+  if (searchInput) searchInput.value = "";
   render();
   if (isPhoneTree()) {
     setTreeOpen(false);

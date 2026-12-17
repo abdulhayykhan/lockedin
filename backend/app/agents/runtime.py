@@ -350,7 +350,11 @@ async def run_structured_agent(
         agent.model = original_model
 
     result = _validate_raw(agent, raw, schema)
-    if byok_attempted:
+    if agent.name in PLATFORM_ONLY_AGENTS and byok_attempted:
+        # Intentional privacy routing, not a key failure: multi-student
+        # agents never send other students' data to a personal provider.
+        set_llm_source("platform_privacy", "gemini", str(original_model))
+    elif byok_attempted:
         set_llm_source("platform_fallback", "gemini", str(original_model))
     elif isinstance(original_model, str):
         set_llm_source("platform", "gemini", str(original_model))

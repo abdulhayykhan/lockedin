@@ -51,7 +51,7 @@ const healthStatus = document.getElementById("health-status");
 healthBtn?.addEventListener("click", async () => {
   healthStatus.textContent = "Checking…";
   try {
-    const { apiFetch } = await import("../lib/api.js?v=20261217-6");
+    const { apiFetch } = await import("../lib/api.js?v=20261218-1");
     const data = await apiFetch("/api/health", { auth: false });
     healthStatus.textContent = `All systems running (${data.service}).`;
   } catch (err) {
@@ -77,7 +77,7 @@ function setAuthCtas({ href, navLabel, heroLabel, note }) {
 
 function showSignedOutCtas() {
   setAuthCtas({
-    href: "login.html",
+    href: "/login",
     navLabel: "Sign in",
     heroLabel: "Sign in with university email",
     note: SIGN_IN_NOTE,
@@ -100,7 +100,7 @@ async function applyAuthState(user, getUserProfile) {
   }
   if (profileLoaded && !profile?.onboarded) {
     setAuthCtas({
-      href: "onboarding.html",
+      href: "/onboarding",
       navLabel: "Finish setup",
       heroLabel: "Finish setting up your profile",
       note: "You are signed in. One short setup step left before your dashboard.",
@@ -109,7 +109,7 @@ async function applyAuthState(user, getUserProfile) {
   }
   const firstName = (profile?.name || "").split(" ")[0];
   setAuthCtas({
-    href: "dashboard.html",
+    href: "/dashboard",
     navLabel: "Open app",
     heroLabel: "Open your dashboard",
     note: firstName
@@ -125,8 +125,8 @@ if (authCtas.length) {
   const fallback = window.setTimeout(showSignedOutCtas, 8000);
   Promise.all([
     import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
-    import("../lib/firebase.js?v=20261217-6"),
-    import("../lib/auth.js?v=20261217-6"),
+    import("../lib/firebase.js?v=20261218-1"),
+    import("../lib/auth.js?v=20261218-1"),
   ])
     .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
       onAuthStateChanged(auth, (user) => {

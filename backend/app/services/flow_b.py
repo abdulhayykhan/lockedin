@@ -229,9 +229,9 @@ def weak_topics_by_course(attempts: list[dict[str, Any]]) -> list[dict[str, Any]
         weak.sort(key=lambda r: (-r["misses"], r["topic"]))
         for record in weak:
             record["requizHref"] = (
-                f"study.html?course={quote(course_id)}&topic={quote(record['topic'])}&action=quiz"
+                f"/study?course={quote(course_id)}&topic={quote(record['topic'])}&action=quiz"
             )
-            record["planHref"] = "calendar.html#plan"
+            record["planHref"] = "/calendar#plan"
         out.append({"courseId": course_id, "topics": weak})
     return out
 
@@ -336,18 +336,18 @@ def run_deep_link(run: dict[str, Any]) -> dict[str, str]:
     trigger = run.get("trigger") or ""
     item_id = run.get("itemId")
     if trigger.startswith(("vault", "organizer")):
-        href = f"vault.html?item={quote(str(item_id))}" if item_id else "vault.html"
+        href = f"/vault?item={quote(str(item_id))}" if item_id else "/vault"
         return {"href": href, "label": "Open in Vault"}
     if trigger.startswith(("tracker", "section", "deadline", "plan", "scheduler")):
-        return {"href": "calendar.html#deadlines", "label": "Open Calendar"}
+        return {"href": "/calendar#deadlines", "label": "Open Calendar"}
     if trigger.startswith("study"):
-        return {"href": "study.html", "label": "Open Study"}
+        return {"href": "/study", "label": "Open Study"}
     if trigger.startswith("group"):
-        href = f"groups.html?group={quote(str(item_id))}" if item_id else "groups.html"
+        href = f"/groups?group={quote(str(item_id))}" if item_id else "/groups"
         return {"href": href, "label": "Open group"}
     if trigger.startswith("social"):
-        return {"href": "profile.html", "label": "Open Profile"}
-    return {"href": "dashboard.html", "label": "Open Home"}
+        return {"href": "/profile", "label": "Open Profile"}
+    return {"href": "/dashboard", "label": "Open Home"}
 
 
 def non_reversible_reason(run: dict[str, Any]) -> Optional[str]:

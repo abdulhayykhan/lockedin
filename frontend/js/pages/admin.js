@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -150,13 +150,22 @@ async function loadLaunch() {
         [
           createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
             createEl("strong", { text: name }),
-            createEl("span", { className: "badge", text: u.pilotStatus }),
+            createEl("span", { className: "badge", text: String(u.pilotStatus || "").replaceAll("_", " ") }),
           ]),
           createEl("small", {
             text: `${u.launchChecklist.courseCount} course(s), ${u.launchChecklist.sectionCount} section(s), ${u.launchChecklist.sectionsWithCr} with CR`,
           }),
           createEl("ul", {}, Object.entries(items).map(([key, done]) =>
-            createEl("li", { text: `${done ? "Done" : "Missing"}: ${key}` }))),
+            createEl("li", { text: `${done ? "Done" : "Missing"}: ${({
+              catalogSeeded: "Course catalog seeded",
+              sectionsSeeded: "Sections seeded",
+              crAssigned: "CR assigned",
+              moderationOwnerNamed: "Moderation owner named",
+              supportContactNamed: "Support contact named",
+              quotaWatch: "Quota watch",
+              seedMaterial: "Seed material",
+              privacyTermsReviewed: "Privacy and terms reviewed",
+            })[key] || key}` }))),
           createEl("div", { className: "nav-actions" }, [
             ...[["quotaWatch", "Quota watch"], ["seedMaterial", "Seed material"], ["privacyTermsReviewed", "Privacy and terms reviewed"]]
               .map(([key, label]) => {

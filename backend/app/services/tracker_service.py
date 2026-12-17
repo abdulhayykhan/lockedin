@@ -449,6 +449,13 @@ def _lazy_rebuild_sync(db: Any, *, uid: str, profile: dict[str, Any], trigger: s
                 del _lazy_rebuilds[uid]
 
 
+def _without_past_tasks(plan: dict[str, Any]) -> dict[str, Any]:
+    """Hide yesterday's tasks; a stored plan must not present the past as upcoming."""
+    today = today_iso()
+    tasks = [t for t in (plan.get("tasks") or []) if str(t.get("date") or today)[:10] >= today]
+    return {**plan, "tasks": tasks}
+
+
 async def ensure_fresh_plan(
     db: Any,
     *,
@@ -471,7 +478,7 @@ async def ensure_fresh_plan(
     if plan is None:
         return {"uid": uid, "summary": "No plan generated yet.", "tasks": []}
     if not plan.get("stale") or getattr(_lazy_local, "active", False):
-        return plan
+        return _without_past_tasks(plan)
 
     from app.config import get_settings
 
@@ -490,7 +497,7 @@ async def ensure_fresh_plan(
     if timeout:
         await asyncio.to_thread(thread.join, timeout)
     snap = db.collection("plans").document(uid).get()
-    return (snap.to_dict() or plan) if snap.exists else plan
+    return _without_past_tasks((snap.to_dict() or plan) if snap.exists else plan)
 
 
 def create_direct_notification(

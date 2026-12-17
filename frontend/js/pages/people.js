@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261217-6";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261218-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -39,7 +39,17 @@ async function loadPeople(query = "") {
       })
     );
   }
-  const suggestions = sugRes.suggestions || [];
+  const connsForState = connRes.connections || [];
+  const stateByUid = new Map();
+  for (const c of connsForState) {
+    const other = c.fromUid === ctx.user.uid ? c.toUid : c.fromUid;
+    if (c.status === "accepted") stateByUid.set(other, "accepted");
+    else if (c.status === "pending") stateByUid.set(other, c.fromUid === ctx.user.uid ? "pending_outgoing" : "pending_incoming");
+  }
+  const suggestions = (sugRes.suggestions || []).map((s) => ({
+    ...s,
+    connectionStatus: stateByUid.get(s.uid) || s.connectionStatus || "none",
+  }));
   if (sugResult.status === "fulfilled") {
     suggestionsEl.replaceChildren(
       ...(suggestions.length
@@ -65,11 +75,17 @@ async function loadPeople(query = "") {
                 (s.skills || []).map((sk) => createEl("span", { className: "pill", text: sk }))
               ),
               createEl("div", { className: "nav-actions" }, [
-                createEl("button", {
-                  className: "btn btn-primary",
-                  text: "Connect",
-                  dataset: { connect: s.uid },
-                }),
+                s.connectionStatus === "accepted"
+                  ? createEl("button", { className: "btn btn-secondary", text: "Connected", attrs: { disabled: true } })
+                  : s.connectionStatus === "pending_outgoing"
+                    ? createEl("button", { className: "btn btn-secondary", text: "Request pending", attrs: { disabled: true } })
+                    : s.connectionStatus === "pending_incoming"
+                      ? createEl("span", { className: "badge", text: "Request received, respond below" })
+                      : createEl("button", {
+                          className: "btn btn-primary",
+                          text: "Connect",
+                          dataset: { connect: s.uid },
+                        }),
                 safetyButtonsElement({
                   targetType: "profile",
                   targetId: s.uid,
@@ -124,8 +140,8 @@ async function loadPeople(query = "") {
                   text: "Message",
                   dataset: { message: otherUid },
                 }),
-                createEl("a", { className: "btn btn-ghost", text: "Invite to a group", attrs: { href: "groups.html" } }),
-                createEl("a", { className: "btn btn-ghost", text: "Meet in a room", attrs: { href: "rooms.html" } }),
+                createEl("a", { className: "btn btn-ghost", text: "Invite to a group", attrs: { href: "/groups" } }),
+                createEl("a", { className: "btn btn-ghost", text: "Meet in a room", attrs: { href: "/rooms" } }),
                 createEl("button", { className: "btn btn-ghost", text: "Remove", dataset: { remove: c.id } })
               );
             }

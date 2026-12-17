@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261217-6";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261218-1";
 import {
   completeEmailLinkSignIn,
   getUserProfile,
@@ -6,9 +6,9 @@ import {
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261217-6";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261217-6";
-import { pendingInvitePath } from "../lib/invite.js?v=20261217-6";
+} from "../lib/auth.js?v=20261218-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-1";
+import { pendingInvitePath } from "../lib/invite.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -66,9 +66,9 @@ function startCodeCountdown(expiresInSeconds, resendAfterSeconds) {
 async function redirectIfSignedIn(user) {
   const profile = await getUserProfile(user.uid);
   if (profile && profile.onboarded) {
-    window.location.replace(pendingInvitePath() || "dashboard.html");
+    window.location.replace(pendingInvitePath() || "/dashboard");
   } else {
-    window.location.replace("onboarding.html");
+    window.location.replace("/onboarding");
   }
 }
 

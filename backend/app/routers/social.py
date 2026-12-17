@@ -262,6 +262,17 @@ async def get_study_buddy_suggestions(
                 )()
             )
         ranked.sort(key=lambda s: -s.score)
+    connection_state: dict[str, str] = {}
+    for snap in db.collection("connections").stream():
+        conn = snap.to_dict() or {}
+        if user.uid not in (conn.get("fromUid"), conn.get("toUid")):
+            continue
+        other = conn.get("toUid") if conn.get("fromUid") == user.uid else conn.get("fromUid")
+        status = str(conn.get("status") or "")
+        if status == "pending":
+            connection_state[other] = "pending_outgoing" if conn.get("fromUid") == user.uid else "pending_incoming"
+        elif status == "accepted":
+            connection_state[other] = "accepted"
     by_uid = {c["uid"]: _public_card(c) for c in candidates}
     suggestions = []
     for s in ranked:
@@ -272,12 +283,14 @@ async def get_study_buddy_suggestions(
                     "reason": s.reason,
                     "sharedFocus": s.sharedFocus,
                     "score": s.score,
+                    "connectionStatus": connection_state.get(s.uid, "none"),
                 }
             )
     # Include remaining searchable peers if user explicitly searched
     if search and not suggestions:
         suggestions = [
-            {**_public_card(c), "reason": "Matches your search", "sharedFocus": [], "score": 70}
+            {**_public_card(c), "reason": "Matches your search", "sharedFocus": [], "score": 70,
+             "connectionStatus": connection_state.get(c["uid"], "none")}
             for c in candidates[:10]
         ]
 

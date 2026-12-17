@@ -305,7 +305,7 @@ def _invite_token(client, group_id, uid="alice"):
     res = client.post(f"/api/groups/{group_id}/invite-link", headers=auth(uid))
     assert res.status_code == 200, res.text
     path = res.json()["invitePath"]
-    assert path.startswith("groups.html?invite=")
+    assert path.startswith("/groups?invite=")
     return path.split("invite=", 1)[1], res.json()
 
 

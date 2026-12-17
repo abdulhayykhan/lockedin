@@ -29,14 +29,14 @@ def test_home_js_resolves_auth_and_routes_each_state():
     js = _read("js/pages/home.js")
     assert "onAuthStateChanged" in js
     # Onboarded students go to the dashboard, not back to login.
-    assert 'href: "dashboard.html"' in js
+    assert 'href: "/dashboard"' in js
     assert '"Open app"' in js
     assert '"Open your dashboard"' in js
     # Signed-in but not onboarded goes to onboarding.
-    assert 'href: "onboarding.html"' in js
+    assert 'href: "/onboarding"' in js
     assert "profile?.onboarded" in js
     # Signed out keeps the sign-in CTAs.
-    assert 'href: "login.html"' in js
+    assert 'href: "/login"' in js
     assert '"Sign in with university email"' in js
 
 

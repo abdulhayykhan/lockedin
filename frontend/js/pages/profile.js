@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
 import {
   bindTopbarActions,
   createEl,
@@ -8,9 +8,9 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261217-6";
-import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261217-6";
-import { renderByokPanel } from "../lib/byok.js?v=20261217-6";
+} from "../lib/ui.js?v=20261218-1";
+import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261218-1";
+import { renderByokPanel } from "../lib/byok.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -355,7 +355,7 @@ async function loadReport() {
   for (const suggestion of d.carryForwardSuggestions || []) {
     reportChildren.push(
       createEl("div", { className: "nav-actions", style: { justifyContent: "space-between" } }, [
-        createEl("a", { text: suggestion.label, attrs: { href: safeHref(suggestion.href, "dashboard.html") } }),
+        createEl("a", { text: suggestion.label, attrs: { href: safeHref(suggestion.href, "/dashboard") } }),
         createEl("button", {
           className: "btn btn-ghost",
           text: "Dismiss",

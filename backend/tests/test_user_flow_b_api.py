@@ -225,7 +225,7 @@ def test_weak_topics_per_course_and_clearing(client, db):
     by_course = {c["courseId"]: [t["topic"] for t in c["topics"]] for c in courses}
     assert by_course == {"CS2001": ["AVL Rotations"], "CS2005": ["Joins"]}
     topic = courses[0]["topics"][0]
-    assert "topic=AVL" in topic["requizHref"] and topic["planHref"] == "calendar.html#plan"
+    assert "topic=AVL" in topic["requizHref"] and topic["planHref"] == "/calendar#plan"
 
 
 def test_exam_prefill_from_confirmed_calendar_and_revision_tracking(
@@ -417,13 +417,13 @@ def test_activity_filters_reasons_and_deep_links(client, db):
     run = filtered[0]
     assert "cannot be undone" in run["nonReversibleReason"]
     assert "classmate confirmations or your CR" in run["nonReversibleReason"]
-    assert run["deepLink"]["href"] == "calendar.html#deadlines"
+    assert run["deepLink"]["href"] == "/calendar#deadlines"
 
     by_type = client.get("/api/agents/runs?type=Vault%20filing",
                          headers=auth("bob")).json()["runs"]
     assert len(by_type) == 1
     assert by_type[0]["nonReversibleReason"] is None
-    assert by_type[0]["deepLink"]["href"] == "vault.html?item=item-1"
+    assert by_type[0]["deepLink"]["href"] == "/vault?item=item-1"
 
 
 # ---------------------------------------------------------------- UF-P1-12

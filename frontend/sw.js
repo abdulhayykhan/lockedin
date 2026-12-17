@@ -6,11 +6,11 @@
 /** Only same-origin paths may be opened from a notification. */
 function safeTargetUrl(raw) {
   try {
-    const url = new URL(String(raw || "dashboard.html"), self.location.origin);
-    if (url.origin !== self.location.origin) return "dashboard.html";
+    const url = new URL(String(raw || "/dashboard"), self.location.origin);
+    if (url.origin !== self.location.origin) return "/dashboard";
     return url.pathname + url.search + url.hash;
   } catch {
-    return "dashboard.html";
+    return "/dashboard";
   }
 }
 

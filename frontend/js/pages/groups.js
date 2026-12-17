@@ -1,9 +1,9 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261217-6";
-import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js?v=20261217-6";
-import { renderAiBudget } from "../lib/quota.js?v=20261217-6";
-import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-1";
+import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js?v=20261218-1";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-1";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -64,7 +64,7 @@ function groupCard(g) {
       createEl("strong", { text: g.name ?? "" }),
       createEl("br"),
       mutedSmall(
-        `${g.sectionId ?? ""} • ${(g.members || []).length} members • Risk: ${g.riskLevel || "low"}`
+        `${g.sectionId ?? ""} • ${(g.members || []).length} member${(g.members || []).length === 1 ? "" : "s"} • Risk: ${g.riskLevel || "low"}`
       ),
     ]
   );
@@ -268,7 +268,9 @@ function groupDetailNodes(group, members, tasks) {
       ),
       inviteLinkOutput,
     ]),
-    createEl("form", { className: "stack", attrs: { id: "split-form" } }, [
+    createEl("form", { className: "stack group-ai-actions", attrs: { id: "split-form" } }, [
+      createEl("strong", { text: "Split work with AI" }),
+      createEl("small", { text: "Paste the brief, then split it by member skills. Re-splitting keeps done tasks.", style: { color: "var(--muted)" } }),
       createEl("textarea", {
         className: "textarea",
         attrs: {

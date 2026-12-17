@@ -19,7 +19,7 @@ from app.models.tenant import (
     email_domain,
 )
 from app.rate_limit import write_rate_limit
-from app.services import academic
+from app.services import academic, safety
 from app.services.vault_store import load_profile
 
 router = APIRouter(prefix="/api", tags=["tenants", "onboarding"])
@@ -313,7 +313,11 @@ async def get_my_profile(
     data = snap.to_dict() if snap.exists else None
     if not data:
         return {"profile": None}
-    return {"profile": {k: data.get(k) for k in PROFILE_ME_FIELDS if k in data}}
+    profile = {k: data.get(k) for k in PROFILE_ME_FIELDS if k in data}
+    # Server-computed so the client can show the Admin link only to admins;
+    # the admin endpoints still enforce scope on every request.
+    profile["isAdmin"] = safety.admin_scope(db, user) is not None
+    return {"profile": profile}
 
 
 @router.patch("/profile/academic", response_model=AcademicUpdateResponse, dependencies=[Depends(write_rate_limit("academic-update", 30, 3600))])

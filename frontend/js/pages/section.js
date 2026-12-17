@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
-import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261218-1";
 import {
   bindTopbarActions,
   createEl,
@@ -9,7 +9,7 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261217-6";
+} from "../lib/ui.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -368,7 +368,7 @@ async function loadSection(sectionId) {
     sharedItemsEl.replaceChildren(
       createEl("p", { className: "status-text" }, [
         "No shared material yet. ",
-        createEl("a", { text: "Add a file to your Vault", attrs: { href: "vault.html" } }),
+        createEl("a", { text: "Add a file to your Vault", attrs: { href: "/vault" } }),
         " and share it with your section, or check back after a classmate shares.",
       ])
     );
@@ -509,7 +509,7 @@ async function init() {
     ...sections.map((s) =>
       createOption(
         s.id,
-        `${s.name || s.id} - ${s.courseCode || s.courseId || ""} ${s.courseTitle || ""} (${s.memberCount ?? (s.members || []).length} members)`
+        `${s.name || s.id} - ${s.courseCode || s.courseId || ""} ${s.courseTitle || ""} (${s.memberCount ?? (s.members || []).length} member${(s.memberCount ?? (s.members || []).length) === 1 ? "" : "s"})`
       )
     )
   );
@@ -518,7 +518,7 @@ async function init() {
     sharedItemsEl.replaceChildren(
       createEl("p", { className: "status-text" }, [
         "No section space yet. ",
-        createEl("a", { text: "Fix your academic details in Profile", attrs: { href: "profile.html" } }),
+        createEl("a", { text: "Fix your academic details in Profile", attrs: { href: "/profile" } }),
         ".",
       ])
     );

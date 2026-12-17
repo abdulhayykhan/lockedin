@@ -354,7 +354,7 @@ async def create_invite_link(
         }
     )
     return {
-        "invitePath": f"groups.html?invite={token}",
+        "invitePath": f"/groups?invite={token}",
         "expiresAt": expires_at.isoformat(),
         "expiresInDays": INVITE_LINK_TTL_DAYS,
     }

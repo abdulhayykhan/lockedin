@@ -21,17 +21,17 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261217-6"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261217-6" />
-  <link rel="stylesheet" href="css/components.css?v=20261217-6" />
-  <link rel="stylesheet" href="css/pages/home.css?v=20261217-6" />
+  <script src="js/lib/theme-init.js?v=20261218-1"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261218-1" />
+  <link rel="stylesheet" href="css/components.css?v=20261218-1" />
+  <link rel="stylesheet" href="css/pages/home.css?v=20261218-1" />
 </head>
 <body class="home">
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header site-header-ink">
     <div class="container site-header-inner">
-      <a href="index.html" class="brand">
+      <a href="/" class="brand">
         <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></svg></span>
         <span>lockedin</span>
       </a>
@@ -45,7 +45,7 @@
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light or dark theme">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6.5 6.5 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
-        <a href="login.html" class="btn btn-highlight" data-auth-cta="nav">Sign in</a>
+        <a href="/login" class="btn btn-highlight" data-auth-cta="nav">Sign in</a>
       </div>
     </div>
   </header>
@@ -63,7 +63,7 @@
             week and quizzes you before the exam.
           </p>
           <div class="hero-actions">
-            <a href="login.html" class="btn btn-highlight btn-lg" data-auth-cta="hero">Sign in with university email</a>
+            <a href="/login" class="btn btn-highlight btn-lg" data-auth-cta="hero">Sign in with university email</a>
             <a href="#week" class="btn btn-on-ink btn-lg">See how a week works</a>
           </div>
           <p class="hero-note" data-auth-note>Free for students. Sign in with a verified email from your university.</p>
@@ -277,7 +277,7 @@
       <div class="container cta-inner">
         <h2 id="cta-title">Start this semester locked in.</h2>
         <p>Sign in, pick your courses and section, and add your first lecture file. If you are the first from your section, sharing it starts your section space.</p>
-        <a href="login.html" class="btn btn-highlight btn-lg" data-auth-cta="cta">Sign in with university email</a>
+        <a href="/login" class="btn btn-highlight btn-lg" data-auth-cta="cta">Sign in with university email</a>
       </div>
     </section>
   </main>
@@ -285,7 +285,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <p class="brand">lockedin</p>
-      <p><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
+      <p><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
       <div class="footer-status">
         <button id="check-health-btn" class="btn btn-ghost" type="button">Check service status</button>
         <p id="health-status" class="status-text" aria-live="polite"></p>
@@ -293,6 +293,6 @@
     </div>
   </footer>
 
-  <script type="module" src="js/pages/home.js?v=20261217-6"></script>
+  <script type="module" src="js/pages/home.js?v=20261218-1"></script>
 </body>
 </html>

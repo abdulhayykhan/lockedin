@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
 import {
   bindTopbarActions,
   createEl,
@@ -7,10 +7,10 @@ import {
   initTheme,
   reportAsyncError,
   showToast,
-} from "../lib/ui.js?v=20261217-6";
-import { pendingInvitePath } from "../lib/invite.js?v=20261217-6";
-import { createSectionPicker } from "../lib/section-picker.js?v=20261217-6";
-import { renderByokPanel } from "../lib/byok.js?v=20261217-6";
+} from "../lib/ui.js?v=20261218-1";
+import { pendingInvitePath } from "../lib/invite.js?v=20261218-1";
+import { createSectionPicker } from "../lib/section-picker.js?v=20261218-1";
+import { renderByokPanel } from "../lib/byok.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -58,7 +58,7 @@ async function init() {
 
   const { user, profile } = ctx;
   if (profile?.onboarded) {
-    window.location.replace(pendingInvitePath() || "dashboard.html");
+    window.location.replace(pendingInvitePath() || "/dashboard");
     return;
   }
   // Render the optional BYOK panel only for students actually onboarding,
@@ -205,11 +205,11 @@ form?.addEventListener("submit", async (e) => {
     // First-day next action instead of dropping a new student on Home cold.
     statusEl.replaceChildren(
       "You're in. Next: ",
-      createEl("a", { text: "add your first lecture file", attrs: { href: "vault.html" } }),
+      createEl("a", { text: "add your first lecture file", attrs: { href: "/vault" } }),
       ", ",
-      createEl("a", { text: "check your section material", attrs: { href: "section.html" } }),
+      createEl("a", { text: "check your section material", attrs: { href: "/section" } }),
       ", or ",
-      createEl("a", { text: "open Home", attrs: { href: "dashboard.html" } }),
+      createEl("a", { text: "open Home", attrs: { href: "/dashboard" } }),
       " for your getting-started checklist."
     );
     statusEl.className = "status-text status-ok";

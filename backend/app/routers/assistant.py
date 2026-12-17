@@ -367,6 +367,7 @@ async def assistant_chat(
         "own_fallback_key": "your fallback key",
         "own_key": "your connected key",
         "platform_fallback": "lockedin fallback after your keys could not be used",
+        "platform_privacy": "lockedin platform AI, used for privacy with other students' data",
         "platform": "lockedin platform AI",
     }.get(llm_source.get("llmSource"), "lockedin platform AI")
     record_run(

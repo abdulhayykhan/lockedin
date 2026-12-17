@@ -1080,3 +1080,7 @@ body.app {
   color: var(--muted);
   text-decoration: line-through;
 }
+
+/* Group AI split actions wrap cleanly on narrow screens. */
+.group-ai-actions .nav-actions { flex-wrap: wrap; }
+.group-ai-actions .nav-actions .btn { flex: 1 1 160px; }

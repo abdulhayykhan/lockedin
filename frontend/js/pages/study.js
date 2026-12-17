@@ -1,5 +1,5 @@
-import { apiFetch } from "../lib/api.js?v=20261217-6";
-import { requireAuth } from "../lib/guard.js?v=20261217-6";
+import { apiFetch } from "../lib/api.js?v=20261218-1";
+import { requireAuth } from "../lib/guard.js?v=20261218-1";
 import {
   bindTopbarActions,
   createEl,
@@ -8,8 +8,8 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261217-6";
-import { renderAiBudget } from "../lib/quota.js?v=20261217-6";
+} from "../lib/ui.js?v=20261218-1";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-1";
 
 initTheme();
 bindTopbarActions();
@@ -93,7 +93,7 @@ function renderCoverage(coverage) {
       if (!c.hasMaterial) {
         children.push(
           createEl("br"),
-          createEl("a", { text: `Upload material for ${c.code}`, attrs: { href: "vault.html" } })
+          createEl("a", { text: `Upload material for ${c.code}`, attrs: { href: "/vault" } })
         );
       }
       return createEl("div", { className: "source-chip" }, children);
@@ -207,7 +207,7 @@ function renderWeakTopics(courses) {
                 createEl("a", {
                   className: "btn btn-ghost btn-small",
                   text: "Plan",
-                  attrs: { href: safeHref(t.planHref, "study.html") },
+                  attrs: { href: safeHref(t.planHref, "/study") },
                 }),
               ]),
             ])
@@ -436,7 +436,7 @@ tutorForm?.addEventListener("submit", async (e) => {
       tutorSources.replaceChildren(
         createEl("small", { className: "status-text" }, [
           "No specific vault sources matched. ",
-          createEl("a", { text: "Add material", attrs: { href: "vault.html" } }),
+          createEl("a", { text: "Add material", attrs: { href: "/vault" } }),
           " for this course and ask again.",
         ])
       );
@@ -525,6 +525,7 @@ let assistantConversationId = null;
 function llmSourceLabel(source, provider, model) {
   if (source === "own_primary_key" || source === "own_key") return `Your primary ${provider || "AI"} key${model ? `, ${model}` : ""}`;
   if (source === "own_fallback_key") return `Your fallback ${provider || "AI"} key${model ? `, ${model}` : ""}`;
+  if (source === "platform_privacy") return "lockedin platform AI, used for privacy with other students' data";
   if (source === "platform_fallback") return "lockedin fallback, your keys could not be used";
   return "lockedin platform AI";
 }

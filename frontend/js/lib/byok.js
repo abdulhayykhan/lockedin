@@ -1,5 +1,5 @@
-import { apiFetch } from "./api.js?v=20261217-6";
-import { createEl, createOption, showToast } from "./ui.js?v=20261217-6";
+import { apiFetch } from "./api.js?v=20261218-1";
+import { createEl, createOption, showToast } from "./ui.js?v=20261218-1";
 
 /**
  * "Connect your AI assistant" panel, shared by onboarding and Profile.
@@ -296,7 +296,7 @@ function draw(container, status, onboarding) {
     children.push(
       createEl("p", { className: "form-hint" }, [
         "You can also add a fallback key later in ",
-        createEl("a", { text: "Profile", attrs: { href: "profile.html#ai-assistant" } }),
+        createEl("a", { text: "Profile", attrs: { href: "/profile#ai-assistant" } }),
         ", so a second provider answers when your primary key cannot.",
       ])
     );
@@ -306,7 +306,7 @@ function draw(container, status, onboarding) {
   children.push(
     createEl("p", { className: "form-hint" }, [
       "Then chat with it in ",
-      createEl("a", { text: "Study, Personal AI assistant", attrs: { href: "study.html#assistant" } }),
+      createEl("a", { text: "Study, Personal AI assistant", attrs: { href: "/study#assistant" } }),
       ".",
     ])
   );
@@ -319,7 +319,7 @@ function bindSkip(container) {
     container.replaceChildren(
       createEl("p", { className: "status-text" }, [
         "Skipped. You can connect your AI assistant any time in ",
-        createEl("a", { text: "Profile", attrs: { href: "profile.html#ai-assistant" } }),
+        createEl("a", { text: "Profile", attrs: { href: "/profile#ai-assistant" } }),
         ". lockedin platform AI works meanwhile.",
       ])
     );
