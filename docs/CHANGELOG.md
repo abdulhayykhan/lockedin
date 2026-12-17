@@ -53,6 +53,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Extensionless page routes work: /dashboard, /vault, /calendar and every other page route now redirect to the matching page instead of returning a 404, while .html URLs keep working. The dashboard Get started checklist now counts files the student shared with their own section as section material, instead of telling the section's main contributor that nothing was shared yet.
+
 - Vault uploads work again. Firebase Cloud Storage now requires the Blaze plan, so uploaded files moved to a private Supabase Storage bucket with signed upload and download URLs issued by the backend after auth and tenant checks. The per-file cap is now 5 MB, identical files are stored once by content hash, and extracted text and search chunks remain in Firestore.
 
 - Short share link [lockedin-khi.web.app](https://lockedin-khi.web.app), an additional Firebase Hosting site redirecting to the primary app. The original share link keeps working.

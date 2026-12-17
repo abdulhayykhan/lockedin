@@ -164,7 +164,34 @@ def activation_checklist(
     """First-day next-best-action steps, done-ness from real stored data."""
     items = accessible_vault_items(db, uid=uid, profile=profile)
     own_items = [item for item in items if item.get("uid") == uid]
-    shared_items = [item for item in items if item.get("uid") != uid]
+    # Section material is everything shared with the student's section or
+    # university that they can see, including files they shared themselves.
+    # Counting only classmates' files told the section's main contributor
+    # "Nothing shared yet" while their own shared files filled the section.
+    shared_items = [
+        item for item in items if item.get("visibility") in SHARED_VISIBILITIES
+    ]
+    classmate_shared = [item for item in shared_items if item.get("uid") != uid]
+    own_shared = [item for item in shared_items if item.get("uid") == uid]
+    if classmate_shared and own_shared:
+        section_detail = (
+            f"{len(shared_items)} shared item(s) are ready to study from, "
+            f"including {len(own_shared)} you shared with your section."
+        )
+    elif own_shared:
+        section_detail = (
+            f"{len(own_shared)} item(s) you shared are ready for your section "
+            "to study from."
+        )
+    elif classmate_shared:
+        section_detail = (
+            f"{len(classmate_shared)} shared item(s) from classmates are ready "
+            "to study from."
+        )
+    else:
+        section_detail = (
+            "Nothing shared yet. Add the first file and your section can build on it."
+        )
 
     study_runs = [
         snap.to_dict() or {}
@@ -183,11 +210,7 @@ def activation_checklist(
         {
             "id": "section-material",
             "label": "Check your section material",
-            "detail": (
-                f"{len(shared_items)} shared item(s) from classmates are ready to study from."
-                if shared_items
-                else "Nothing shared yet. Add the first file and your section can build on it."
-            ),
+            "detail": section_detail,
             "done": bool(shared_items),
             "href": "section.html",
             "actionLabel": "Open section material",

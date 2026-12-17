@@ -75,6 +75,24 @@ def test_activation_checklist_progress_from_real_data(client, db):
     assert body["emailDeadlineReminders"] is False
 
 
+def test_activation_counts_own_section_shared_material(client, db):
+    # Regression: the section's main contributor saw "Nothing shared yet"
+    # because only classmates' shared files counted.
+    _section(db)
+    for index in range(3):
+        _vault_item(
+            db, f"own-shared-{index}", uid="alice", visibility="section",
+            section_id="BSCS-3A-CS2001",
+        )
+    _vault_item(db, "own-private", uid="alice", visibility="private")
+    body = client.get("/api/dashboard/activation", headers=auth("alice")).json()
+    steps = {s["id"]: s for s in body["steps"]}
+    assert steps["section-material"]["done"] is True
+    assert "3 item(s) you shared" in steps["section-material"]["detail"]
+    assert "Nothing shared yet" not in steps["section-material"]["detail"]
+    assert body["counts"] == {"ownItems": 4, "sharedItems": 3, "deadlines": 0}
+
+
 def test_activation_empty_state_next_action_is_add_material(client, db):
     _section(db)
     # Another tenant's shared item must not count as section material.
