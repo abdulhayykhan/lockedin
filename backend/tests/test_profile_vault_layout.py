@@ -17,11 +17,21 @@ def test_profile_academic_form_closed_and_prefilled_early():
     assert "semesterSelect?.addEventListener" in js
 
 
-def test_unversioned_js_css_revalidate():
+def test_versioned_js_css_cached_immutable():
+    """Every JS/CSS URL is versioned (?v=), including module imports, so the
+    CDN/browser may cache them immutably; a version bump is a new URL."""
+    import re
+
     config = json.loads((ROOT / "vercel.json").read_text())
     headers = {h["source"]: h["headers"][0]["value"] for h in config["headers"]}
-    assert "no-cache" in headers["/js/:path*"]
-    assert "no-cache" in headers["/css/:path*"]
+    assert "immutable" in headers["/js/:path*"]
+    assert "immutable" in headers["/css/:path*"]
+    unversioned = []
+    for js_path in (ROOT / "frontend/js").rglob("*.js"):
+        for ref in re.findall(r'(?:from\s+|import\s*\(\s*)"(\.{1,2}/[^"]+\.js[^"]*)"', js_path.read_text()):
+            if "?v=" not in ref:
+                unversioned.append(f"{js_path.name}: {ref}")
+    assert unversioned == []
 
 
 def test_vault_search_inside_content_column_before_items():

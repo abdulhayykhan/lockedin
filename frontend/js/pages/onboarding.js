@@ -1,5 +1,5 @@
-import { apiFetch } from "../lib/api.js";
-import { requireAuth } from "../lib/guard.js";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261217-4";
+import { requireAuth } from "../lib/guard.js?v=20261217-4";
 import {
   bindTopbarActions,
   createEl,
@@ -7,10 +7,10 @@ import {
   initTheme,
   reportAsyncError,
   showToast,
-} from "../lib/ui.js";
-import { pendingInvitePath } from "../lib/invite.js";
-import { createSectionPicker } from "../lib/section-picker.js";
-import { renderByokPanel } from "../lib/byok.js";
+} from "../lib/ui.js?v=20261217-4";
+import { pendingInvitePath } from "../lib/invite.js?v=20261217-4";
+import { createSectionPicker } from "../lib/section-picker.js?v=20261217-4";
+import { renderByokPanel } from "../lib/byok.js?v=20261217-4";
 
 initTheme();
 bindTopbarActions();
@@ -74,7 +74,7 @@ async function init() {
     });
     uniBadge.textContent = `${uniInfo.uniName} (${uniInfo.domain})`;
 
-    const catalog = await apiFetch(`/api/tenants/${encodeURIComponent(uniInfo.uniId)}/catalog`);
+    const catalog = await cachedApiFetch(`/api/tenants/${encodeURIComponent(uniInfo.uniId)}/catalog`);
     const degrees = catalog.university?.degrees || ["BSCS", "BSSE", "BSAI"];
     degreeSelect.replaceChildren(...degrees.map((d) => createOption(d, d)));
 

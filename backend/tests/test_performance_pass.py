@@ -53,3 +53,32 @@ def test_gzip_middleware_compresses_large_json(client, db):
     )
     assert res.status_code == 200
     assert res.headers.get("content-encoding") == "gzip"
+
+
+def test_profile_me_returns_allowlisted_own_profile(client, db):
+    res = client.get("/api/profile/me", headers=auth("alice"))
+    assert res.status_code == 200
+    profile = res.json()["profile"]
+    assert profile["uniId"] == UNI and profile["onboarded"] is True
+    assert "passwordHash" not in profile and "otp" not in profile
+
+
+def test_profile_me_null_before_onboarding(client, db):
+    res = client.get("/api/profile/me", headers=auth("new-student"))
+    assert res.status_code == 200 and res.json() == {"profile": None}
+
+
+def test_dashboard_bootstrap_aggregates_panels(client, db):
+    res = client.get("/api/dashboard/bootstrap", headers=auth("alice"))
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {"deadlines", "plan", "notifications", "activation", "weakTopics", "rollover"}
+    assert "deadlines" in body["deadlines"] and "plan" in body["plan"]
+
+
+def test_frontend_does_not_download_firestore_sdk():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "frontend/js"
+    for js_path in root.rglob("*.js"):
+        assert "firebase-firestore" not in js_path.read_text(), js_path

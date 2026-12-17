@@ -1,5 +1,5 @@
-import { apiFetch } from "../lib/api.js";
-import { requireAuth } from "../lib/guard.js";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261217-4";
+import { requireAuth } from "../lib/guard.js?v=20261217-4";
 import {
   bindTopbarActions,
   createEl,
@@ -8,9 +8,9 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js";
-import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js";
-import { renderByokPanel } from "../lib/byok.js";
+} from "../lib/ui.js?v=20261217-4";
+import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261217-4";
+import { renderByokPanel } from "../lib/byok.js?v=20261217-4";
 
 initTheme();
 bindTopbarActions();
@@ -673,11 +673,16 @@ async function init() {
     } catch (err) { showToast(err.message, "error"); }
   });
 
-  const [, admin] = await Promise.all([
-    Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]),
-    apiFetch("/api/admin/overview").catch(() => null), // non-admins get 403: card stays hidden
-  ]);
-  if (admin) document.getElementById("admin-card").hidden = false;
+  // Secondary panels load when the browser is idle so the profile itself
+  // is interactive first; each panel already shows its own loading state.
+  const loadSecondary = () => {
+    Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]);
+    apiFetch("/api/admin/overview")
+      .then((admin) => { if (admin) document.getElementById("admin-card").hidden = false; })
+      .catch(() => null); // non-admins get 403: card stays hidden
+  };
+  if ("requestIdleCallback" in window) requestIdleCallback(loadSecondary, { timeout: 1500 });
+  else setTimeout(loadSecondary, 300);
 }
 
 function prefillAcademic(profile) {
@@ -709,7 +714,7 @@ async function initAcademic(profile) {
   // empty degree or semester 1 while the catalog loads, and cannot be saved
   // with wrong defaults if the catalog request fails.
   prefillAcademic(profile);
-  const catalog = await apiFetch(`/api/tenants/${encodeURIComponent(profile.uniId)}/catalog`);
+  const catalog = await cachedApiFetch(`/api/tenants/${encodeURIComponent(profile.uniId)}/catalog`);
   const degrees = catalog.university?.degrees || [profile.degree];
   degreeSelect.replaceChildren(...degrees.map((d) => createOption(d, d)));
   degreeSelect.value = degrees.includes(profile.degree) ? profile.degree : degrees[0];

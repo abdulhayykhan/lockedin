@@ -24,6 +24,11 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Changed
+
+- Performance pass: pages no longer download the Firestore JS SDK (profile loads through the API), dashboard first load is one aggregated request instead of six, versioned JS and CSS are cached immutably, the university catalog is cached for the session, and Profile secondary panels load when the browser is idle.
+
+
 ### Removed
 
 - Self-service account deletion: Profile no longer shows a Delete my account control and the account deletion route is gone. **Download my data** export stays in Profile. Account and data deletion is requested through the Privacy policy contact and handled manually during the pilot; legal review of Privacy and Terms remains pending.

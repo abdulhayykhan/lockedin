@@ -277,6 +277,31 @@ async def complete_onboarding(
     )
 
 
+PROFILE_ME_FIELDS = (
+    "name", "email", "uniId", "uniName", "degree", "semester", "sectionName",
+    "sectionIds", "courses", "role", "skills", "onboarded", "createdAt",
+)
+
+
+@router.get("/profile/me")
+async def get_my_profile(
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    """Return the signed-in student's own profile fields.
+
+    Replaces the browser reading users/{uid} through the Firestore JS SDK,
+    so pages no longer download that SDK just to load the profile. Only an
+    allowlist of fields the client uses is returned; a student who has not
+    onboarded yet gets {"profile": None} instead of an error.
+    """
+    snap = db.collection("users").document(user.uid).get()
+    data = snap.to_dict() if snap.exists else None
+    if not data:
+        return {"profile": None}
+    return {"profile": {k: data.get(k) for k in PROFILE_ME_FIELDS if k in data}}
+
+
 @router.patch("/profile/academic", response_model=AcademicUpdateResponse, dependencies=[Depends(write_rate_limit("academic-update", 30, 3600))])
 async def update_academic_profile(
     payload: AcademicUpdateRequest,

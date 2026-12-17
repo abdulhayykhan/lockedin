@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js";
-import { requireAuth } from "../lib/guard.js";
-import { deadlineRowElement } from "../lib/format.js";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js";
+import { apiFetch } from "../lib/api.js?v=20261217-4";
+import { requireAuth } from "../lib/guard.js?v=20261217-4";
+import { deadlineRowElement } from "../lib/format.js?v=20261217-4";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261217-4";
 
 initTheme();
 bindTopbarActions();
@@ -59,23 +59,19 @@ async function init() {
   );
 
   try {
-    const settled = await Promise.allSettled([
-      apiFetch("/api/tracker/deadlines"),
-      apiFetch("/api/tracker/plan"),
-      apiFetch("/api/tracker/notifications"),
-      apiFetch("/api/dashboard/activation"),
-      apiFetch("/api/study/weak-topics"),
-      apiFetch("/api/rollover/status"),
-    ]);
-    const value = (i, fallback) => (settled[i].status === "fulfilled" ? settled[i].value : fallback);
-    const dlRes = value(0, { deadlines: [], conflicts: [], clashWarnings: [] });
-    const planRes = value(1, { plan: { tasks: [] } });
-    const notifRes = value(2, { notifications: [] });
-    const activationRes = value(3, null);
-    const weakRes = value(4, { courses: [] });
-    const rollover = value(5, null);
-    if (settled[5].status === "rejected") {
-      showToast(`Could not check semester rollover: ${settled[5].reason?.message || "request failed"}`, "error");
+    // One aggregated request instead of six: the server runs the same
+    // handlers in parallel and isolates per-panel errors.
+    const boot = await apiFetch("/api/dashboard/bootstrap").catch(() => ({}));
+    const panel = (value, fallback) =>
+      value && !value.error ? value : fallback;
+    const dlRes = panel(boot.deadlines, { deadlines: [], conflicts: [], clashWarnings: [] });
+    const planRes = panel(boot.plan, { plan: { tasks: [] } });
+    const notifRes = panel(boot.notifications, { notifications: [] });
+    const activationRes = panel(boot.activation, null);
+    const weakRes = panel(boot.weakTopics, { courses: [] });
+    const rollover = panel(boot.rollover, null);
+    if (boot.rollover?.error) {
+      showToast(`Could not check semester rollover: ${boot.rollover.error}`, "error");
     }
     if (rollover?.promptSuggested) {
       const snoozeBtn = createEl("button", {

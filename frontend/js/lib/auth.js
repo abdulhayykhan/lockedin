@@ -7,9 +7,8 @@ import {
   signInWithEmailLink,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
-import { auth, db } from "./firebase.js";
-import { ApiError, apiFetch } from "./api.js";
+import { auth } from "./firebase.js?v=20261217-4";
+import { ApiError, apiFetch } from "./api.js?v=20261217-4";
 
 const EMAIL_STORAGE_KEY = "lockedin_email_for_signin";
 
@@ -157,15 +156,27 @@ export function waitForAuthState() {
 }
 
 /**
- * Load the user's Firestore profile document from `users/{uid}`.
+ * Load the signed-in student's profile from the API.
  * @param {string} uid
  */
+let profileMemo = null;
+
 export async function getUserProfile(uid) {
-  const snap = await getDoc(doc(db, "users", uid));
-  return snap.exists() ? snap.data() : null;
+  // One profile fetch per page load, shared by guard and page code. Served
+  // by the API so the browser never downloads the Firestore JS SDK.
+  if (profileMemo && profileMemo.uid === uid) return profileMemo.promise;
+  const promise = apiFetch("/api/profile/me")
+    .then((data) => data.profile || null)
+    .catch((err) => {
+      profileMemo = null;
+      throw err;
+    });
+  profileMemo = { uid, promise };
+  return promise;
 }
 
 export async function signOutUser() {
+  profileMemo = null;
   // A parked group invite belongs to the signed-in session; never carry it
   // into the next account that signs in on this device.
   try {

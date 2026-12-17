@@ -1,5 +1,5 @@
-import { apiFetch } from "./api.js";
-import { createEl, createOption, showToast } from "./ui.js";
+import { apiFetch } from "./api.js?v=20261217-4";
+import { createEl, createOption, showToast } from "./ui.js?v=20261217-4";
 
 /**
  * "Connect your AI assistant" panel, shared by onboarding and Profile.

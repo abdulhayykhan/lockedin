@@ -1,4 +1,4 @@
-import { API_BASE_URL, auth } from "./firebase.js";
+import { API_BASE_URL, auth } from "./firebase.js?v=20261217-4";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.
@@ -130,4 +130,24 @@ function errorMessage(text, status) {
     // Not JSON: fall through.
   }
   return text || `Request failed (HTTP ${status})`;
+}
+
+/**
+ * GET with a short sessionStorage cache for slow-changing reference data
+ * (university catalog). Never use for personal or mutable data.
+ */
+export async function cachedApiFetch(path, ttlMs = 10 * 60 * 1000) {
+  const key = `lockedin_cache:${path}`;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (raw) {
+      const { at, data } = JSON.parse(raw);
+      if (Date.now() - at < ttlMs) return data;
+    }
+  } catch { /* storage unavailable: fall through to network */ }
+  const data = await apiFetch(path);
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data }));
+  } catch { /* quota: caching is best-effort */ }
+  return data;
 }
