@@ -57,7 +57,7 @@ async def submit_feedback(
     if not email_auth.smtp_is_configured(settings):
         email_error = "smtp_not_configured"
     else:
-        day = email_auth.reserve_global_email(db, settings)
+        day = email_auth.reserve_global_email(db, settings, category="other")
         if day is None:
             email_error = "email_quota_paused"
         else:
@@ -65,7 +65,7 @@ async def submit_feedback(
                 await email_auth.send_feedback_email(settings, record)
                 email_sent = True
             except Exception:
-                email_auth.release_global_email(db, settings, day)
+                email_auth.release_global_email(db, settings, day, category="other")
                 email_error = "email_delivery_failed"
     ref.update({"emailStatus": "sent" if email_sent else "failed", "emailError": email_error})
     return {

@@ -136,8 +136,11 @@ def test_cron_pagination_cursor_and_job_runs(client, db, tracker_setup, monkeypa
         seen.append(body)
         if not body["hasMore"]:
             break
-    assert seen[0]["processedUsers"] == 2 and seen[0]["hasMore"] is True
-    assert seen[0]["nextCursor"] == "bob"
+    # One scheduled run loops through every page (page size 2, 5 users),
+    # so a single call processes everyone instead of 2 students per day.
+    assert len(seen) == 1
+    assert seen[0]["processedUsers"] == 5 and seen[0]["hasMore"] is False
+    assert seen[0]["pagesProcessed"] == 3
     assert seen[-1]["status"] == "completed"
     assert seen[-1]["nextCursor"] is None
     total = sum(b["processedUsers"] for b in seen)
@@ -239,7 +242,7 @@ def test_confirm_and_resolve_mark_stale_without_llm(client, db, tracker_setup):
     assert db.all("plans")["bob"]["stale"] is True
 
 
-def test_lazy_rebuild_timeout_returns_stale_then_completes(
+def test_lazy_rebuild_timeout_returns_stale_then_retries_next_fetch(
     client, db, tracker_setup, monkeypatch
 ):
     from app.agents import planner
@@ -261,14 +264,14 @@ def test_lazy_rebuild_timeout_returns_stale_then_completes(
     plan = client.get("/api/tracker/plan", headers=auth("bob")).json()["plan"]
     assert time.monotonic() - started < 1.0
     assert plan["stale"] is True
-    # Background rebuild lands; next fetch is fresh with no new call.
-    deadline = time.monotonic() + 4
-    while time.monotonic() < deadline:
-        if not db.all("plans")["bob"].get("stale"):
-            break
-        time.sleep(0.1)
-    assert db.all("plans")["bob"]["stale"] is False
+    # No background thread: the timed-out rebuild is cancelled and the
+    # plan stays stale. The next fetch retries synchronously and, with
+    # a workable timeout, lands the fresh plan.
+    time.sleep(1.5)
+    assert db.all("plans")["bob"]["stale"] is True
+    monkeypatch.setattr(get_settings(), "lazy_plan_rebuild_timeout_seconds", 5)
     plan = client.get("/api/tracker/plan", headers=auth("bob")).json()["plan"]
+    assert plan["stale"] is False
     assert plan["summary"] == "Slow plan"
 
 

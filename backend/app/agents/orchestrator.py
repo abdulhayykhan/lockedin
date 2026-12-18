@@ -637,11 +637,13 @@ async def ingest_vault_item(
                 ) if p
             ).strip()
             try:
-                media_parts = None
-                if not (text or "").strip():
-                    from app.services.vault_store import moderation_media_parts
+                # Always inspect the file itself, not only when text
+                # extraction came up empty: a text layer must not hide
+                # embedded media, and a file with no checkable text
+                # stays private.
+                from app.services.vault_store import moderation_media_parts
 
-                    media_parts = moderation_media_parts(item, raw=raw or None)
+                media_parts = moderation_media_parts(item, raw=raw or None)
                 await moderation.enforce_moderation(
                     db, uid=user.uid, uni_id=uni_id,
                     text=share_text or (item.get("title") or "Shared vault item"),

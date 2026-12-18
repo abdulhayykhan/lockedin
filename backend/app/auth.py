@@ -69,7 +69,7 @@ def _cached_auth(token: str):
 
 # Waitlisted students (university not live, not onboarded) may only reach
 # these endpoints; everything else is blocked server-side.
-WAITLIST_ALLOWED_PATHS = {"/api/profile/me", "/api/waitlist/status"}
+WAITLIST_ALLOWED_PATHS = {"/api/profile/me", "/api/waitlist/status", "/api/waitlist/join"}
 
 
 def _enforce_waitlist(request, *, uid, email, role, profile):

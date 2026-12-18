@@ -342,14 +342,14 @@ async def _notify_waitlist(db: Any, uni_id: str) -> dict[str, Any]:
         if not email_auth.smtp_is_configured(settings):
             paused += 1
             continue
-        day = email_auth.reserve_global_email(db, settings)
+        day = email_auth.reserve_global_email(db, settings, category="other")
         if day is None:
             paused += 1
             continue
         try:
             await email_auth.send_waitlist_launch_email(settings, record)
         except Exception as exc:  # noqa: BLE001 - recorded for retry
-            email_auth.release_global_email(db, settings, day)
+            email_auth.release_global_email(db, settings, day, category="other")
             db.collection(waitlist_service.WAITLIST).document(doc_id).update(
                 {"status": "notify_failed", "notifyError": str(exc)[:300], "updatedAt": utc_now()}
             )

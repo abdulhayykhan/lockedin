@@ -32,7 +32,7 @@ def test_feedback_stored_and_emailed(client, db, monkeypatch):
         sent.update(record)
 
     monkeypatch.setattr(feedback_router.email_auth, "smtp_is_configured", lambda settings: True)
-    monkeypatch.setattr(feedback_router.email_auth, "reserve_global_email", lambda db, settings: "2026-12-18")
+    monkeypatch.setattr(feedback_router.email_auth, "reserve_global_email", lambda db, settings, category="reminder": "2026-12-18")
     monkeypatch.setattr(feedback_router.email_auth, "send_feedback_email", fake_send)
     res = client.post("/api/feedback", headers=auth(uid), json={
         "type": "suggestion", "message": "Add timetable import", "page": "/profile",

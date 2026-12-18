@@ -1,6 +1,7 @@
 """Authentication routes for 6-digit university email OTP verification."""
 
 import ipaddress
+import logging
 import secrets
 from typing import Any
 
@@ -16,7 +17,16 @@ from app.models.auth import (
     VerifyCodeResponse,
 )
 from app.routers.tenants import resolve_university_by_email
-from app.services.email_auth import issue_email_otp, verify_email_otp
+from app.services import waitlist as waitlist_service
+from app.services.email_auth import (
+    issue_email_otp,
+    turnstile_secret,
+    turnstile_site_key,
+    verify_email_otp,
+    verify_turnstile,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -92,6 +102,41 @@ def _extract_client_ip(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
+@router.get("/config")
+async def auth_config() -> dict[str, Any]:
+    """Public sign-in config for the login page.
+
+    Only the Turnstile site key is exposed, and only when the
+    operator configured one. With no site key the login page renders
+    no widget and sign-in behaves exactly as before. The secret key
+    never leaves the server.
+    """
+    settings = get_settings()
+    site_key = turnstile_site_key(settings)
+    return {
+        "turnstileSiteKey": site_key or None,
+        "turnstileEnabled": bool(site_key and turnstile_secret(settings)),
+    }
+
+
+async def _turnstile_token(request: Request) -> str:
+    """Turnstile token from the send-code body, if the client sent one.
+
+    Read from the raw JSON so the request model stays unchanged for
+    clients that send no token (the common case when Turnstile is
+    not configured).
+    """
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001 - body already validated by FastAPI
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    return str(
+        body.get("turnstileToken") or body.get("cf-turnstile-response") or ""
+    )
+
+
 @router.post("/send-code", response_model=SendCodeResponse)
 async def send_verification_code(
     payload: SendCodeRequest,
@@ -99,14 +144,19 @@ async def send_verification_code(
     db: Any = Depends(get_db),
 ) -> SendCodeResponse:
     """Validate university email domain and email a single-use 6-digit sign-in code."""
-    uni = resolve_university_by_email(db, payload.email)
     settings = get_settings()
+    client_ip = _extract_client_ip(request)
+    # No-op unless TURNSTILE_SECRET_KEY is set. Checked before the
+    # university lookup so bots cannot use this route to probe which
+    # domains are supported.
+    await verify_turnstile(await _turnstile_token(request), client_ip, settings)
+    uni = resolve_university_by_email(db, payload.email)
     ttl = await issue_email_otp(
         db,
         settings,
         payload.email,
         uni,
-        client_ip=_extract_client_ip(request),
+        client_ip=client_ip,
     )
     return SendCodeResponse(
         sent=True,
@@ -138,6 +188,19 @@ async def verify_verification_code(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Verified your code, but could not start your session. Please try again.",
         ) from exc
+
+    # Sign-in is the write path for the waitlist: a verified student
+    # at a campus that is not live gets their record here, so status
+    # reads never have to create it. A failure here must not undo a
+    # completed sign-in; POST /api/waitlist/join can repair it.
+    try:
+        snap = db.collection("users").document(uid).get()
+        profile = (snap.to_dict() or {}) if snap.exists else {}
+        waitlist_service.ensure_waitlist_record(
+            db, uid=uid, email=payload.email, profile=profile
+        )
+    except Exception:  # noqa: BLE001 - sign-in already succeeded
+        logger.exception("Could not ensure waitlist record on sign-in for %s", uid)
 
     return VerifyCodeResponse(
         customToken=custom_token,

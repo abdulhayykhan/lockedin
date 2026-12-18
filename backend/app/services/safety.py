@@ -9,7 +9,10 @@ grant themselves either: onboarding preserves an existing role and profile
 updates cannot set one.
 """
 
+import hashlib
 import os
+import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -473,3 +476,233 @@ def process_push_outbox(db, *, limit=50):
         else:
             skipped += 1
     return {"sent": sent, "skipped": skipped}
+
+
+# ------------------------------------------------------- chat prefilter
+#
+# Deterministic first pass for chat-like text, plus sampling of clean
+# established chat into LLM moderation. A flag here only routes text
+# to the LLM, which makes the real decision, so the term lists favour
+# recall over precision.
+#
+# Honest trade-off: most clean chat from an established sender still
+# skips the LLM entirely, because checking every message would spend
+# the shared moderation budget on ordinary conversation and add
+# latency to every send. The deterministic lists catch known abuse
+# terms, including Urdu-script spellings and spaced-out spellings,
+# and a small deterministic sample of the remaining clean messages
+# still gets the LLM check. That sample is an audit and a deterrent,
+# not a guarantee: an abusive message that matches no term and is
+# not sampled will be delivered, and reports plus blocking remain
+# the backstop. Raise MODERATION_CLEAN_SAMPLE_PERCENT if the
+# moderation budget allows it.
+
+
+# Urdu-script abuse terms. Roman Urdu equivalents already live in the
+# moderation agent list; these cover students typing in Urdu script.
+_URDU_FLAGGED_TERMS = (
+    "مادرچود", "مادر چود", "بہن چود", "بہنچود", "چوتیا", "حرامی",
+    "گانڈو", "رنڈی", "کنجر", "کمینہ", "کمینے", "ذلیل", "لعنت",
+    "بے غیرت", "بے شرم", "کتا", "کتے", "کتیا", "سور", "حرام زادہ",
+    "حرامزادہ", "خود کو مار ڈالو", "خودکشی کر لو", "مر جاؤ", "مر جا",
+    "میں تمہیں مار دوں گا", "میں تمہیں مار دوں گی", "تمہیں مار دوں گا",
+    "ننگی تصویریں", "ننگی تصویر بھیجو", "سیکس چیٹ",
+)
+_URDU_SCAM_TERMS = (
+    "پیسے کماؤ", "آن لائن کمائی", "ڈبل پیسے", "مفت ریچارج",
+    "اپنا او ٹی پی بھیجو", "او ٹی پی بھیجو", "پاس ورڈ بھیجو",
+    "روزانہ منافع", "گارنٹی شدہ منافع", "سرمایہ کاری سے منافع",
+)
+# Latin-script terms mirrored here so spaced-out detection has the
+# same vocabulary as the moderation agent prefilter.
+_LATIN_FLAGGED_TERMS = (
+    "fuck", "shit", "bitch", "bastard", "asshole", "dick", "pussy",
+    "whore", "slut", "retard", "chutiya", "madarchod", "bhenchod",
+    "harami", "gaandu", "randi", "kanjar", "kill yourself", "kys",
+    "send nudes", "nude pics", "sex chat",
+)
+_LATIN_SCAM_TERMS = (
+    "earn money online", "double your money", "free recharge",
+    "paisa kamao", "send your otp", "share your otp",
+    "share your password", "guaranteed profit", "daily profit",
+)
+
+_LEET = str.maketrans(
+    {"0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "@": "a", "$": "s"}
+)
+# Arabic-script letter variants students may type on different
+# keyboards, folded to the Urdu forms used in the term lists.
+_ARABIC_FOLD = str.maketrans(
+    {
+        "ي": "ی",  # Arabic yeh to Urdu yeh
+        "ك": "ک",  # Arabic kaf to Urdu kaf
+        "ة": "ہ",  # teh marbuta to heh goal
+        "ؤ": "و",
+        "إ": "ا",
+        "أ": "ا",
+        "آ": "ا",
+        "ٰ": "",
+        "ـ": "",  # tatweel
+        "‌": " ",  # zero width non-joiner
+        "‍": "",  # zero width joiner
+    }
+)
+_DIACRITICS_RE = re.compile(r"[ً-ٰٟ]")
+_SEPARATORS_RE = re.compile(r"[\s.\-_*~|/\\]+")
+
+
+def _normalize_chat_text(text: str) -> str:
+    normalized = unicodedata.normalize("NFC", text or "")
+    normalized = _DIACRITICS_RE.sub("", normalized.translate(_ARABIC_FOLD))
+    lowered = normalized.lower().translate(_LEET)
+    # Collapse stretched letters (fuuuck) so term matching still hits.
+    return re.sub(r"(.)\1{2,}", r"\1\1", lowered)
+
+
+def _squeezed(text: str) -> str:
+    return re.sub(r"(.)\1+", r"\1", text)
+
+
+def _contains_chat_term(normalized: str, terms: tuple[str, ...]) -> bool:
+    squeezed = _squeezed(normalized)
+    for term in terms:
+        folded = _normalize_chat_text(term)
+        if re.search(r"(?<!\w)" + re.escape(folded) + r"(?!\w)", normalized):
+            return True
+        if re.search(
+            r"(?<!\w)" + re.escape(_squeezed(folded)) + r"(?!\w)", squeezed
+        ):
+            return True
+    return False
+
+
+def _despaced(text: str) -> str:
+    """Join spaced-out spellings: 'f u c k', 'f.u.c.k', 'f-u-c-k'.
+
+    Runs of single-character tokens separated by spaces or
+    punctuation are joined into one token. Ordinary words are left
+    alone, so normal sentences keep their word boundaries.
+    """
+    tokens = _SEPARATORS_RE.split(text)
+    out: list[str] = []
+    run: list[str] = []
+
+    def flush() -> None:
+        if len(run) >= 3:
+            out.append("".join(run))
+        else:
+            out.extend(run)
+        run.clear()
+
+    for token in tokens:
+        if len(token) == 1:
+            run.append(token)
+        else:
+            flush()
+            if token:
+                out.append(token)
+    flush()
+    return " ".join(out)
+
+
+def chat_prefilter_flags(text: str) -> list[str]:
+    """Deterministic abuse and scam flags for chat-like text.
+
+    Covers Urdu-script terms and spaced-out spellings in both
+    scripts. Empty means no known term matched; it does not mean the
+    message is safe, which is why clean established chat is also
+    sampled into LLM moderation (see should_sample_clean_chat).
+    """
+    normalized = _normalize_chat_text(text)
+    despaced = _despaced(normalized)
+    flags: list[str] = []
+    if _contains_chat_term(normalized, _URDU_FLAGGED_TERMS) or _contains_chat_term(
+        despaced, _LATIN_FLAGGED_TERMS + _URDU_FLAGGED_TERMS
+    ):
+        flags.append("flagged_term")
+    if _contains_chat_term(normalized, _URDU_SCAM_TERMS) or _contains_chat_term(
+        despaced, _LATIN_SCAM_TERMS + _URDU_SCAM_TERMS
+    ):
+        flags.append("scam_term")
+    return sorted(set(flags))
+
+
+def clean_chat_sample_percent() -> float:
+    """Share of clean established chat sampled into LLM moderation."""
+    raw = os.environ.get("MODERATION_CLEAN_SAMPLE_PERCENT", "").strip()
+    if not raw:
+        return 5.0
+    try:
+        value = float(raw)
+    except ValueError:
+        return 5.0
+    return max(0.0, min(value, 100.0))
+
+
+def moderation_sample_selected(
+    uid: str,
+    text: str,
+    context: str = "",
+    *,
+    rate_percent: Optional[float] = None,
+) -> bool:
+    """Deterministic hash sampling for one clean chat message.
+
+    The same sender, context and message always make the same
+    decision, so retries and duplicate sends do not flip between
+    checked and unchecked, and no per-message state is stored.
+    """
+    rate = clean_chat_sample_percent() if rate_percent is None else rate_percent
+    rate = max(0.0, min(float(rate), 100.0))
+    if rate <= 0:
+        return False
+    if rate >= 100:
+        return True
+    digest = hashlib.sha256(
+        f"{uid}\0{context}\0{_normalize_chat_text(text)}".encode("utf-8")
+    ).digest()
+    bucket = int.from_bytes(digest[:8], "big") % 10000
+    return bucket < rate * 100
+
+
+def should_sample_clean_chat(
+    uid: str,
+    text: str,
+    context: str = "",
+    *,
+    established: bool = True,
+    flags: Optional[list[str]] = None,
+) -> bool:
+    """True when clean established chat should still get the LLM check.
+
+    Flagged text and new senders already go to the LLM on their own
+    path, so sampling only applies to the messages the prefilter
+    would otherwise allow unchecked.
+    """
+    if not established or flags:
+        return False
+    return moderation_sample_selected(uid, text, context)
+
+
+def chat_moderation_route(
+    uid: str,
+    text: str,
+    context: str = "",
+    *,
+    established: bool = True,
+    extra_flags: Optional[list[str]] = None,
+) -> tuple[str, list[str]]:
+    """Route one chat message: 'llm' or 'allow_prefilter', with flags.
+
+    Convenience for the moderation agent wiring: flagged text, new
+    senders, and the sampled share of clean established chat go to
+    the LLM; the rest is allowed by the deterministic prefilter.
+    """
+    flags = sorted(set(chat_prefilter_flags(text)) | set(extra_flags or []))
+    if not established:
+        flags = sorted(set(flags) | {"new_sender"})
+    if flags:
+        return "llm", flags
+    if should_sample_clean_chat(uid, text, context, established=established):
+        return "llm", ["clean_sample"]
+    return "allow_prefilter", []

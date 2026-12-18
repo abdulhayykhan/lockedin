@@ -11,7 +11,6 @@ from app.auth import CurrentUser, get_current_user, get_db
 from app.services.vault_store import (
     VAULT,
     filed_in_label,
-    has_extracted_text,
     item_share_text,
     load_profile,
     moderation_media_parts,
@@ -127,9 +126,10 @@ async def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str,
                     status_code=status.HTTP_409_CONFLICT,
                     detail="You are no longer in that section, so this cannot be re-shared there. Share it again from the Vault.",
                 )
-        media_parts = None
-        if not has_extracted_text(db, uid, undo["itemId"], data):
-            media_parts = moderation_media_parts(data)
+        # Always inspect the file itself, not only when text extraction
+        # came up empty: a text layer must not hide embedded media, and
+        # a file with no checkable text stays private.
+        media_parts = moderation_media_parts(data)
         await moderation.enforce_moderation(
             db, uid=uid, uni_id=profile["uniId"],
             text=item_share_text(db, uid, undo["itemId"], data) or (data.get("title") or "Shared vault item"),

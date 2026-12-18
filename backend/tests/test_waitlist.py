@@ -20,10 +20,10 @@ def test_waitlist_record_idempotent_and_returning(db):
     _opening(db)
     from app.services import waitlist
 
-    first = waitlist.waitlist_state(db, uid="new1", email="new1@nu.edu.pk", profile={})
+    first = waitlist.waitlist_state(db, uid="new1", email="new1@nu.edu.pk", profile={}, create=True)
     assert first["waitlisted"] is True and first["alreadyJoined"] is False
     assert first["uniId"] == UNI
-    second = waitlist.waitlist_state(db, uid="new1", email="new1@nu.edu.pk", profile={})
+    second = waitlist.waitlist_state(db, uid="new1", email="new1@nu.edu.pk", profile={}, create=True)
     assert second["alreadyJoined"] is True
     assert second["joinedAt"] == first["joinedAt"]
     assert len(db.all("waitlist")) == 1
@@ -51,8 +51,14 @@ def test_profile_me_and_status_show_waitlist(client, db):
     assert profile["waitlisted"] is True and profile["onboarded"] is False
     assert profile["waitlist"]["uniName"]
 
+    # GETs never write: no record exists until sign-in or an explicit join.
     res = client.get("/api/waitlist/status", headers=auth("waiter"))
     assert res.status_code == 200, res.text
+    assert res.json()["alreadyJoined"] is False
+    assert db.all("waitlist") == {}
+    res = client.post("/api/waitlist/join", headers=auth("waiter"))
+    assert res.status_code == 200, res.text
+    res = client.get("/api/waitlist/status", headers=auth("waiter"))
     assert res.json()["alreadyJoined"] is True
 
 
@@ -61,6 +67,8 @@ def test_onboarding_blocked_for_non_live_university(client, db):
     db.collection("users").document("waiter").set(
         {"uid": "waiter", "email": "waiter@nu.edu.pk", "uniId": UNI, "onboarded": False}
     )
+    # Sign-in (or the explicit join) creates the record; onboarding stays blocked.
+    assert client.post("/api/waitlist/join", headers=auth("waiter")).status_code == 200
     res = client.post("/api/onboarding/complete", headers=auth("waiter"), json={
         "name": "Waiter", "degree": "BSCS", "semester": 1, "sectionName": "A",
         "courseIds": [], "customCourses": [], "skills": [], "interests": [],
@@ -103,7 +111,7 @@ def test_admin_waitlist_counts_and_launch_email(client, db, monkeypatch):
     from app.routers import admin as admin_router
     from app.services import waitlist
 
-    waitlist.waitlist_state(db, uid="waiter", email="waiter@nu.edu.pk", profile={})
+    waitlist.waitlist_state(db, uid="waiter", email="waiter@nu.edu.pk", profile={}, create=True)
     db.collection("users").document("admin").set(
         {"uid": "admin", "email": "admin@nu.edu.pk", "uniId": UNI,
          "role": "platform_admin", "onboarded": True}
@@ -119,7 +127,7 @@ def test_admin_waitlist_counts_and_launch_email(client, db, monkeypatch):
         sent.append(record["email"])
 
     monkeypatch.setattr(admin_router.email_auth, "smtp_is_configured", lambda s: True)
-    monkeypatch.setattr(admin_router.email_auth, "reserve_global_email", lambda db_, s: "day")
+    monkeypatch.setattr(admin_router.email_auth, "reserve_global_email", lambda db_, s, category="reminder": "day")
     monkeypatch.setattr(admin_router.email_auth, "send_waitlist_launch_email", fake_send)
 
     # Not live yet: notify refused.

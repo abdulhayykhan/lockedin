@@ -21,7 +21,7 @@ from app.models.tracker import (
     ResolveConflictRequest,
     TaskToggleRequest,
 )
-from app.services import email_auth, flow_b, storage, text_extract, tracker_service
+from app.services import email_auth, flow_b, text_extract, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 from app.rate_limit import budget_status, enforce_llm_rate_limit, write_rate_limit
 from app.services.user_flow import activation_checklist
@@ -827,6 +827,27 @@ def _finish_job_run(db: Any, run_id: str, name: str, started: float, **fields: A
         logger.exception("Could not record job run %s for %s", run_id, name)
 
 
+def _persist_job_cursor(db: Any, name: str, run_id: str, cursor: Optional[str]) -> None:
+    """Checkpoint the pagination cursor after each completed page.
+
+    A run killed by the platform timeout mid-loop then resumes after
+    the last completed page on its next call instead of restarting
+    from the cursor it began with.
+    """
+    try:
+        db.collection(JOB_STATE).document(name).set(
+            {
+                "job": name,
+                "cursor": cursor,
+                "lastRunId": run_id,
+                "lastStatus": "running",
+                "updatedAt": utc_now(),
+            }
+        )
+    except Exception:  # noqa: BLE001 - bookkeeping must not fail the job
+        logger.exception("Could not checkpoint job cursor for %s", name)
+
+
 @router.post("/jobs/{name}")
 async def run_scheduled_job(
     name: str,
@@ -839,12 +860,18 @@ async def run_scheduled_job(
     """Protected scheduler route for daily/weekly planner & reminder jobs.
 
     Planner and reminder process onboarded users in pages ordered by
-    user id. The cursor persists in ``jobState/{name}`` so a run that
-    hits its page size or time budget resumes where it stopped on the
-    next call instead of restarting at the first 500 users or timing
-    out mid-list; ``hasMore`` and ``nextCursor`` in the response let a
-    scheduler call again immediately. Every run lands in ``jobRuns``
-    for admin visibility, including runs that never finish.
+    user id, looping page after page inside this one call until every
+    user is processed or the time budget is spent. The page size is
+    only the query batch (smaller for the planner, whose changed
+    plans cost an LLM call, larger for the deterministic reminder
+    job), never a per-day cap. The cursor persists in
+    ``jobState/{name}``, checkpointed after each completed page, so a
+    run that spends its time budget or is killed by the platform
+    timeout resumes where it stopped on the next call instead of
+    restarting at the first users; ``hasMore`` and ``nextCursor`` in
+    the response let a scheduler call again immediately. Every run
+    lands in ``jobRuns`` for admin visibility, including runs that
+    never finish.
     """
     settings = get_settings()
     if not _job_authorized(x_scheduler_secret, authorization, settings):
@@ -890,19 +917,15 @@ async def run_scheduled_job(
             _finish_job_run(db, run_id, name, started, status="completed")
             return {"job": name, "runId": run_id, **result}
 
-        page_size = limit or max(1, settings.job_page_size)
+        # An explicit limit overrides the per-page batch size only;
+        # it does not cap how many users this call processes.
+        if limit:
+            page_size = limit
+        elif name == "reminder":
+            page_size = max(1, settings.job_reminder_page_size)
+        else:
+            page_size = max(1, settings.job_page_size)
         budget = max(0.0, settings.job_time_budget_seconds)
-        query = (
-            db.collection("users")
-            .where(filter=FieldFilter("onboarded", "==", True))
-            .order_by("__name__")
-        )
-        if cursor:
-            query = query.start_after(cursor)
-        # One extra row tells us whether another page exists.
-        rows = [(snap.id, snap.to_dict() or {}) for snap in query.limit(page_size + 1).stream()]
-        has_more = len(rows) > page_size
-        page = rows[:page_size]
 
         processed = 0
         failed = 0
@@ -910,42 +933,87 @@ async def run_scheduled_job(
         planner_skipped = 0
         email_reminders_sent = 0
         email_reminder_failures = 0
+        pages_processed = 0
         last_seen: Optional[str] = None
+        has_more = False
         budget_exhausted = False
-        for uid, profile in page:
-            if processed + failed + skipped > 0 and time.monotonic() - started > budget:
-                budget_exhausted = True
-                has_more = True
+        page_cursor = cursor
+        # Loop pages inside this one invocation: a daily cron call
+        # must cover every onboarded user, not just the first page,
+        # stopping only when no page remains or the time budget is
+        # spent. At least one user is always attempted, so a zero or
+        # tiny budget still makes progress the next call resumes from.
+        while True:
+            query = (
+                db.collection("users")
+                .where(filter=FieldFilter("onboarded", "==", True))
+                .order_by("__name__")
+            )
+            if page_cursor:
+                query = query.start_after(page_cursor)
+            # One extra row tells us whether another page exists.
+            rows = [
+                (snap.id, snap.to_dict() or {})
+                for snap in query.limit(page_size + 1).stream()
+            ]
+            has_more = len(rows) > page_size
+            page = rows[:page_size]
+            if not page:
+                has_more = False
                 break
-            last_seen = uid
-            if not profile.get("uniId") or profile.get("deleted"):
-                skipped += 1
-                continue
-            try:
-                rebuild = await tracker_service.rebuild_plan_for_user(
-                    db,
-                    uid=uid,
-                    profile=profile,
-                    trigger=f"scheduler.{name}",
-                    notify=(name == "reminder"),
-                )
-                if rebuild.get("plannerSkipped"):
-                    planner_skipped += 1
-                if name == "reminder":
-                    try:
-                        email_result = await tracker_service.send_email_deadline_reminders(
-                            db, uid=uid, profile=profile, settings=settings
-                        )
-                        if email_result.get("sent"):
-                            email_reminders_sent += 1
-                    except Exception:  # noqa: BLE001 - in-app reminders already landed
-                        logger.exception("Email deadline reminder failed for one user")
-                        email_reminder_failures += 1
-            except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
-                logger.exception("Scheduled %s job failed for one user", name)
-                failed += 1
-                continue
-            processed += 1
+            pages_processed += 1
+            page_completed = True
+            for uid, profile in page:
+                if (
+                    processed + failed + skipped > 0
+                    and time.monotonic() - started > budget
+                ):
+                    budget_exhausted = True
+                    has_more = True
+                    page_completed = False
+                    break
+                last_seen = uid
+                if not profile.get("uniId") or profile.get("deleted"):
+                    skipped += 1
+                    continue
+                try:
+                    rebuild = await tracker_service.rebuild_plan_for_user(
+                        db,
+                        uid=uid,
+                        profile=profile,
+                        trigger=f"scheduler.{name}",
+                        notify=(name == "reminder"),
+                    )
+                    if rebuild.get("plannerSkipped"):
+                        planner_skipped += 1
+                    if name == "reminder":
+                        try:
+                            email_result = (
+                                await tracker_service.send_email_deadline_reminders(
+                                    db, uid=uid, profile=profile, settings=settings
+                                )
+                            )
+                            if email_result.get("sent"):
+                                email_reminders_sent += 1
+                        except Exception:  # noqa: BLE001 - in-app reminders already landed
+                            logger.exception(
+                                "Email deadline reminder failed for one user"
+                            )
+                            email_reminder_failures += 1
+                except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
+                    logger.exception("Scheduled %s job failed for one user", name)
+                    failed += 1
+                    continue
+                processed += 1
+            if not page_completed or not has_more:
+                break
+            # Checkpoint before fetching the next page, then keep
+            # going in this call unless the budget is already spent.
+            _persist_job_cursor(db, name, run_id, last_seen)
+            if time.monotonic() - started > budget:
+                budget_exhausted = True
+                break
+            page_cursor = last_seen
 
         next_cursor = last_seen if has_more else None
         run_status = "partial" if has_more else "completed"
@@ -958,6 +1026,7 @@ async def run_scheduled_job(
             plannerSkippedUsers=planner_skipped,
             emailRemindersSent=email_reminders_sent,
             emailReminderFailures=email_reminder_failures,
+            pagesProcessed=pages_processed,
             pageSize=page_size,
             timeBudgetSeconds=budget,
             budgetExhausted=budget_exhausted,
@@ -974,6 +1043,7 @@ async def run_scheduled_job(
             "plannerSkippedUsers": planner_skipped,
             "emailRemindersSent": email_reminders_sent,
             "emailReminderFailures": email_reminder_failures,
+            "pagesProcessed": pages_processed,
             "nextCursor": next_cursor,
             "hasMore": has_more,
             "budgetExhausted": budget_exhausted,

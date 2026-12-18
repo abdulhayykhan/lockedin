@@ -191,7 +191,26 @@ def item_share_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> st
 
 VISUAL_MIME_PREFIXES = ("image/",)
 VISUAL_MIMES = {"application/pdf"}
+OFFICE_MIMES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
+# One visual file, or the embedded images of one document, sent inline
+# to Moderation in a single check.
 MAX_MODERATION_MEDIA_BYTES = 10 * 1024 * 1024
+MAX_MODERATION_MEDIA_PARTS = 32
+# Uploads are capped at 30 MB; a stored file larger than this cannot
+# be read back for inspection, so it cannot be shared either.
+MAX_SHARE_INSPECT_BYTES = 32 * 1024 * 1024
+# Embedded image types Moderation can actually look at. Anything else
+# embedded in a shared document (EMF/WMF vector art, GIF, video, an
+# OLE object) cannot be inspected here, so sharing is blocked.
+_EMBEDDED_IMAGE_MIMES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
 
 
 def is_visual_item(data: dict[str, Any]) -> bool:
@@ -199,46 +218,258 @@ def is_visual_item(data: dict[str, Any]) -> bool:
     return mime.startswith(VISUAL_MIME_PREFIXES) or mime in VISUAL_MIMES
 
 
-def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> list | None:
-    """Multimodal parts so Moderation sees pixels, not only text.
+def _share_blocked(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
 
-    Returns None when the item is not visual. Raises HTTPException
-    (fail closed) when a visual item cannot be inspected: no bytes,
-    too large, or storage read failure. Callers only invoke this when
-    extracted text is missing, so scanned PDFs and images are never
-    shared on the strength of a title or AI summary alone.
-    """
-    if not is_visual_item(data):
-        return None
-    mime = (data.get("mimeType") or "").lower()
+
+def _read_share_bytes(data: dict[str, Any], raw: bytes | None) -> bytes:
+    """The stored file bytes, or fail closed: uninspectable stays private."""
     if raw is None:
         path = data.get("storagePath")
         if not path:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This file has no readable text and cannot be safety-checked, so it stays private.",
+            raise _share_blocked(
+                "This file cannot be safety-checked, so it stays private."
             )
         from app.services import storage
 
         try:
-            raw = storage.read_bytes(path, MAX_MODERATION_MEDIA_BYTES + 1)
+            raw = storage.read_bytes(path, MAX_SHARE_INSPECT_BYTES)
         except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Safety check could not read this file, so it was not shared.",
             ) from exc
-    if not raw or len(raw) > MAX_MODERATION_MEDIA_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This file has no readable text and is too large to safety-check, so it stays private.",
+    if not raw or len(raw) > MAX_SHARE_INSPECT_BYTES:
+        raise _share_blocked(
+            "This file is too large to safety-check, so it stays private."
         )
+    return raw
+
+
+def _image_part(raw: bytes, mime: str) -> Any:
     from google.genai import types
 
-    return [types.Part.from_bytes(data=raw, mime_type=mime)]
+    from app.services import text_extract
+
+    try:
+        text_extract.validate_file_magic(raw, mime)
+    except text_extract.FileTypeMismatch as exc:
+        raise _share_blocked(
+            "Part of this file cannot be safety-checked, so it stays private."
+        ) from exc
+    return types.Part.from_bytes(data=raw, mime_type=mime)
+
+
+def _sniff_image_mime(raw: bytes) -> str | None:
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _check_media_caps(count: int, total_bytes: int) -> None:
+    if count > MAX_MODERATION_MEDIA_PARTS or total_bytes > MAX_MODERATION_MEDIA_BYTES:
+        raise _share_blocked(
+            "This file has too much embedded media to safety-check, so it stays private."
+        )
+
+
+def _office_embedded_parts(raw: bytes) -> list:
+    """Moderation parts for the images embedded in a DOCX/PPTX.
+
+    Gemini cannot read Office files inline, so the embedded media is
+    pulled out of the package and checked directly. Embedded objects
+    or media in a format Moderation cannot look at block sharing
+    instead of slipping through unchecked.
+    """
+    import io
+    import zipfile
+
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+        infos = archive.infolist()
+    except Exception as exc:
+        raise _share_blocked(
+            "This file cannot be safety-checked, so it stays private."
+        ) from exc
+    parts: list = []
+    seen: set[bytes] = set()
+    total = 0
+    for info in infos:
+        name = info.filename.lower()
+        if "/embeddings/" in name or "/activex/" in name:
+            raise _share_blocked(
+                "This file contains an embedded object that cannot be "
+                "safety-checked, so it stays private."
+            )
+        if "/media/" not in name or name.endswith("/"):
+            continue
+        extension = "." + name.rsplit(".", 1)[-1] if "." in name else ""
+        mime = _EMBEDDED_IMAGE_MIMES.get(extension)
+        if mime is None:
+            raise _share_blocked(
+                "This file contains embedded media that cannot be "
+                "safety-checked, so it stays private."
+            )
+        total += info.file_size
+        _check_media_caps(len(parts) + 1, total)
+        try:
+            blob = archive.read(info.filename)
+        except Exception as exc:
+            raise _share_blocked(
+                "Part of this file cannot be safety-checked, so it stays private."
+            ) from exc
+        if blob in seen:
+            continue
+        seen.add(blob)
+        parts.append(_image_part(blob, mime))
+    return parts
+
+
+def _pdf_embedded_parts(raw: bytes) -> list:
+    """Moderation parts for the images embedded in a large PDF.
+
+    Used when the PDF itself is too large to send inline: the text
+    layer is checked as text and every embedded image is checked as
+    media. An image that cannot be extracted, or too many of them,
+    blocks sharing instead of publishing unchecked pixels.
+    """
+    import io
+
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(io.BytesIO(raw))
+        if reader.is_encrypted:
+            raise _share_blocked(
+                "This file cannot be safety-checked, so it stays private."
+            )
+        parts: list = []
+        seen: set[bytes] = set()
+        total = 0
+        for page in reader.pages:
+            for image in page.images:
+                blob = image.data
+                if blob in seen:
+                    continue
+                seen.add(blob)
+                total += len(blob)
+                _check_media_caps(len(parts) + 1, total)
+                mime = _sniff_image_mime(blob)
+                if mime is None:
+                    raise _share_blocked(
+                        "This file contains embedded media that cannot be "
+                        "safety-checked, so it stays private."
+                    )
+                parts.append(_image_part(blob, mime))
+        return parts
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _share_blocked(
+            "Part of this file cannot be safety-checked, so it stays private."
+        ) from exc
+
+
+def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> list | None:
+    """Media Moderation must see before a vault item may be shared.
+
+    Callers invoke this on every widening share, not only when text
+    extraction came up empty, and a raised HTTPException keeps the
+    item private. Returns None only when the moderated text covers
+    everything a classmate could read: a note or link, a plain-text
+    file with text, an Office file with text and no embedded media,
+    or a large PDF with a text layer and no embedded images.
+
+    Everything else is inspected directly. Images and PDFs up to the
+    inline cap are sent whole, so a PDF text layer can never hide its
+    embedded images (or vector art) from the check. Larger PDFs and
+    Office files have their embedded images extracted and sent. A
+    file with no extracted text that is neither an image nor a PDF
+    (an image-only PPTX/DOCX, an empty text file) cannot be checked
+    at all and stays private, however good its title or AI summary
+    looks. Text is re-extracted from the stored bytes here, because
+    summary chunks are not extracted file text.
+    """
+    mime = (data.get("mimeType") or "").lower().strip()
+    if data.get("kind") != "file" and not mime:
+        return None  # Note or link: the shared text is the content.
+
+    from app.services import text_extract
+
+    is_image = mime.startswith(VISUAL_MIME_PREFIXES)
+    if not (is_image or mime in VISUAL_MIMES or mime in OFFICE_MIMES
+            or text_extract.is_text_mime(mime)):
+        raise _share_blocked(
+            "This file type cannot be safety-checked, so it stays private."
+        )
+    raw = _read_share_bytes(data, raw)
+    try:
+        text_extract.validate_file_magic(raw, mime)
+    except text_extract.FileTypeMismatch as exc:
+        raise _share_blocked(
+            "This file cannot be safety-checked, so it stays private."
+        ) from exc
+
+    if is_image:
+        if len(raw) > MAX_MODERATION_MEDIA_BYTES:
+            raise _share_blocked(
+                "This file is too large to safety-check, so it stays private."
+            )
+        return [_image_part(raw, mime)]
+
+    if mime in VISUAL_MIMES:
+        # An attached file inside the PDF is content Moderation would
+        # not see even in the whole-file check, so it blocks sharing.
+        import io
+
+        from pypdf import PdfReader
+
+        try:
+            attachments = list(PdfReader(io.BytesIO(raw)).attachments)
+        except Exception as exc:
+            raise _share_blocked(
+                "This file cannot be safety-checked, so it stays private."
+            ) from exc
+        if attachments:
+            raise _share_blocked(
+                "This file contains an attachment that cannot be "
+                "safety-checked, so it stays private."
+            )
+        if len(raw) <= MAX_MODERATION_MEDIA_BYTES:
+            from google.genai import types
+
+            return [types.Part.from_bytes(data=raw, mime_type=mime)]
+        parts = _pdf_embedded_parts(raw)
+        if not parts and not text_extract.extract_text(raw, mime).strip():
+            raise _share_blocked(
+                "This file has no readable text and cannot be "
+                "safety-checked, so it stays private."
+            )
+        return parts or None
+
+    # Office and plain-text files: no extracted text means nothing
+    # checkable was found, whatever media or shapes the file holds.
+    if not text_extract.extract_text(raw, mime).strip():
+        raise _share_blocked(
+            "This file has no readable text and cannot be "
+            "safety-checked, so it stays private."
+        )
+    if mime in OFFICE_MIMES:
+        return _office_embedded_parts(raw) or None
+    return None
 
 
 def has_extracted_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> bool:
-    """True when chunks or note text exist beyond title/summary."""
+    """True when chunks or note text exist beyond title/summary.
+
+    Not a sharing gate: chunks can come from an AI summary of a file
+    with no extracted text at all. Sharing decisions re-inspect the
+    stored bytes through moderation_media_parts instead.
+    """
     if (data.get("text") or "").strip():
         return True
     for snap in (

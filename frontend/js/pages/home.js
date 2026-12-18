@@ -51,7 +51,7 @@ const healthStatus = document.getElementById("health-status");
 healthBtn?.addEventListener("click", async () => {
   healthStatus.textContent = "Checking…";
   try {
-    const { apiFetch } = await import("../lib/api.js?v=20261218-10");
+    const { apiFetch } = await import("../lib/api.js?v=20261218-11");
     const data = await apiFetch("/api/health", { auth: false });
     healthStatus.textContent = `All systems running (${data.service}).`;
   } catch (err) {
@@ -134,8 +134,8 @@ if (authCtas.length) {
   const fallback = window.setTimeout(showSignedOutCtas, 8000);
   Promise.all([
     import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
-    import("../lib/firebase.js?v=20261218-10"),
-    import("../lib/auth.js?v=20261218-10"),
+    import("../lib/firebase.js?v=20261218-11"),
+    import("../lib/auth.js?v=20261218-11"),
   ])
     .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
       onAuthStateChanged(auth, (user) => {

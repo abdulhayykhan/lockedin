@@ -1,9 +1,9 @@
-import { apiFetch } from "../lib/api.js?v=20261218-10";
-import { uploadStudyFile } from "../lib/upload.js?v=20261218-10";
-import { requireAuth } from "../lib/guard.js?v=20261218-10";
-import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261218-10";
-import { renderAiBudget } from "../lib/quota.js?v=20261218-10";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-10";
+import { apiFetch } from "../lib/api.js?v=20261218-11";
+import { uploadStudyFile } from "../lib/upload.js?v=20261218-11";
+import { requireAuth } from "../lib/guard.js?v=20261218-11";
+import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261218-11";
+import { renderAiBudget } from "../lib/quota.js?v=20261218-11";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-11";
 
 initTheme();
 bindTopbarActions();

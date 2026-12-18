@@ -7,8 +7,8 @@ import {
   signInWithEmailLink,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { auth } from "./firebase.js?v=20261218-10";
-import { ApiError, apiFetch } from "./api.js?v=20261218-10";
+import { auth } from "./firebase.js?v=20261218-11";
+import { ApiError, apiFetch } from "./api.js?v=20261218-11";
 
 const EMAIL_STORAGE_KEY = "lockedin_email_for_signin";
 
@@ -38,17 +38,28 @@ export async function sendUniversitySignInLink(email) {
  * Send a 6-digit verification code via the backend; falls back to Firebase email link if SMTP is unconfigured (503).
  * @param {string} email
  */
-export async function sendUniversitySignInCode(email) {
+export async function sendUniversitySignInCode(email, turnstileToken = "") {
   const cleanEmail = email.trim().toLowerCase();
+  const payload = { email: cleanEmail };
+  if (turnstileToken) {
+    payload.turnstileToken = turnstileToken;
+  }
   try {
     const res = await apiFetch("/api/auth/send-code", {
       method: "POST",
       auth: false,
-      body: JSON.stringify({ email: cleanEmail }),
+      body: JSON.stringify(payload),
     });
     return { ...res, mode: "code" };
   } catch (err) {
-    if (err instanceof ApiError && err.status === 503) {
+    // Only the unconfigured-SMTP 503 falls back to an email link. A
+    // daily-limit or verification-check 503 must not bypass those
+    // protections by switching delivery channels.
+    if (
+      err instanceof ApiError &&
+      err.status === 503 &&
+      (err.message || "").includes("not configured")
+    ) {
       const validation = await sendUniversitySignInLink(cleanEmail);
       return { ...validation, email: cleanEmail, mode: "link" };
     }

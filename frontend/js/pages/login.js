@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261218-10";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261218-11";
 import {
   completeEmailLinkSignIn,
   getUserProfile,
@@ -6,9 +6,9 @@ import {
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261218-10";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-10";
-import { pendingInvitePath } from "../lib/invite.js?v=20261218-10";
+} from "../lib/auth.js?v=20261218-11";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-11";
+import { pendingInvitePath } from "../lib/invite.js?v=20261218-11";
 
 initTheme();
 bindTopbarActions();
@@ -36,6 +36,66 @@ const useCodeInsteadBtn = document.getElementById("use-code-instead-btn");
 
 let authMode = "code"; // "code" | "password"
 let codeTimer = null;
+
+// Optional Cloudflare Turnstile. The widget only appears when a site
+// key is provided, by meta tag or by /api/auth/config. With no site
+// key nothing loads and sign-in works exactly as before.
+const turnstileContainer = document.getElementById("turnstile-container");
+let turnstileSiteKey = "";
+let turnstileToken = "";
+let turnstileWidgetId = null;
+let turnstileLoadFailed = false;
+
+async function initTurnstile() {
+  const metaKey = document
+    .querySelector('meta[name="turnstile-site-key"]')
+    ?.getAttribute("content")
+    ?.trim();
+  turnstileSiteKey = metaKey || "";
+  if (!turnstileSiteKey) {
+    try {
+      const config = await apiFetch("/api/auth/config", { auth: false });
+      turnstileSiteKey = config?.turnstileSiteKey || "";
+    } catch {
+      turnstileSiteKey = "";
+    }
+  }
+  if (!turnstileSiteKey || !turnstileContainer) return;
+  try {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src =
+        "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+    turnstileContainer.hidden = false;
+    turnstileWidgetId = window.turnstile.render(turnstileContainer, {
+      sitekey: turnstileSiteKey,
+      callback: (token) => {
+        turnstileToken = token || "";
+      },
+      "expired-callback": () => {
+        turnstileToken = "";
+      },
+      "error-callback": () => {
+        turnstileToken = "";
+      },
+    });
+  } catch {
+    turnstileLoadFailed = true;
+    turnstileContainer.hidden = true;
+  }
+}
+
+function resetTurnstile() {
+  turnstileToken = "";
+  if (turnstileWidgetId !== null && window.turnstile) {
+    window.turnstile.reset(turnstileWidgetId);
+  }
+}
 
 function startCodeCountdown(expiresInSeconds, resendAfterSeconds) {
   const guidance = document.getElementById("code-guidance");
@@ -113,6 +173,7 @@ function setMode(nextMode) {
 
 async function init() {
   loadSupportedUniversities().catch(reportAsyncError);
+  initTurnstile().catch(reportAsyncError);
 
   // Keep supporting returning from a Firebase email link if one was used
   try {
@@ -234,6 +295,17 @@ useCodeInsteadBtn?.addEventListener("click", () => setMode("code"));
 async function requestCode() {
   const email = emailInput.value.trim();
   if (!email) return;
+  if (turnstileSiteKey && turnstileLoadFailed) {
+    statusEl.textContent =
+      "The verification check could not load. Refresh the page and try again.";
+    statusEl.className = "status-text status-error";
+    return;
+  }
+  if (turnstileSiteKey && !turnstileToken) {
+    statusEl.textContent = "Please complete the verification check first.";
+    statusEl.className = "status-text status-error";
+    return;
+  }
 
   checkSeq += 1;
   submitBtn.disabled = true;
@@ -242,7 +314,7 @@ async function requestCode() {
   statusEl.className = "status-text";
 
   try {
-    const res = await sendUniversitySignInCode(email);
+    const res = await sendUniversitySignInCode(email, turnstileToken);
     setEmailHint("");
     if (res.mode === "link") {
       statusEl.textContent = `Sign-in link sent to ${email}. Open it on this device to finish signing in.`;
@@ -260,6 +332,8 @@ async function requestCode() {
   } catch (err) {
     showError(err, "We couldn’t send the verification code. Try again.");
   } finally {
+    // Turnstile tokens are single-use, so a resend needs a fresh one.
+    resetTurnstile();
     submitBtn.disabled = false;
     if (otpStep.hidden) resendCodeBtn.disabled = false;
   }

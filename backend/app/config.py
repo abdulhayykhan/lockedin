@@ -59,15 +59,26 @@ class Settings(BaseSettings):
     scheduler_secret: str = ""
     cron_secret: str = ""
     # Scheduled planner/reminder jobs process onboarded users in pages
-    # ordered by user id, resuming from a stored cursor, and stop
-    # starting new users once the time budget is spent so one cron call
-    # cannot run into the platform function timeout and lose the rest.
-    job_page_size: int = 50
+    # ordered by user id, looping page after page inside one cron call
+    # until every user is done or the time budget is spent, then
+    # resuming from a stored cursor on the next call. The page size is
+    # only the query batch, not a per-day cap: the planner page stays
+    # small because a changed plan costs an LLM call per student, while
+    # the reminder page can be larger because reminders are
+    # deterministic. The budget stops new users starting so one cron
+    # call cannot run into the platform function timeout and lose the
+    # rest.
+    job_page_size: int = 25
+    job_reminder_page_size: int = 200
     job_time_budget_seconds: float = 240.0
-    # How long a dashboard/plan fetch waits for a lazy rebuild of a
-    # stale plan before returning the stale plan and letting the
-    # rebuild finish in the background. Kept under the dashboard
-    # bootstrap panel timeout so the panel degrades, not errors.
+    # How long a dashboard/plan fetch spends on a synchronous lazy
+    # rebuild of a stale plan before giving up for that fetch and
+    # returning the stale plan. The rebuild never continues in a
+    # background thread after the response, because a serverless
+    # instance may freeze once the response is sent; the plan stays
+    # stale and the next fetch, or the daily planner job, retries it.
+    # Kept under the dashboard bootstrap panel timeout so the panel
+    # degrades, not errors. 0 skips the lazy rebuild on fetch.
     lazy_plan_rebuild_timeout_seconds: float = 6.0
 
     # Direct SMTP for 6-digit university email verification codes (falls back to Firebase email link if unset).
@@ -92,6 +103,16 @@ class Settings(BaseSettings):
     # Keeps a shared free-tier mailbox under its provider quota with
     # headroom. 0 disables the breaker.
     email_global_daily_limit: int = 240
+    # Optional Cloudflare Turnstile bot check on OTP send-code. Empty
+    # (the default) disables it and sign-in works as before. Set both
+    # keys to enable: the secret stays server-side, the site key is
+    # public and served to the login page. Related env-only knobs:
+    # EMAIL_REMINDER_RESERVE_DAILY, OTP_TRUSTED_RECIPIENT_DAYS,
+    # OTP_TRUSTED_RECIPIENT_CAP_MULTIPLIER,
+    # MODERATION_CLEAN_SAMPLE_PERCENT, AI_GLOBAL_DAILY_LIMIT,
+    # MODERATION_GLOBAL_DAILY_RESERVE.
+    turnstile_secret_key: str = ""
+    turnstile_site_key: str = ""
     # Server secret keying the OTP HMAC. Empty falls back to other
     # server-only secrets (SMTP password, scheduler/cron/BYOK secrets);
     # OTP issue refuses to run with no secret available at all.

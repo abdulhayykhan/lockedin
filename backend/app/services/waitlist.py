@@ -3,6 +3,14 @@
 A verified student whose university is not ``live`` and who has not
 onboarded is waitlisted: one idempotent record, no setup, no app access.
 Onboarded students are grandfathered if a campus is later paused.
+
+Reads never write. ``waitlist_state`` only reports: a student with no
+record yet is still reported as waitlisted (so access stays blocked),
+with ``alreadyJoined`` False and no joined date. The record itself is
+created on the sign-in path (OTP verification) or by an explicit
+``POST /api/waitlist/join``, both through ``ensure_waitlist_record``.
+That keeps GET endpoints, including the auth check that runs before
+them, free of write side effects.
 """
 
 from datetime import datetime, timezone
@@ -43,24 +51,85 @@ def is_live(uni: Optional[dict[str, Any]]) -> bool:
     return bool(uni) and (uni.get("pilotStatus") or "opening_soon") == "live"
 
 
-def waitlist_state(db: Any, *, uid: str, email: Optional[str], profile: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
-    """Return waitlist info when this student must wait, else None.
+def _state(
+    uni: dict[str, Any],
+    email: Optional[str],
+    record: Optional[dict[str, Any]],
+    *,
+    already: bool,
+) -> dict[str, Any]:
+    record = record or {}
+    return {
+        "waitlisted": True,
+        "alreadyJoined": already,
+        "uniId": uni["id"],
+        "uniName": uni.get("name", ""),
+        "shortName": uni.get("shortName") or uni.get("name", ""),
+        "email": (email or "").lower(),
+        "joinedAt": record.get("joinedAt"),
+        "status": record.get("status") or "waiting",
+    }
 
-    Ensures the waitlist record exists (idempotent, original joined date
-    preserved) so returning students see the same spot.
-    """
+
+def _waitlist_uni(
+    db: Any, email: Optional[str], profile: Optional[dict[str, Any]]
+) -> Optional[dict[str, Any]]:
+    """The non-live university this student must wait for, else None."""
     profile = profile or {}
     if profile.get("onboarded"):
         return None
     uni = resolve_university(db, email, profile.get("uniId"))
     if uni is None or is_live(uni):
         return None
+    return uni
+
+
+def waitlist_state(
+    db: Any,
+    *,
+    uid: str,
+    email: Optional[str],
+    profile: Optional[dict[str, Any]],
+    create: bool = False,
+) -> Optional[dict[str, Any]]:
+    """Return waitlist info when this student must wait, else None.
+
+    Read-only by default: safe on GET paths and in the auth check.
+    Pass ``create=True`` only from a sign-in or POST path that is
+    meant to create the record; that delegates to
+    ``ensure_waitlist_record``.
+    """
+    if create:
+        return ensure_waitlist_record(db, uid=uid, email=email, profile=profile)
+    uni = _waitlist_uni(db, email, profile)
+    if uni is None:
+        return None
+    snap = db.collection(WAITLIST).document(uid).get()
+    if snap.exists:
+        return _state(uni, email, snap.to_dict() or {}, already=True)
+    return _state(uni, email, None, already=False)
+
+
+def ensure_waitlist_record(
+    db: Any,
+    *,
+    uid: str,
+    email: Optional[str],
+    profile: Optional[dict[str, Any]],
+) -> Optional[dict[str, Any]]:
+    """Create or refresh the waitlist record. Sign-in and POST paths only.
+
+    Idempotent: the original joined date is preserved, and contact
+    details are kept current without resetting the spot.
+    """
+    uni = _waitlist_uni(db, email, profile)
+    if uni is None:
+        return None
     ref = db.collection(WAITLIST).document(uid)
     snap = ref.get()
     if snap.exists:
         record = snap.to_dict() or {}
         already = True
-        # Keep contact details current without resetting the spot.
         updates = {}
         if record.get("email") != (email or "").lower():
             updates["email"] = (email or "").lower()
@@ -83,13 +152,4 @@ def waitlist_state(db: Any, *, uid: str, email: Optional[str], profile: Optional
         }
         ref.set(record)
         already = False
-    return {
-        "waitlisted": True,
-        "alreadyJoined": already,
-        "uniId": uni["id"],
-        "uniName": uni.get("name", ""),
-        "shortName": uni.get("shortName") or uni.get("name", ""),
-        "email": (email or "").lower(),
-        "joinedAt": record.get("joinedAt"),
-        "status": record.get("status") or "waiting",
-    }
+    return _state(uni, email, record, already=already)

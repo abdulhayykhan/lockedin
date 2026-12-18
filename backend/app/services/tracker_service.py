@@ -1,6 +1,7 @@
 """Orchestration helpers for Phase 3 Smart Tracker (plans, reminders, notifications)."""
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import logging
@@ -321,10 +322,13 @@ async def rebuild_plan_for_user(
             # later group deadlines still reach the Planner as context above.
             from datetime import date as _date, timedelta as _td
             try:
-                if _date.fromisoformat(due_day) > _date.fromisoformat(today) + _td(days=7):
-                    continue
+                due_date = _date.fromisoformat(due_day)
             except ValueError:
-                pass
+                # An unparseable due date still belongs in the plan
+                # rather than silently dropping the group task.
+                due_date = None
+            if due_date is not None and due_date > _date.fromisoformat(today) + _td(days=7):
+                continue
             tasks.append(
                 {
                     "id": marker,
@@ -517,9 +521,20 @@ async def sync_section_plans_and_reminders(
     return marked
 
 
-_lazy_lock = threading.Lock()
-_lazy_rebuilds: dict[str, threading.Thread] = {}
-_lazy_local = threading.local()
+# One small lock per student seen by this instance, so concurrent
+# fetches for the same student cannot start duplicate synchronous
+# rebuilds. A context variable, not a thread local, guards recursion:
+# concurrent requests share an event loop thread but not a context.
+_lazy_locks_guard = threading.Lock()
+_lazy_locks: dict[str, threading.Lock] = {}
+_lazy_active: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "lazy_plan_rebuild_active", default=False
+)
+
+
+def _lazy_lock_for(uid: str) -> threading.Lock:
+    with _lazy_locks_guard:
+        return _lazy_locks.setdefault(uid, threading.Lock())
 
 
 def _charge_lazy_budget(db: Any, uid: str) -> bool:
@@ -537,33 +552,15 @@ def _charge_lazy_budget(db: Any, uid: str) -> bool:
             bucket = f"byok:{uid}"
             limit = settings.byok_rate_limit_requests
     except Exception:  # noqa: BLE001 - fall back to the platform bucket
-        pass
+        logger.warning(
+            "BYOK check failed for a lazy plan rebuild; "
+            "charging the platform AI budget instead",
+            exc_info=True,
+        )
     return (
         check_rate_limit(bucket, limit, settings.llm_rate_limit_window_seconds)
         is None
     )
-
-
-def _lazy_rebuild_sync(db: Any, *, uid: str, profile: dict[str, Any], trigger: str) -> None:
-    _lazy_local.active = True
-    try:
-        asyncio.run(
-            rebuild_plan_for_user(
-                db,
-                uid=uid,
-                profile=profile,
-                trigger=trigger,
-                notify=True,
-                budget_check=lambda: _charge_lazy_budget(db, uid),
-            )
-        )
-    except Exception:  # noqa: BLE001 - stale plan stays; next fetch or cron retries
-        logger.exception("Lazy plan rebuild failed for %s", uid)
-    finally:
-        _lazy_local.active = False
-        with _lazy_lock:
-            if _lazy_rebuilds.get(uid) is threading.current_thread():
-                del _lazy_rebuilds[uid]
 
 
 def _without_past_tasks(plan: dict[str, Any]) -> dict[str, Any]:
@@ -591,39 +588,75 @@ async def ensure_fresh_plan(
 ) -> dict[str, Any]:
     """Return the student's plan, lazily rebuilding it first if stale.
 
-    The rebuild runs on its own thread (the dashboard bootstrap already
-    runs panels on threads with their own event loops) and the fetch
-    waits only up to ``lazy_plan_rebuild_timeout_seconds``: on timeout
-    or failure the stale plan is returned and the rebuild finishes in
-    the background or retries on the next fetch. A per-student registry
-    stops concurrent fetches starting duplicate rebuilds, and a
-    thread-local guard stops a rebuild recursing into itself.
+    The rebuild runs synchronously inside this fetch, bounded by
+    ``lazy_plan_rebuild_timeout_seconds``. It never continues in a
+    background thread after the response: a serverless instance may
+    freeze as soon as the response is sent, which would strand the
+    rebuild half done. On timeout the rebuild is cancelled, the stale
+    plan is returned, and the plan stays marked stale so the next
+    fetch, or the daily planner job, retries it. A per-student lock
+    stops concurrent fetches on this instance starting duplicate
+    rebuilds; a fetch that finds one already running returns the
+    stale plan and retries on its next fetch. A context variable
+    stops a rebuild recursing into itself.
     """
     snap = db.collection("plans").document(uid).get()
     plan = (snap.to_dict() or {}) if snap.exists else None
     if plan is None:
         return {"uid": uid, "summary": "No plan generated yet.", "tasks": []}
-    if not plan.get("stale") or getattr(_lazy_local, "active", False):
+    if not plan.get("stale") or _lazy_active.get():
         return _without_past_tasks(plan)
 
     from app.config import get_settings
 
     timeout = max(0.0, get_settings().lazy_plan_rebuild_timeout_seconds)
-    with _lazy_lock:
-        thread = _lazy_rebuilds.get(uid)
-        if thread is None or not thread.is_alive():
-            thread = threading.Thread(
-                target=_lazy_rebuild_sync,
-                kwargs={"db": db, "uid": uid, "profile": profile, "trigger": trigger},
-                name=f"lazy-plan-{uid}",
-                daemon=True,
+    if not timeout:
+        return _without_past_tasks(plan)
+    lock = _lazy_lock_for(uid)
+    if not lock.acquire(blocking=False):
+        logger.info(
+            "Lazy plan rebuild already running for one student; "
+            "returning the stale plan for this fetch"
+        )
+        return _without_past_tasks(plan)
+    token = _lazy_active.set(True)
+    try:
+        # Re-read under the lock: another instance may have rebuilt
+        # the plan since the first read above.
+        snap = db.collection("plans").document(uid).get()
+        current = (snap.to_dict() or plan) if snap.exists else plan
+        if not current.get("stale"):
+            return _without_past_tasks(current)
+        try:
+            result = await asyncio.wait_for(
+                rebuild_plan_for_user(
+                    db,
+                    uid=uid,
+                    profile=profile,
+                    trigger=trigger,
+                    notify=True,
+                    budget_check=lambda: _charge_lazy_budget(db, uid),
+                ),
+                timeout=timeout,
             )
-            _lazy_rebuilds[uid] = thread
-            thread.start()
-    if timeout:
-        await asyncio.to_thread(thread.join, timeout)
-    snap = db.collection("plans").document(uid).get()
-    return _without_past_tasks((snap.to_dict() or plan) if snap.exists else plan)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "Lazy plan rebuild timed out after %.1fs; returning the "
+                "stale plan, which stays stale for the next fetch or "
+                "the daily planner job to retry",
+                timeout,
+            )
+            return _without_past_tasks(current)
+        except Exception:  # noqa: BLE001 - stale plan stays; next fetch retries
+            logger.exception(
+                "Lazy plan rebuild failed; returning the stale plan, "
+                "which stays stale for the next fetch to retry"
+            )
+            return _without_past_tasks(current)
+        return result["plan"]
+    finally:
+        _lazy_active.reset(token)
+        lock.release()
 
 
 def create_direct_notification(

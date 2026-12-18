@@ -26,6 +26,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Re-review fixes (2026-12-18): scheduled planner and reminder jobs now loop through every page of students in one daily run instead of stopping after the first page, and stale study plans rebuild synchronously on fetch instead of in a background thread. Sharing a file now moderates embedded images in PDFs and Office documents, and files with no readable text that cannot be inspected stay private. Sign-in codes reserve part of the daily email budget for deadline reminders, a recently verified student cannot be locked out by someone else requesting codes for their address, and an optional Turnstile bot check can be enabled. A small sample of clean chat is safety-checked, Urdu-script and spaced-out abuse terms are flagged, and a global daily AI ceiling degrades gracefully. Production deploys are gated on tests: pushes to main no longer deploy by themselves.
+
 - Legacy DUET section corrected (2026-12-18): the manually entered BSCY-5A-3 cohort was migrated to the listed BSCY-5C section everywhere, including the student's profile and course sections, and manually entered legacy section codes are now rejected for DUET so they cannot return.
 
 ### Added

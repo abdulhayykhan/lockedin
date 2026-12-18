@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import os
 import secrets
 import smtplib
 import time
@@ -22,6 +23,124 @@ OTP_COLLECTION = "_auth_otps"
 IP_RATE_COLLECTION = "_auth_ip_limits"
 RECIPIENT_RATE_COLLECTION = "_auth_recipient_limits"
 EMAIL_BUDGET_COLLECTION = "_email_budget"
+
+# Email budget categories. "reminder" mail (deadline reminders and CR
+# conflict alerts) may spend the reserved tail of the daily budget;
+# "otp" and "other" mail may not, so an OTP flood cannot starve
+# reminders that students opted into. Existing callers of
+# reserve_global_email that pass no category are treated as reminder
+# mail, which preserves their previous access to the full budget.
+EMAIL_CATEGORIES = ("otp", "reminder", "other")
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError:
+        logger.warning("Ignoring non-integer %s value.", name)
+        return default
+
+
+def _setting_or_env(settings: Optional[Settings], attr: str, env_name: str) -> str:
+    value = str(getattr(settings, attr, "") or "").strip() if settings else ""
+    return value or (os.environ.get(env_name) or "").strip()
+
+
+def reminder_email_reserve(limit: int) -> int:
+    """Slots of the daily email budget reserved for reminder mail.
+
+    ``EMAIL_REMINDER_RESERVE_DAILY`` overrides the default of one
+    sixth of the limit, capped at 40 (so the default 240 limit keeps
+    40 slots for reminders and lets OTP use 200). A small limit keeps
+    a proportionally small reserve instead of reserving everything.
+    """
+    if limit <= 0:
+        return 0
+    if os.environ.get("EMAIL_REMINDER_RESERVE_DAILY", "").strip():
+        reserve = _env_int("EMAIL_REMINDER_RESERVE_DAILY", 0)
+    else:
+        reserve = min(40, limit // 6)
+    return max(0, min(reserve, limit))
+
+
+def email_category_cap(limit: int, category: str) -> int:
+    """Highest daily count ``category`` mail may reach under ``limit``."""
+    if limit <= 0:
+        return 0
+    if category == "reminder":
+        return limit
+    return max(0, limit - reminder_email_reserve(limit))
+
+
+def _email_category(category: str) -> str:
+    return category if category in EMAIL_CATEGORIES else "other"
+
+
+# ---------------------------------------------------------------- Turnstile
+
+
+def turnstile_secret(settings: Optional[Settings] = None) -> str:
+    """Server secret for Cloudflare Turnstile, or "" when not configured."""
+    return _setting_or_env(settings, "turnstile_secret_key", "TURNSTILE_SECRET_KEY")
+
+
+def turnstile_site_key(settings: Optional[Settings] = None) -> str:
+    """Public Turnstile site key for the login widget, or "" when unset."""
+    return _setting_or_env(settings, "turnstile_site_key", "TURNSTILE_SITE_KEY")
+
+
+async def _turnstile_siteverify(secret: str, token: str, client_ip: str) -> dict[str, Any]:
+    """POST one token to Cloudflare siteverify. Seam for tests."""
+    import httpx
+
+    data = {"secret": secret, "response": token}
+    if client_ip:
+        data["remoteip"] = client_ip
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        response = await client.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify", data=data
+        )
+        response.raise_for_status()
+        return response.json()
+
+
+async def verify_turnstile(
+    token: str, client_ip: str = "", settings: Optional[Settings] = None
+) -> None:
+    """Verify a Turnstile token when a secret is configured.
+
+    With no ``TURNSTILE_SECRET_KEY`` this is a no-op, so sign-in works
+    exactly as before. With a secret set it fails closed: a missing or
+    rejected token is a 400 the student can retry, and an unreachable
+    verifier is a 503 rather than silently skipping the check the
+    operator turned on.
+    """
+    secret = turnstile_secret(settings)
+    if not secret:
+        return
+    if not (token or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please complete the verification check and try again.",
+        )
+    try:
+        result = await _turnstile_siteverify(secret, token.strip(), client_ip)
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - verifier down: fail closed, say so
+        logger.warning("Turnstile siteverify unavailable: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The verification check is unavailable right now. Please try again shortly.",
+        ) from exc
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The verification check did not pass. Please try again.",
+        )
 
 
 def smtp_is_configured(settings: Settings) -> bool:
@@ -242,50 +361,74 @@ def _seconds_to_utc_midnight(now: float) -> int:
 
 
 def reserve_global_email(
-    db: Any, settings: Settings, now: Optional[float] = None
+    db: Any,
+    settings: Settings,
+    now: Optional[float] = None,
+    category: str = "reminder",
 ) -> Optional[str]:
     """Reserve one slot in today's global email budget.
 
-    Returns the UTC day key reserved against (pass it to
-    ``release_global_email`` if delivery fails), or None when the
-    daily circuit breaker has tripped. A limit of 0 disables the
-    breaker and always reserves. Tripping logs an error so the
-    operator sees it in function logs, not just in user reports.
+    Returns the UTC day key reserved against (pass it, with the same
+    category, to ``release_global_email`` if delivery fails), or None
+    when this category has reached its cap. Reminder mail may use the
+    whole daily limit; OTP and other mail stop at the limit minus
+    the reminder reserve, so sign-in code floods cannot consume the
+    slots deadline reminders need. A limit of 0 disables the breaker
+    and always reserves. Tripping logs an error so the operator sees
+    it in function logs, not just in user reports.
     """
     limit = settings.email_global_daily_limit
     moment = time.time() if now is None else now
     day = _email_budget_day(moment)
     if limit <= 0:
         return day
+    kind = _email_category(category)
+    cap = email_category_cap(limit, kind)
     ref = db.collection(EMAIL_BUDGET_COLLECTION).document(day)
 
     def _reserve(txn: Any) -> bool:
         snap = txn.get(ref)
-        count = int((snap.to_dict() or {}).get("count") or 0) if snap.exists else 0
-        if count >= limit:
+        data = (snap.to_dict() or {}) if snap.exists else {}
+        count = int(data.get("count") or 0)
+        if count >= cap:
             return False
         txn.set(
             ref,
-            {"date": day, "count": count + 1, "limit": limit, "updatedAtEpoch": moment},
+            {
+                "date": day,
+                "count": count + 1,
+                f"{kind}Count": int(data.get(f"{kind}Count") or 0) + 1,
+                "limit": limit,
+                "reminderReserve": reminder_email_reserve(limit),
+                "updatedAtEpoch": moment,
+            },
+            merge=True,
         )
         return True
 
     if run_transaction(db, _reserve):
         return day
     logger.error(
-        "Global daily email circuit breaker tripped: %d emails already "
-        "sent on %s (UTC), limit %d. Further email is paused until tomorrow.",
-        limit,
+        "Global daily email circuit breaker tripped for %s mail: cap %d "
+        "reached on %s (UTC), limit %d, reminder reserve %d. Further %s "
+        "email is paused until tomorrow.",
+        kind,
+        cap,
         day,
         limit,
+        reminder_email_reserve(limit),
+        kind,
     )
     return None
 
 
-def release_global_email(db: Any, settings: Settings, day: Optional[str]) -> None:
+def release_global_email(
+    db: Any, settings: Settings, day: Optional[str], category: str = "reminder"
+) -> None:
     """Give back a reserved email slot after a failed delivery."""
     if not day or settings.email_global_daily_limit <= 0:
         return
+    kind = _email_category(category)
     ref = db.collection(EMAIL_BUDGET_COLLECTION).document(day)
 
     def _release(txn: Any) -> None:
@@ -297,11 +440,45 @@ def release_global_email(db: Any, settings: Settings, day: Optional[str]) -> Non
             ref,
             {
                 "count": max(0, int(data.get("count") or 0) - 1),
+                f"{kind}Count": max(0, int(data.get(f"{kind}Count") or 0) - 1),
                 "updatedAtEpoch": time.time(),
             },
         )
 
     run_transaction(db, _release)
+
+
+def recipient_otp_caps(
+    settings: Settings, recipient_data: Optional[dict[str, Any]], now: float
+) -> tuple[int, int, bool]:
+    """Per-recipient OTP caps, softened for a recently verified owner.
+
+    Returns (per-hour cap, per-day cap, trusted). A recipient who
+    completed a sign-in within ``OTP_TRUSTED_RECIPIENT_DAYS`` (default
+    30) gets caps multiplied by
+    ``OTP_TRUSTED_RECIPIENT_CAP_MULTIPLIER`` (default 3). Without
+    this, anyone who knows a student's email could request codes
+    until the recipient cap trips and lock the owner out of sign-in
+    for an hour or a day. The trade-off is honest: a trusted inbox
+    can receive more unwanted codes before the cap trips, bounded by
+    the per-IP cap, the resend cooldown, and the global OTP budget.
+    """
+    hour_cap = settings.otp_recipient_max_per_hour
+    day_cap = settings.otp_recipient_max_per_day
+    trusted_days = _env_int("OTP_TRUSTED_RECIPIENT_DAYS", 30)
+    last_verified = float((recipient_data or {}).get("lastVerifiedAtEpoch") or 0)
+    trusted = bool(
+        trusted_days > 0
+        and last_verified > 0
+        and now - last_verified < trusted_days * 86400
+    )
+    if trusted:
+        multiplier = max(
+            1, min(_env_int("OTP_TRUSTED_RECIPIENT_CAP_MULTIPLIER", 3), 10)
+        )
+        hour_cap = hour_cap * multiplier if hour_cap > 0 else hour_cap
+        day_cap = day_cap * multiplier if day_cap > 0 else day_cap
+    return hour_cap, day_cap, trusted
 
 
 async def issue_email_otp(
@@ -314,8 +491,11 @@ async def issue_email_otp(
     """Generate, store, and send a hashed single-use 6-digit OTP.
 
     Cooldown, per-IP cap, per-recipient caps (5 per rolling hour, 10
-    per rolling day by default, so rotating IPs cannot bomb one
-    inbox), the global daily email circuit breaker, and the OTP
+    per rolling day by default, softened for a recipient with a
+    recent successful sign-in so an attacker cannot lock the owner
+    out, see recipient_otp_caps), the OTP share of the global daily
+    email budget (the reminder reserve is not spendable here), and
+    the OTP
     document itself are all decided in one transaction before sending:
     every counter is read first and written only when the code will
     actually be issued, so a rejected request burns nobody's quota.
@@ -365,22 +545,18 @@ async def issue_email_otp(
                 wait = max(1, int(settings.otp_resend_cooldown_seconds - elapsed))
                 return ("cooldown", wait)
 
+        recipient_data = (recipient_snap.to_dict() or {}) if recipient_snap.exists else {}
         sent_epochs = [
             float(t)
-            for t in ((recipient_snap.to_dict() or {}).get("sentAtEpochs") or [])
+            for t in (recipient_data.get("sentAtEpochs") or [])
             if now - float(t) < 86400
-        ] if recipient_snap.exists else []
+        ]
         hour_epochs = [t for t in sent_epochs if now - t < 3600]
-        if (
-            settings.otp_recipient_max_per_hour > 0
-            and len(hour_epochs) >= settings.otp_recipient_max_per_hour
-        ):
+        hour_cap, day_cap, _trusted = recipient_otp_caps(settings, recipient_data, now)
+        if hour_cap > 0 and len(hour_epochs) >= hour_cap:
             wait = max(1, int(3600 - (now - min(hour_epochs))))
             return ("recipient_hour", wait)
-        if (
-            settings.otp_recipient_max_per_day > 0
-            and len(sent_epochs) >= settings.otp_recipient_max_per_day
-        ):
+        if day_cap > 0 and len(sent_epochs) >= day_cap:
             wait = max(1, int(86400 - (now - min(sent_epochs))))
             return ("recipient_day", wait)
 
@@ -397,29 +573,30 @@ async def issue_email_otp(
                     "count": int(ip_data.get("count") or 0) + 1,
                 }
 
-        budget_count = (
-            int((budget_snap.to_dict() or {}).get("count") or 0)
-            if budget_snap.exists
-            else 0
-        )
-        if (
-            settings.email_global_daily_limit > 0
-            and budget_count >= settings.email_global_daily_limit
-        ):
+        budget_data = (budget_snap.to_dict() or {}) if budget_snap.exists else {}
+        budget_count = int(budget_data.get("count") or 0)
+        otp_cap = email_category_cap(settings.email_global_daily_limit, "otp")
+        if settings.email_global_daily_limit > 0 and budget_count >= otp_cap:
             return ("global", _seconds_to_utc_midnight(now))
 
         if ip_ref is not None and ip_write is not None:
             txn.set(ip_ref, ip_write)
-        txn.set(recipient_ref, {"sentAtEpochs": sent_epochs + [now]})
+        # Merge, so lastVerifiedAtEpoch (the trusted marker) survives.
+        txn.set(recipient_ref, {"sentAtEpochs": sent_epochs + [now]}, merge=True)
         if settings.email_global_daily_limit > 0:
             txn.set(
                 budget_ref,
                 {
                     "date": budget_day,
                     "count": budget_count + 1,
+                    "otpCount": int(budget_data.get("otpCount") or 0) + 1,
                     "limit": settings.email_global_daily_limit,
+                    "reminderReserve": reminder_email_reserve(
+                        settings.email_global_daily_limit
+                    ),
                     "updatedAtEpoch": now,
                 },
+                merge=True,
             )
         txn.set(
             doc_ref,
@@ -465,10 +642,13 @@ async def issue_email_otp(
         if kind == "global":
             logger.error(
                 "Global daily email circuit breaker tripped on OTP issue: "
-                "limit %d reached for %s (UTC). Sign-in codes are paused "
-                "until tomorrow.",
+                "OTP cap %d of limit %d reached for %s (UTC), reminder "
+                "reserve %d kept for reminder mail. Sign-in codes are "
+                "paused until tomorrow.",
+                email_category_cap(settings.email_global_daily_limit, "otp"),
                 settings.email_global_daily_limit,
                 budget_day,
+                reminder_email_reserve(settings.email_global_daily_limit),
             )
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -499,12 +679,17 @@ async def issue_email_otp(
                 ]
                 if now in epochs:
                     epochs.remove(now)
-                    txn.set(recipient_ref, {"sentAtEpochs": epochs})
+                    txn.set(recipient_ref, {"sentAtEpochs": epochs}, merge=True)
             if budget_snap.exists and settings.email_global_daily_limit > 0:
                 budget_data = budget_snap.to_dict() or {}
                 txn.update(
                     budget_ref,
-                    {"count": max(0, int(budget_data.get("count") or 0) - 1)},
+                    {
+                        "count": max(0, int(budget_data.get("count") or 0) - 1),
+                        "otpCount": max(
+                            0, int(budget_data.get("otpCount") or 0) - 1
+                        ),
+                    },
                 )
 
         run_transaction(db, _rollback)
@@ -519,7 +704,9 @@ def verify_email_otp(
 
     Attempt counting, expiry, consumption, and the per-IP verify cap
     all happen in one transaction, so parallel guesses cannot exceed
-    the attempt limit. The outcome is raised only after commit.
+    the attempt limit. The outcome is raised only after commit. A
+    success stamps the recipient record as recently verified, which
+    softens the recipient send caps (see recipient_otp_caps).
     """
     secret = _otp_secret(settings)
     if not secret:
@@ -534,8 +721,16 @@ def verify_email_otp(
         if client_ip and settings.otp_verify_ip_max_per_hour > 0
         else None
     )
+    recipient_ref = db.collection(RECIPIENT_RATE_COLLECTION).document(
+        otp_doc_id(f"recipient:{email.strip().lower()}")
+    )
 
     def _verify(txn: Any) -> tuple[int, str]:
+        # Read before any write (Firestore transaction rule).
+        recipient_snap = txn.get(recipient_ref)
+        recipient_data = (
+            (recipient_snap.to_dict() or {}) if recipient_snap.exists else {}
+        )
         if ip_ref is not None and _ip_limit_outcome(
             txn,
             ip_ref,
@@ -566,6 +761,18 @@ def verify_email_otp(
             remaining = settings.otp_max_attempts - next_attempts
             return (400, f"Incorrect verification code ({remaining} attempts left).")
         txn.delete(doc_ref)
+        txn.set(
+            recipient_ref,
+            {
+                "sentAtEpochs": [
+                    float(t)
+                    for t in (recipient_data.get("sentAtEpochs") or [])
+                    if now - float(t) < 86400
+                ],
+                "lastVerifiedAtEpoch": now,
+            },
+            merge=True,
+        )
         return (200, "")
 
     status_code, detail = run_transaction(db, _verify)

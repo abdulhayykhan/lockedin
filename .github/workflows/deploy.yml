@@ -84,18 +84,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Production runs on Vercel Hobby (lockedin-khi.vercel.app) via Vercel Git
-  # Integration. This job only deploys from CI when Vercel secrets are set;
-  # otherwise it skips with a clear notice and Git Integration deploys.
-  # Gating, stated honestly: this CI job is gated on the test and
-  # secret-scan jobs, but Vercel Git Integration is not gated by CI at all.
-  # It deploys every push to main as soon as Vercel sees it, whether or not
-  # the tests passed. To make CI the real gate, an operator must set all
-  # three VERCEL_* secrets AND turn off Git Integration auto-deploys for
-  # main in the Vercel project settings (or set an Ignored Build Step that
-  # skips main). Until then, a red CI run does not stop a production
-  # deploy, so treat a failing test job on main as already shipped and fix
-  # forward. Cloud Run is retired (billing disabled) and Render is no
+  # Production runs on Vercel Hobby (lockedin-khi.vercel.app).
+  # Gating: vercel.json sets git.deploymentEnabled.main to false, so
+  # Vercel Git Integration no longer deploys a push to main by itself.
+  # A production deploy happens only from this job, which needs the
+  # test and secret-scan jobs, when the three VERCEL_* secrets are
+  # set; until an operator sets them, the deploy is run manually with
+  # the Vercel CLI after this workflow is green on the commit. Either
+  # way a failing test job on main cannot reach production on its
+  # own. Cloud Run is retired (billing disabled) and Render is no
   # longer used.
   deploy-vercel:
     needs: [test, secret-scan]
@@ -150,7 +147,7 @@ jobs:
       - name: Skip notice when Vercel secrets are not configured
         if: steps.check.outputs.enabled != 'true'
         run: |
-          echo "::notice::Vercel CLI deploy skipped: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret is not set. Production deploys through Vercel Git Integration instead, which is not gated by the test or secret-scan jobs. Set all three secrets and disable Git Integration auto-deploys for main in the Vercel project settings to make CI the deploy gate."
+          echo "::notice::Vercel CLI deploy skipped: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret is not set. Git auto-deploys for main are disabled in vercel.json, so deploy manually with the Vercel CLI now that tests passed, or set all three secrets to let CI deploy."
 
   # Firebase Hosting sites are redirect-only mirrors pointing at the Vercel
   # app. The canonical Firebase config is the root firebase.json, which

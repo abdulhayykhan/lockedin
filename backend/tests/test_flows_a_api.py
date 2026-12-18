@@ -3,6 +3,7 @@ UF-P1-02 vault visibility control with open/download, UF-P1-04 academic
 correction in Profile."""
 
 from tests.conftest import UNI, auth
+from tests.pdf_fixture import make_pdf
 
 SECTION_A = "BSCS-3A-CS2001"
 SECTION_A_DB = "BSCS-3A-CS2005"
@@ -223,7 +224,9 @@ def test_academic_correction_requires_onboarding(client, db):
 
 
 def _vault_item(db, item_id="item-1", *, uid="alice", visibility="private",
-                section_id=None, course_id="CS2001", pinned=False):
+                section_id=None, course_id="CS2001", pinned=False, storage=None):
+    if storage is not None:
+        storage.blobs[f"tenants/{UNI}/users/{uid}/vault/x/avl.pdf"] = make_pdf("AVL trees.")
     db.collection("vaultItems").document(item_id).set(
         {
             "id": item_id, "uid": uid, "uniId": UNI, "kind": "file",
@@ -257,9 +260,9 @@ def _set_visibility(client, payload, uid="alice", item_id="item-1"):
     )
 
 
-def test_widen_to_section_moderates_and_syncs_chunks(client, db, stubs):
+def test_widen_to_section_moderates_and_syncs_chunks(client, db, stubs, fake_storage):
     _seed_cohort(db)
-    _vault_item(db)
+    _vault_item(db, storage=fake_storage)
     res = _set_visibility(client, {"visibility": "section"})
     assert res.status_code == 200, res.text
     assert res.json()["moderated"] is True
@@ -276,9 +279,9 @@ def test_widen_to_section_moderates_and_syncs_chunks(client, db, stubs):
     assert dl.json()["fileName"] == "avl.pdf"
 
 
-def test_widen_blocked_or_unavailable_fails_closed(client, db, stubs, monkeypatch):
+def test_widen_blocked_or_unavailable_fails_closed(client, db, stubs, monkeypatch, fake_storage):
     _seed_cohort(db)
-    _vault_item(db)
+    _vault_item(db, storage=fake_storage)
     from app.agents.moderation import ModerationResult
 
     stubs.moderation = ModerationResult(decision="block", reason="Spam.")
@@ -319,7 +322,7 @@ def test_narrow_and_retract_skip_moderation(client, db, stubs):
     assert client.get("/api/vault/items/item-1/download-url", headers=auth("bob")).status_code == 404
 
 
-def test_section_to_other_section_is_widening(client, db, stubs):
+def test_section_to_other_section_is_widening(client, db, stubs, fake_storage):
     _seed_cohort(db)
     other = "BSCS-3B-CS2001"
     db.collection("universities").document(UNI).collection("sections").document(
@@ -334,7 +337,7 @@ def test_section_to_other_section_is_widening(client, db, stubs):
     db.collection("users").document("alice").update(
         {"sectionIds": [SECTION_A, SECTION_A_DB, other]}
     )
-    _vault_item(db, visibility="section", section_id=SECTION_A)
+    _vault_item(db, visibility="section", section_id=SECTION_A, storage=fake_storage)
     from app.agents.moderation import ModerationResult
 
     stubs.moderation = ModerationResult(decision="escalate", reason="Borderline.")
@@ -343,9 +346,9 @@ def test_section_to_other_section_is_widening(client, db, stubs):
     assert _item(db)["sectionId"] == SECTION_A
 
 
-def test_visibility_validation_and_ownership(client, db, stubs):
+def test_visibility_validation_and_ownership(client, db, stubs, fake_storage):
     _seed_cohort(db)
-    _vault_item(db)
+    _vault_item(db, storage=fake_storage)
     # Not the owner.
     assert _set_visibility(client, {"visibility": "public"}, uid="bob").status_code == 404
     # A section the owner does not belong to.
@@ -363,9 +366,9 @@ def test_visibility_validation_and_ownership(client, db, stubs):
     assert client.get("/api/vault/items/item-1/download-url", headers=auth("carol")).status_code == 404
 
 
-def test_move_to_other_course_retracts_section_sharing(client, db, stubs):
+def test_move_to_other_course_retracts_section_sharing(client, db, stubs, fake_storage):
     _seed_cohort(db)
-    _vault_item(db, visibility="section", section_id=SECTION_A, pinned=True)
+    _vault_item(db, visibility="section", section_id=SECTION_A, pinned=True, storage=fake_storage)
     res = client.patch(
         "/api/vault/items/item-1",
         headers=auth("alice"),
@@ -377,9 +380,9 @@ def test_move_to_other_course_retracts_section_sharing(client, db, stubs):
     assert _chunk(db)["visibility"] == "private"
 
 
-def test_undo_visibility_retracts_chunks(client, db, stubs):
+def test_undo_visibility_retracts_chunks(client, db, stubs, fake_storage):
     _seed_cohort(db)
-    _vault_item(db)
+    _vault_item(db, storage=fake_storage)
     res = _set_visibility(client, {"visibility": "section"})
     run_id = res.json()["runId"]
     res = client.post(f"/api/agents/runs/{run_id}/undo", headers=auth("alice"))

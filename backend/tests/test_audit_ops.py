@@ -61,11 +61,12 @@ def test_firebase_cli_is_locked_like_the_vercel_cli():
 
 def test_vercel_gating_is_documented_honestly():
     workflow = _workflow()
-    # CI gating and Git Integration gating are different things; the
-    # workflow must say so instead of implying tests gate production.
-    assert "not gated by CI" in workflow
-    assert "Git Integration" in workflow
+    # Production is gated on tests: Git auto-deploys for main are off
+    # in vercel.json, and the CI deploy job needs test + secret-scan.
+    assert "deploymentEnabled" in workflow
     assert "needs: [test, secret-scan]" in workflow
+    vercel = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
+    assert vercel["git"]["deploymentEnabled"]["main"] is False
 
 
 # ------------------------------------------------------- dead Firebase Storage

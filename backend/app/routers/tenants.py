@@ -168,7 +168,7 @@ async def complete_onboarding(
     uni = resolve_university_by_email(db, user.email)
     uni_id = uni["id"]
     if not waitlist_service.is_live(uni):
-        waitlist_service.waitlist_state(db, uid=user.uid, email=user.email, profile={})
+        waitlist_service.waitlist_state(db, uid=user.uid, email=user.email, profile={}, create=True)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"lockedin is not live at {uni['name']} yet. You are on the waitlist.",

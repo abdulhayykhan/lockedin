@@ -16,7 +16,11 @@ requesting student's personal provider account). Platform-only calls
 by a BYOK student are charged to the platform budget, since the route
 budget they consumed was the higher BYOK one, except Moderation,
 which charges its own separate moderation budget in
-``enforce_moderation`` and never the student's AI budget. The platform
+``enforce_moderation`` and never the student's AI budget. Every
+platform-key turn also charges the global daily AI ceiling in
+``app.rate_limit`` (moderation has a reserved share of it), so the
+campus degrades with a clear message before the provider hard stop;
+calls served by a student's own key are exempt. The platform
 Groq fallback is text-only: a turn carrying file or image parts skips
 it instead of silently dropping the attachment and answering blind.
 """
@@ -306,6 +310,26 @@ async def run_structured_agent(
         from app.rate_limit import enforce_platform_fallback_budget
 
         enforce_platform_fallback_budget(user_id)
+    if isinstance(agent.model, str):
+        # Global daily ceiling for platform-key turns, charged here
+        # because this is the one path every structured agent takes
+        # to the platform provider. A call served by the student's
+        # own key returned above and is exempt; BYOK fallback,
+        # platform-only agents and moderation (its own reserved
+        # share) are charged. Non-string models are test fakes and
+        # spend no provider quota.
+        from app.rate_limit import enforce_global_ai_ceiling
+
+        try:
+            from app.auth import get_db
+
+            ceiling_db = get_db()
+        except Exception:  # noqa: BLE001 - ceiling fails open without a db
+            ceiling_db = None
+        enforce_global_ai_ceiling(
+            ceiling_db,
+            "moderation" if agent.name == "moderation" else "ai",
+        )
     ensure_api_key()
     original_model = agent.model
     models = _candidate_models(original_model)

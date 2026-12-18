@@ -196,12 +196,16 @@ not live. In-app and email preferences work regardless.
 ## Scheduled jobs
 
 Planner and reminder jobs page through onboarded users in user-id
-order (`JOB_PAGE_SIZE`, default 50) and stop starting new users once
-`JOB_TIME_BUDGET_SECONDS` (default 240) is spent. The cursor persists
-in Firestore `jobState/{job}`, so the next call resumes where the
-last stopped instead of restarting from the first users; the response
-carries `hasMore` and `nextCursor` so a scheduler can call again
-immediately. Every job run writes a `jobRuns` document before it
+order and loop page after page inside one scheduled call until every
+student is processed or `JOB_TIME_BUDGET_SECONDS` (default 240) is
+spent, so one daily run covers the whole campus, not one page of it.
+Page size is only the query batch: `JOB_PAGE_SIZE` (default 25) for
+the planner, whose changed plans cost an LLM call each, and
+`JOB_REMINDER_PAGE_SIZE` (default 200) for deterministic reminders.
+The cursor is checkpointed to Firestore `jobState/{job}` after each
+page, so a run that dies or spends its budget resumes where it
+stopped on the next call; the response carries `pagesProcessed`,
+`hasMore` and `nextCursor`. Every job run writes a `jobRuns` document before it
 starts and closes it with counts and status (`completed`, `partial`,
 `failed`); a run stuck in `running` timed out or died. Platform
 admins read both at `GET /api/admin/jobs`.
@@ -210,25 +214,82 @@ Reminders are deterministic (no LLM). The Planner skips students
 whose plan inputs are unchanged today, so the reminder job after the
 planner job costs no LLM calls. A CR publish, deadline confirmation
 or conflict resolution only marks member plans stale and sends
-deterministic notifications inline; each plan rebuilds lazily on that
-student's next dashboard or plan fetch, bounded by
-`LAZY_PLAN_REBUILD_TIMEOUT_SECONDS`, after which the stale plan is
+deterministic notifications inline; each plan rebuilds lazily and
+synchronously on that student's next dashboard or plan fetch, bounded
+by `LAZY_PLAN_REBUILD_TIMEOUT_SECONDS`; a rebuild never continues in
+a background thread after the response, because a serverless instance
+may freeze once the response is sent, so on timeout the stale plan is
 returned and the rebuild finishes in the background or on the next
 fetch.
 
 Moderation of chat, DMs, comments and posts starts with a
-deterministic prefilter: clean text from an established sender needs
-no LLM call. Flagged text, links, contact details and new senders
-(`MODERATION_NEW_SENDER_DAYS`) go to the LLM on a separate moderation
-budget (`MODERATION_RATE_LIMIT_REQUESTS`), never the student's AI
-budget. Shared documents always get the LLM check and fail closed.
+deterministic prefilter: clean text from an established sender
+usually needs no LLM call. Flagged text, links, contact details and
+new senders (`MODERATION_NEW_SENDER_DAYS`) go to the LLM on a
+separate moderation budget (`MODERATION_RATE_LIMIT_REQUESTS`), never
+the student's AI budget. Shared documents always get the LLM check
+and fail closed. The prefilter term lists include Urdu-script abuse
+and scam terms and spaced-out spellings such as letters separated by
+spaces or punctuation, in both scripts.
+
+The trade-off is stated plainly: most clean chat from an established
+sender still skips the LLM, because checking every message would
+spend the shared moderation budget on ordinary conversation and add
+latency to every send. To keep that honest, a small deterministic
+sample of clean established chat still gets the LLM check
+(`MODERATION_CLEAN_SAMPLE_PERCENT`, default 5). The sample decision
+is a hash of sender, context and message, so retries make the same
+decision and no per-message state is stored. Sampling is an audit
+and a deterrent, not a guarantee: an abusive message that matches
+no known term and is not sampled will be delivered, and student
+reports plus blocking remain the backstop. Raise the sample rate if
+the moderation budget allows it.
+
+Platform AI has a global daily ceiling (`AI_GLOBAL_DAILY_LIMIT`,
+default 1000 structured agent turns per UTC day, counted in
+Firestore) on top of the per-user budgets, so a busy campus degrades
+with a clear paused message instead of hitting the provider hard
+stop. Moderation keeps a reserved share of the ceiling
+(`MODERATION_GLOBAL_DAILY_RESERVE`, default one fifth capped at
+200), so ordinary AI cannot starve safety checks. Calls served by a
+student's own connected key do not count against the ceiling;
+fallback to platform keys does. Counting is per agent turn, not per
+provider request, and embeddings are not counted, so keep headroom
+when setting the limit. Set the limit to 0 to disable the ceiling.
 
 Email has a global daily circuit breaker (`EMAIL_GLOBAL_DAILY_LIMIT`,
 default 240 per UTC day) covering OTP codes, deadline reminders and
 CR conflict alerts, plus per-recipient OTP caps
-(`OTP_RECIPIENT_MAX_PER_HOUR`, `OTP_RECIPIENT_MAX_PER_DAY`). A tripped
-breaker logs an error and pauses email until the next UTC day;
-deadline and conflict markers are released so the next run retries.
+(`OTP_RECIPIENT_MAX_PER_HOUR`, `OTP_RECIPIENT_MAX_PER_DAY`). The
+breaker is split: reminder mail keeps a reserved tail of the budget
+(`EMAIL_REMINDER_RESERVE_DAILY`, default one sixth capped at 40)
+that OTP and other mail cannot spend, so a sign-in code flood cannot
+starve deadline reminders. A tripped breaker logs an error and
+pauses that category of email until the next UTC day; deadline and
+conflict markers are released so the next run retries.
+
+Per-recipient OTP caps are softened for a recipient with a recent
+successful sign-in (`OTP_TRUSTED_RECIPIENT_DAYS`, default 30, caps
+multiplied by `OTP_TRUSTED_RECIPIENT_CAP_MULTIPLIER`, default 3), so
+someone who knows a student's email cannot request codes until the
+cap trips and lock the owner out. The cost is that a trusted inbox
+can receive more unwanted codes before the cap trips, bounded by
+the per-IP cap, the resend cooldown, and the global OTP budget.
+
+Sign-in code requests can also require Cloudflare Turnstile. Set
+both `TURNSTILE_SECRET_KEY` (server only) and
+`TURNSTILE_SITE_KEY` (served to the login page by
+`GET /api/auth/config`) to enable it; with neither set, no widget
+loads and sign-in is unchanged. With the secret set, verification
+fails closed. The deployment Content Security Policy must allow
+`https://challenges.cloudflare.com` in `script-src`, `frame-src`
+and `connect-src` for the widget to load.
+
+Waitlist status reads never write. A verified student at a campus
+that is not live gets their waitlist record on the sign-in path, or
+by an explicit `POST /api/waitlist/join`; `GET /api/waitlist/status`
+only reports, and a student with no record yet is still reported as
+waitlisted so access stays blocked.
 
 ## Known limits
 
