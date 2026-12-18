@@ -132,7 +132,7 @@ def test_admin_page_is_organized_and_plain():
     js = (ROOT / "frontend/js/pages/admin.js").read_text()
     for label in ("Overview", "Users", "Activity", "Content", "Moderation", "Feedback", "Catalog", "Jobs &amp; system"):
         assert label in html
-    for text in ("Aaj ki summary", "Saare users", "Recent activity", "Student feedback", "System health"):
+    for text in ("Today's summary", "All users", "Recent activity", "Student feedback", "System health"):
         assert text in html
     assert "/api/admin/dashboard" in js
     assert "/api/admin/users" in js

@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Changed
+
+- Website copy is English only (2026-12-18): admin dashboard labels, helper text, empty states, and confirmations were translated from Roman Urdu to clear English, with a regression test scanning website pages and scripts.
+
 ### Added
 
 - Advanced admin dashboard (2026-12-18): the admin page is organized into Overview, Users, Activity, Content, Moderation, Feedback, Catalog, and Jobs and system tabs with plain labels and helper text. Overview shows user, activity, Vault, storage, deadline, report, CR, feedback, BYOK, and push summary cards, a 14-day trend, and degree, semester, section, course, visibility, and agent breakdowns. Users can be searched and filtered by degree, semester, section, and role, with joined and last-active times, file counts, BYOK status without key material, audited role changes, and sharing restriction controls. Activity combines student and AI activity, admin changes, and feedback with type, search, and time filters. Content, feedback, catalog, launch checklist, background jobs, email quota, storage, and audit views are grouped in the same dashboard. University admins stay inside their tenant and non-admins receive 403 from every advanced admin API.

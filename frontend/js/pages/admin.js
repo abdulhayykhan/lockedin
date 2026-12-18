@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261218-7";
-import { requireAuth } from "../lib/guard.js?v=20261218-7";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-7";
+import { apiFetch } from "../lib/api.js?v=20261218-8";
+import { requireAuth } from "../lib/guard.js?v=20261218-8";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-8";
 
 initTheme();
 bindTopbarActions();
@@ -427,18 +427,18 @@ function renderDashboard() {
   const s = dashboardData.summary;
   document.getElementById("overview-updated").textContent = `Updated ${formatDate(dashboardData.generatedAt)}`;
   document.getElementById("kpi-grid").replaceChildren(
-    kpi(s.users, "Total users", `${s.onboardedUsers} ne setup complete kiya hai.`),
-    kpi(s.activeToday, "Active today", "Aaj app mein activity karne wale students."),
-    kpi(s.active7d, "Active last 7 days", "Pichhle 7 din mein active students."),
-    kpi(s.newUsers7d, "New users, 7 days", "Pichhle 7 din mein join karne wale."),
-    kpi(s.vaultItems, "Vault files", `${s.sharedItems} files section ya university ke sath shared hain.`),
-    kpi(formatBytes(s.storageBytes), "Storage used", "Uploaded files ka kul size, duplicate files samet estimate."),
-    kpi(s.deadlines, "Deadlines", "Calendar mein add ki gayi deadlines."),
-    kpi(s.pendingReports, "Reports to review", "Moderation queue mein pending reports."),
-    kpi(s.pendingCrClaims, "CR claims pending", "CR banne ki pending requests."),
-    kpi(s.newFeedback, "New feedback", "Students ki nayi issue ya suggestion reports."),
-    kpi(s.byokConnected, "Own AI key connected", `${s.byokFallback} students ke paas fallback key bhi hai. Key kabhi yahan nahi dikhti.`),
-    kpi(s.pushSubscriptions, "Push notifications on", "Kitne devices par push subscription hai."),
+    kpi(s.users, "Total users", `${s.onboardedUsers} have completed setup.`),
+    kpi(s.activeToday, "Active today", "Students active in the app today."),
+    kpi(s.active7d, "Active last 7 days", "Students active in the last 7 days."),
+    kpi(s.newUsers7d, "New users, 7 days", "Students who joined in the last 7 days."),
+    kpi(s.vaultItems, "Vault files", `${s.sharedItems} files are shared with a section or the university.`),
+    kpi(formatBytes(s.storageBytes), "Storage used", "Estimated total size of uploaded files, including duplicates."),
+    kpi(s.deadlines, "Deadlines", "Deadlines added in Calendar."),
+    kpi(s.pendingReports, "Reports to review", "Reports waiting in the moderation queue."),
+    kpi(s.pendingCrClaims, "CR claims pending", "Pending requests to become CR."),
+    kpi(s.newFeedback, "New feedback", "New issue or suggestion reports from students."),
+    kpi(s.byokConnected, "Own AI key connected", `${s.byokFallback} students also have a fallback key. Keys are never shown here.`),
+    kpi(s.pushSubscriptions, "Push notifications on", "Devices with a push subscription."),
   );
   const trend = dashboardData.trend14d || [];
   const maxTrend = Math.max(1, ...trend.flatMap((d) => [d.newUsers, d.activity, d.uploads]));
@@ -453,26 +453,26 @@ function renderDashboard() {
     ]),
     createEl("span", { text: day.date.slice(5) }),
   ])));
-  renderBars("breakdown-degree", dashboardData.breakdowns.usersByDegree, "Abhi koi user degree ke sath nahi hai.");
-  renderBars("breakdown-semester", dashboardData.breakdowns.usersBySemester, "Abhi semester data nahi hai.");
-  renderBars("breakdown-section", dashboardData.breakdowns.usersBySection, "Abhi section data nahi hai.");
-  renderBars("breakdown-course", dashboardData.breakdowns.vaultByCourse, "Abhi koi file upload nahi hui.");
-  renderBars("breakdown-visibility", dashboardData.breakdowns.vaultByVisibility, "Abhi koi file nahi hai.");
-  renderBars("breakdown-agent", dashboardData.breakdowns.activityByAgent, "Last 7 days mein AI activity nahi hui.");
+  renderBars("breakdown-degree", dashboardData.breakdowns.usersByDegree, "No users with a degree yet.");
+  renderBars("breakdown-semester", dashboardData.breakdowns.usersBySemester, "No semester data yet.");
+  renderBars("breakdown-section", dashboardData.breakdowns.usersBySection, "No section data yet.");
+  renderBars("breakdown-course", dashboardData.breakdowns.vaultByCourse, "No files uploaded yet.");
+  renderBars("breakdown-visibility", dashboardData.breakdowns.vaultByVisibility, "No files yet.");
+  renderBars("breakdown-agent", dashboardData.breakdowns.activityByAgent, "No AI activity in the last 7 days.");
   const system = dashboardData.system;
   document.getElementById("system-kpis").replaceChildren(
-    kpi(`${system.emailToday} / ${system.emailDailyLimit || "no limit"}`, "Emails sent today", "OTP, reminders aur feedback emails. Limit ke qareeb ho to email pause ho sakti hai."),
-    kpi(system.emailRemaining ?? "No limit", "Emails left today", "Aaj ke liye baqi email quota."),
-    kpi(formatBytes(system.storageBytes), "Storage used", "Vault files ka kul estimate."),
-    kpi(s.agentRunsToday, "AI activity today", "Aaj ke agent runs."),
-    kpi(s.agentRuns7d, "AI activity, 7 days", "Pichhle 7 din ke agent runs."),
-    kpi(s.notifications, "Notifications created", "App ke andar bani notifications."),
+    kpi(`${system.emailToday} / ${system.emailDailyLimit || "no limit"}`, "Emails sent today", "OTP, reminder, and feedback emails. Email can pause near the limit."),
+    kpi(system.emailRemaining ?? "No limit", "Emails left today", "Email quota remaining for today."),
+    kpi(formatBytes(system.storageBytes), "Storage used", "Estimated total size of Vault files."),
+    kpi(s.agentRunsToday, "AI activity today", "Agent runs today."),
+    kpi(s.agentRuns7d, "AI activity, 7 days", "Agent runs in the last 7 days."),
+    kpi(s.notifications, "Notifications created", "Notifications created in the app."),
   );
   const truncated = Object.keys(system.truncated || {});
   document.getElementById("system-notes").replaceChildren(
     truncated.length
-      ? statusText(`Note: ${truncated.join(", ")} ka data bohat zyada hai, is liye dashboard ne safe limit tak scan kiya. Numbers us limit ke andar ke hain.`, "status-text status-error")
-      : statusText("Data complete scan hua hai, koi safe limit hit nahi hui.", "status-text status-ok")
+      ? statusText(`Note: ${truncated.join(", ")} has a large amount of data, so the dashboard scanned up to a safe limit. Numbers cover that limit.`, "status-text status-error")
+      : statusText("All data was scanned. No safe limit was reached.", "status-text status-ok")
   );
 }
 async function loadDashboard() {
@@ -501,10 +501,10 @@ async function loadUsers() {
   usersData = await apiFetch(`/api/admin/users?${params.toString()}`);
   fillSelect("users-degree", usersData.facets.degrees, "All degrees");
   fillSelect("users-semester", usersData.facets.semesters, "All semesters");
-  document.getElementById("users-count").textContent = `${usersData.total} user(s) mile`;
+  document.getElementById("users-count").textContent = `${usersData.total} user(s) found`;
   const el = document.getElementById("users-list");
   if (!usersData.users.length) {
-    el.replaceChildren(emptyState("Is search se koi user nahi mila. Search saaf karke dobara dekho."));
+    el.replaceChildren(emptyState("No user matched this search. Clear the search and try again."));
     return;
   }
   const table = createEl("table", { className: "admin-table" });
@@ -532,7 +532,7 @@ async function loadUsers() {
   table.append(head, body);
   el.replaceChildren(createEl("div", { className: "admin-table-wrap" }, [table]));
   el.querySelectorAll("[data-user-role]").forEach((select) => select.addEventListener("change", async () => {
-    if (!window.confirm(`Role change karna hai? Ye user ab ${select.value.replaceAll("_", " ")} hoga.`)) { await loadUsers(); return; }
+    if (!window.confirm(`Change this role? This user will become ${select.value.replaceAll("_", " ")}.`)) { await loadUsers(); return; }
     try {
       await apiFetch(`/api/admin/users/${encodeURIComponent(select.dataset.userRole)}`, { method: "PATCH", body: JSON.stringify({ role: select.value, reason: "Admin dashboard" }) });
       showToast("Role saved", "success"); await loadAll();
@@ -540,7 +540,7 @@ async function loadUsers() {
   }));
   el.querySelectorAll("[data-user-sharing]").forEach((button) => button.addEventListener("click", async () => {
     const restrict = button.dataset.restricted === "true";
-    if (!window.confirm(restrict ? `${button.dataset.name} ki sharing restrict karni hai?` : `${button.dataset.name} ko sharing dobara allow karni hai?`)) return;
+    if (!window.confirm(restrict ? `Restrict sharing for ${button.dataset.name}?` : `Allow sharing again for ${button.dataset.name}?`)) return;
     try {
       await apiFetch(`/api/admin/users/${encodeURIComponent(button.dataset.userSharing)}`, { method: "PATCH", body: JSON.stringify({ sharingRestricted: restrict, reason: "Admin dashboard" }) });
       showToast("Sharing setting saved", "success"); await loadAll();
@@ -553,9 +553,9 @@ async function loadActivity() {
   const q = document.getElementById("activity-q").value.trim();
   if (q) params.set("q", q);
   const res = await apiFetch(`/api/admin/activity?${params.toString()}`);
-  document.getElementById("activity-count").textContent = `${res.total} activity mili`;
+  document.getElementById("activity-count").textContent = `${res.total} activity item(s) found`;
   const el = document.getElementById("activity-list");
-  if (!res.activity.length) { el.replaceChildren(emptyState("Is time mein koi activity nahi mili. Time barha kar ya search saaf karke dekho.")); return; }
+  if (!res.activity.length) { el.replaceChildren(emptyState("No activity found in this period. Widen the time range or clear the search.")); return; }
   el.replaceChildren(...res.activity.map((item) => createEl("div", { className: "admin-list-row" }, [
     createEl("div", {}, [
       createEl("strong", { text: item.title || item.type }),
@@ -577,26 +577,26 @@ async function loadContent() {
   const res = await apiFetch(`/api/admin/content${uniQuery()}`);
   const c = res.counts;
   document.getElementById("content-kpis").replaceChildren(
-    kpi(c.vaultItems, "Files and notes", "Vault mein kul items."),
+    kpi(c.vaultItems, "Files and notes", "Total items in the Vault."),
     kpi(c.deadlines, "Deadlines", "Calendar deadlines."),
     kpi(c.groups, "Groups", "Study/project groups."),
     kpi(c.posts, "Posts", "Feed posts."),
-    kpi(c.rooms, "Study rooms", "Live ya purane rooms."),
+    kpi(c.rooms, "Study rooms", "Live or older rooms."),
     kpi(c.messageThreads, "Message threads", "Direct message conversations."),
   );
-  simpleRows("content-vault", res.recentVault, (r) => r.title || "Untitled file", (r) => `${r.courseCode || "Unsorted"} • ${r.visibility || "private"} • ${r.ownerName || "Unknown student"} • ${formatBytes(r.sizeBytes)}`, "Abhi koi file upload nahi hui.");
-  simpleRows("content-deadlines", res.recentDeadlines, (r) => r.title || "Deadline", (r) => `${r.courseCode || "Course not set"} • due ${formatDate(r.dueAt)} • ${r.status || "status not set"}`, "Abhi koi deadline add nahi hui.");
-  simpleRows("content-groups", res.recentGroups, (r) => r.name || r.title || "Group", (r) => r.archived ? "Closed" : "Open", "Abhi koi group nahi bana.");
-  simpleRows("content-posts", res.recentPosts, (r) => r.title || r.body || r.text || "Post", (r) => r.ownerName || "Student post", "Abhi koi post nahi hai.");
-  simpleRows("content-rooms", res.recentRooms, (r) => r.name || r.title || "Study room", (r) => r.archived ? "Closed" : (r.topic || "Open room"), "Abhi koi study room nahi bana.");
-  renderBars("content-courses", res.vaultByCourse, "Abhi koi file upload nahi hui.");
+  simpleRows("content-vault", res.recentVault, (r) => r.title || "Untitled file", (r) => `${r.courseCode || "Unsorted"} • ${r.visibility || "private"} • ${r.ownerName || "Unknown student"} • ${formatBytes(r.sizeBytes)}`, "No files uploaded yet.");
+  simpleRows("content-deadlines", res.recentDeadlines, (r) => r.title || "Deadline", (r) => `${r.courseCode || "Course not set"} • due ${formatDate(r.dueAt)} • ${r.status || "status not set"}`, "No deadlines added yet.");
+  simpleRows("content-groups", res.recentGroups, (r) => r.name || r.title || "Group", (r) => r.archived ? "Closed" : "Open", "No groups created yet.");
+  simpleRows("content-posts", res.recentPosts, (r) => r.title || r.body || r.text || "Post", (r) => r.ownerName || "Student post", "No posts yet.");
+  simpleRows("content-rooms", res.recentRooms, (r) => r.name || r.title || "Study room", (r) => r.archived ? "Closed" : (r.topic || "Open room"), "No study rooms created yet.");
+  renderBars("content-courses", res.vaultByCourse, "No files uploaded yet.");
 }
 async function loadFeedback() {
   const res = await apiFetch("/api/admin/feedback");
   const rows = (res.feedback || []).filter((r) => !selectedUni() || r.uniId === selectedUni());
   document.getElementById("feedback-count").textContent = `${rows.length} report(s)`;
   const el = document.getElementById("feedback-list");
-  if (!rows.length) { el.replaceChildren(emptyState("Abhi koi feedback nahi aya. Jab student report bhejega, yahan dikhega.")); return; }
+  if (!rows.length) { el.replaceChildren(emptyState("No feedback yet. When a student sends a report, it will appear here.")); return; }
   el.replaceChildren(...rows.map((r) => createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [
     createEl("div", { className: "admin-section-head" }, [createEl("strong", { text: `${r.type || "feedback"}: ${r.name || r.email || "Student"}` }), createEl("span", { className: "badge", text: formatDate(r.createdAt) })]),
     statusText(r.message || ""),
@@ -607,13 +607,13 @@ async function loadJobs() {
   const el = document.getElementById("jobs-list");
   try {
     const res = await apiFetch("/api/admin/jobs?limit=50");
-    if (!res.runs?.length) { el.replaceChildren(emptyState("Abhi koi background job record nahi hai. Pehla scheduled job chalne ke baad yahan dikhega.")); return; }
+    if (!res.runs?.length) { el.replaceChildren(emptyState("No background job records yet. They will appear after the first scheduled job runs.")); return; }
     el.replaceChildren(...res.runs.map((job) => createEl("div", { className: "admin-list-row" }, [
       createEl("div", {}, [createEl("strong", { text: job.job || job.name || job.id }), createEl("div", { className: "admin-muted", text: `${job.status || "unknown"} • processed ${job.processed ?? "-"} • failed ${job.failed ?? "-"}` })]),
       createEl("span", { className: "badge", text: formatDate(job.startedAt) }),
     ])));
   } catch (err) {
-    el.replaceChildren(emptyState(`Jobs sirf platform admin ko dikhte hain. ${err.message}`));
+    el.replaceChildren(emptyState(`Jobs are visible to platform admins only. ${err.message}`));
   }
 }
 function bindAdminTabs() {
