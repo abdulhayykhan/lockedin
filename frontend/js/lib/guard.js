@@ -1,5 +1,5 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261218-8";
-import { createEl } from "./ui.js?v=20261218-8";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261218-9";
+import { createEl } from "./ui.js?v=20261218-9";
 
 /**
  * Guard a page: redirect signed-out users to login.html and

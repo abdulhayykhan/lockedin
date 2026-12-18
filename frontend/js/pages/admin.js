@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261218-8";
-import { requireAuth } from "../lib/guard.js?v=20261218-8";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-8";
+import { apiFetch } from "../lib/api.js?v=20261218-9";
+import { requireAuth } from "../lib/guard.js?v=20261218-9";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-9";
 
 initTheme();
 bindTopbarActions();
@@ -9,6 +9,14 @@ let overview = null;
 
 function statusText(text, className = "status-text") {
   return createEl("p", { className, text });
+}
+
+// "1 user" / "5 users"; pass pluralForm for irregular nouns (activity).
+function plural(count, singular, pluralForm = `${singular}s`) {
+  return `${formatNumber(count)} ${Number(count) === 1 ? singular : pluralForm}`;
+}
+function verbFor(count, singular, pluralForm) {
+  return Number(count) === 1 ? singular : pluralForm;
 }
 
 async function loadReports() {
@@ -83,7 +91,7 @@ async function loadCrAdmin() {
           { className: "nav-actions", style: { justifyContent: "space-between" } },
           [
             createEl("span", {
-              text: `${c.claimantName} for ${c.cohortId} (${c.uniId}), ${c.approvals} of ${c.approvalsRequired} approvals`,
+              text: `${c.claimantName} for ${c.cohortId} (${c.uniId}), ${c.approvals} of ${plural(c.approvalsRequired, "approval")}`,
             }),
             createEl("span", { className: "nav-actions" }, [
               createEl("button", {
@@ -153,12 +161,12 @@ async function loadLaunch() {
             createEl("span", { className: "badge", text: String(u.pilotStatus || "").replaceAll("_", " ") }),
           ]),
           createEl("small", {
-            text: `${u.launchChecklist.courseCount} course(s), ${u.launchChecklist.sectionCount} section(s), ${u.launchChecklist.sectionsWithCr} with CR`,
+            text: `${plural(u.launchChecklist.courseCount, "course")}, ${plural(u.launchChecklist.selectableSectionCount ?? 0, "selectable cohort section")}, ${plural(u.launchChecklist.courseSectionCount ?? u.launchChecklist.sectionCount ?? 0, "course section")}, ${plural(u.launchChecklist.sectionsWithCr, "course section")} with CR`,
           }),
           createEl("ul", {}, Object.entries(items).map(([key, done]) =>
             createEl("li", { text: `${done ? "Done" : "Missing"}: ${({
               catalogSeeded: "Course catalog seeded",
-              sectionsSeeded: "Sections seeded",
+              sectionsSeeded: "Selectable or course sections seeded",
               crAssigned: "CR assigned",
               moderationOwnerNamed: "Moderation owner named",
               supportContactNamed: "Support contact named",
@@ -226,13 +234,13 @@ async function loadCatalog(uniId) {
     ...res.courses.map((c) => statusText(
       `${c.code} ${c.title}${c.active === false ? " (inactive)" : ""}`
     )),
-    createEl("h3", { text: `Selectable sections (${(res.sectionCatalog || []).length})` }),
+    createEl("h3", { text: `Selectable cohort sections (${(res.sectionCatalog || []).length})` }),
     ...(res.sectionCatalog || []).map((c) => statusText(
       `${c.id}${c.active === false ? " (inactive)" : ""}`
     )),
     createEl("h3", { text: `Course sections (${res.sections.length})` }),
     ...res.sections.map((s) => statusText(
-      `${s.id} • ${s.memberCount} member(s) • CR: ${s.crName || "none"}${s.archived ? " • archived" : ""}`
+      `${s.id} • ${plural(s.memberCount, "member")} • CR: ${s.crName || "none"}${s.archived ? " • archived" : ""}`
     ))
   );
 }
@@ -240,7 +248,7 @@ async function loadCatalog(uniId) {
 async function loadAll() {
   overview = await apiFetch("/api/admin/overview");
   document.getElementById("admin-status").replaceChildren(statusText(
-    `Scope: ${overview.scope.scope}${overview.scope.uniId ? ` (${overview.scope.uniId})` : ""}. ${overview.pendingReports} pending report(s).`
+    `Scope: ${overview.scope.scope}${overview.scope.uniId ? ` (${overview.scope.uniId})` : ""}. ${plural(overview.pendingReports, "pending report")}.`
   ));
   const panels = [
     ["kpi-grid", "overview", loadDashboard()],
@@ -427,24 +435,24 @@ function renderDashboard() {
   const s = dashboardData.summary;
   document.getElementById("overview-updated").textContent = `Updated ${formatDate(dashboardData.generatedAt)}`;
   document.getElementById("kpi-grid").replaceChildren(
-    kpi(s.users, "Total users", `${s.onboardedUsers} have completed setup.`),
+    kpi(s.users, "Total users", `${plural(s.onboardedUsers, "user")} ${verbFor(s.onboardedUsers, "has", "have")} completed setup.`),
     kpi(s.activeToday, "Active today", "Students active in the app today."),
     kpi(s.active7d, "Active last 7 days", "Students active in the last 7 days."),
     kpi(s.newUsers7d, "New users, 7 days", "Students who joined in the last 7 days."),
-    kpi(s.vaultItems, "Vault files", `${s.sharedItems} files are shared with a section or the university.`),
+    kpi(s.vaultItems, "Vault files", `${plural(s.sharedItems, "file")} ${verbFor(s.sharedItems, "is", "are")} shared with a section or the university.`),
     kpi(formatBytes(s.storageBytes), "Storage used", "Estimated total size of uploaded files, including duplicates."),
     kpi(s.deadlines, "Deadlines", "Deadlines added in Calendar."),
     kpi(s.pendingReports, "Reports to review", "Reports waiting in the moderation queue."),
     kpi(s.pendingCrClaims, "CR claims pending", "Pending requests to become CR."),
     kpi(s.newFeedback, "New feedback", "New issue or suggestion reports from students."),
-    kpi(s.byokConnected, "Own AI key connected", `${s.byokFallback} students also have a fallback key. Keys are never shown here.`),
+    kpi(s.byokConnected, "Own AI key connected", `${plural(s.byokFallback, "student")} also ${verbFor(s.byokFallback, "has", "have")} a fallback key. Keys are never shown here.`),
     kpi(s.pushSubscriptions, "Push notifications on", "Devices with a push subscription."),
   );
   const trend = dashboardData.trend14d || [];
   const maxTrend = Math.max(1, ...trend.flatMap((d) => [d.newUsers, d.activity, d.uploads]));
   document.getElementById("trend-chart").replaceChildren(...trend.map((day) => createEl("div", {
     className: "admin-trend-day",
-    attrs: { title: `${day.date}: ${day.newUsers} new users, ${day.activity} activity, ${day.uploads} uploads` },
+    attrs: { title: `${day.date}: ${plural(day.newUsers, "new user")}, ${plural(day.activity, "activity", "activities")}, ${plural(day.uploads, "upload")}` },
   }, [
     createEl("div", { className: "admin-trend-bars" }, [
       createEl("div", { className: "admin-trend-bar", style: { height: `${Math.max(3, day.newUsers / maxTrend * 100)}%` } }),
@@ -471,7 +479,7 @@ function renderDashboard() {
   const truncated = Object.keys(system.truncated || {});
   document.getElementById("system-notes").replaceChildren(
     truncated.length
-      ? statusText(`Note: ${truncated.join(", ")} has a large amount of data, so the dashboard scanned up to a safe limit. Numbers cover that limit.`, "status-text status-error")
+      ? statusText(`Note: ${truncated.join(", ")} ${verbFor(truncated.length, "has", "have")} a large amount of data, so the dashboard scanned up to a safe limit. Numbers cover that limit.`, "status-text status-error")
       : statusText("All data was scanned. No safe limit was reached.", "status-text status-ok")
   );
 }
@@ -501,7 +509,7 @@ async function loadUsers() {
   usersData = await apiFetch(`/api/admin/users?${params.toString()}`);
   fillSelect("users-degree", usersData.facets.degrees, "All degrees");
   fillSelect("users-semester", usersData.facets.semesters, "All semesters");
-  document.getElementById("users-count").textContent = `${usersData.total} user(s) found`;
+  document.getElementById("users-count").textContent = `${plural(usersData.total, "user")} found`;
   const el = document.getElementById("users-list");
   if (!usersData.users.length) {
     el.replaceChildren(emptyState("No user matched this search. Clear the search and try again."));
@@ -523,7 +531,7 @@ async function loadUsers() {
       createEl("td", { text: `${user.degree || "No degree"} • Semester ${user.semester || "-"} • ${user.section}` }),
       createEl("td", {}, [createEl("span", { className: "badge", text: user.role.replaceAll("_", " ") }), user.isCr ? createEl("span", { className: "badge", text: "CR" }) : null, !user.onboarded ? createEl("div", { className: "admin-muted", text: "Setup incomplete" }) : null]),
       createEl("td", { text: formatDate(user.joinedAt) }),
-      createEl("td", {}, [createEl("div", { text: formatDate(user.lastActivityAt) }), createEl("div", { className: "admin-muted", text: `${user.activityCount} activity` })]),
+      createEl("td", {}, [createEl("div", { text: formatDate(user.lastActivityAt) }), createEl("div", { className: "admin-muted", text: plural(user.activityCount, "activity", "activities") })]),
       createEl("td", { text: `${user.vaultCount} total, ${user.sharedCount} shared` }),
       createEl("td", { text: user.byok.connected ? `Connected (${user.byok.providers.join(", ") || "provider hidden"})` : "Not connected" }),
       createEl("td", {}, [createEl("div", { className: "admin-actions" }, [roleSelect, sharingBtn])]),
@@ -553,7 +561,7 @@ async function loadActivity() {
   const q = document.getElementById("activity-q").value.trim();
   if (q) params.set("q", q);
   const res = await apiFetch(`/api/admin/activity?${params.toString()}`);
-  document.getElementById("activity-count").textContent = `${res.total} activity item(s) found`;
+  document.getElementById("activity-count").textContent = `${plural(res.total, "activity item")} found`;
   const el = document.getElementById("activity-list");
   if (!res.activity.length) { el.replaceChildren(emptyState("No activity found in this period. Widen the time range or clear the search.")); return; }
   el.replaceChildren(...res.activity.map((item) => createEl("div", { className: "admin-list-row" }, [
@@ -594,7 +602,7 @@ async function loadContent() {
 async function loadFeedback() {
   const res = await apiFetch("/api/admin/feedback");
   const rows = (res.feedback || []).filter((r) => !selectedUni() || r.uniId === selectedUni());
-  document.getElementById("feedback-count").textContent = `${rows.length} report(s)`;
+  document.getElementById("feedback-count").textContent = plural(rows.length, "report");
   const el = document.getElementById("feedback-list");
   if (!rows.length) { el.replaceChildren(emptyState("No feedback yet. When a student sends a report, it will appear here.")); return; }
   el.replaceChildren(...rows.map((r) => createEl("div", { className: "card stack", style: { background: "var(--bg)" } }, [

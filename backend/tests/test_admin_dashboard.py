@@ -137,3 +137,58 @@ def test_admin_page_is_organized_and_plain():
     assert "/api/admin/dashboard" in js
     assert "/api/admin/users" in js
     assert "innerHTML" not in js
+
+
+def test_launch_checklist_separates_course_and_selectable_sections(client, db):
+    _admin(db)
+    uni_ref = db.collection("universities").document(UNI)
+    for cohort in ("BSCS-5-A", "BSCS-5-B", "BSAI-5-A"):
+        uni_ref.collection("sectionCatalog").document(cohort).set({"id": cohort})
+    uni_ref.collection("sections").document("CS2001-A").set({"crUid": "alice"})
+    uni_ref.collection("sections").document("CS2005-A").set({})
+    # A university with only selectable cohort sections still counts as seeded.
+    db.collection("universities").document("ned-uet").collection(
+        "sectionCatalog"
+    ).document("BSCS-1-A").set({"id": "BSCS-1-A"})
+
+    res = client.get("/api/admin/overview", headers=auth("admin"))
+    assert res.status_code == 200, res.text
+    by_id = {u["id"]: u["launchChecklist"] for u in res.json()["universities"]}
+    checklist = by_id[UNI]
+    assert checklist["courseCount"] == 2
+    assert checklist["selectableSectionCount"] == 3
+    assert checklist["courseSectionCount"] == 2
+    assert checklist["sectionCount"] == 2  # backward compatible alias
+    assert checklist["sectionsWithCr"] == 1
+    assert checklist["items"]["sectionsSeeded"] is True
+    assert by_id["ned-uet"]["selectableSectionCount"] == 1
+    assert by_id["ned-uet"]["courseSectionCount"] == 0
+    assert by_id["ned-uet"]["items"]["sectionsSeeded"] is True
+
+
+def test_admin_grammar_uses_singular_and_plural_forms():
+    import re
+
+    js = (ROOT / "frontend/js/pages/admin.js").read_text()
+    # No awkward "(s)" count labels anywhere in the admin page.
+    assert not re.search(r"\w\(s\)", js)
+    assert "function plural(count, singular" in js
+    assert "function verbFor(count, singular, pluralForm)" in js
+    for text in (
+        'plural(u.launchChecklist.courseCount, "course")',
+        '"selectable cohort section"',
+        '"course section"',
+        "Selectable cohort sections (",
+        'plural(s.memberCount, "member")',
+        'plural(overview.pendingReports, "pending report")',
+        'plural(usersData.total, "user")',
+        'plural(res.total, "activity item")',
+        'plural(rows.length, "report")',
+        'verbFor(s.onboardedUsers, "has", "have")',
+        'verbFor(s.sharedItems, "is", "are")',
+        'verbFor(s.byokFallback, "has", "have")',
+        'plural(day.newUsers, "new user")',
+        'plural(day.uploads, "upload")',
+        'plural(user.activityCount, "activity", "activities")',
+    ):
+        assert text in js, text

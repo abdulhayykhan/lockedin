@@ -111,10 +111,14 @@ def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[st
         {"id": s.id, **(s.to_dict() or {})}
         for s in uni_ref.collection("sections").stream()
     ]
+    # Selectable cohort sections (what students pick at onboarding) live in
+    # sectionCatalog; course sections above are per-course groups. Keep the
+    # two counts separate so the launch checklist never conflates them.
+    selectable_sections = list(uni_ref.collection("sectionCatalog").stream())
     manual = uni_data.get("launchChecklist") or {}
     computed = {
         "catalogSeeded": len(courses) > 0,
-        "sectionsSeeded": len(sections) > 0,
+        "sectionsSeeded": len(sections) > 0 or len(selectable_sections) > 0,
         "crAssigned": any(s.get("crUid") for s in sections),
         "moderationOwnerNamed": bool(uni_data.get("moderationOwner")),
         "supportContactNamed": bool(uni_data.get("supportContact")),
@@ -129,6 +133,9 @@ def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[st
         "items": items,
         "complete": all(items.values()),
         "courseCount": len(courses),
+        "courseSectionCount": len(sections),
+        "selectableSectionCount": len(selectable_sections),
+        # Backward compatible alias for the course-section count.
         "sectionCount": len(sections),
         "sectionsWithCr": len([s for s in sections if s.get("crUid")]),
         "supportContact": uni_data.get("supportContact"),
