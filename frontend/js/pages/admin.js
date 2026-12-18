@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261218-9";
-import { requireAuth } from "../lib/guard.js?v=20261218-9";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-9";
+import { apiFetch } from "../lib/api.js?v=20261218-10";
+import { requireAuth } from "../lib/guard.js?v=20261218-10";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-10";
 
 initTheme();
 bindTopbarActions();
@@ -258,6 +258,7 @@ async function loadAll() {
     ["reports-list", "moderation queue", loadReports()],
     ["cr-admin", "CR claims", loadCrAdmin()],
     ["feedback-list", "feedback", loadFeedback()],
+    ["waitlist-list", "waitlist", loadWaitlist()],
     ["launch-list", "launch checklist", loadLaunch()],
     ["audit-list", "audit log", loadAudit()],
     ["jobs-list", "background jobs", loadJobs()],
@@ -293,6 +294,10 @@ async function init() {
   document.getElementById("admin-refresh").addEventListener("click", async () => {
     try { await loadAll(); showToast("Admin data refreshed", "success"); }
     catch (err) { showToast(err.message, "error"); }
+  });
+  document.getElementById("waitlist-filter-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try { await loadWaitlist(); } catch (err) { showToast(err.message, "error"); }
   });
   document.getElementById("admin-uni-filter").addEventListener("change", async () => {
     document.getElementById("catalog-uni").value = selectedUni();
@@ -609,6 +614,29 @@ async function loadFeedback() {
     createEl("div", { className: "admin-section-head" }, [createEl("strong", { text: `${r.type || "feedback"}: ${r.name || r.email || "Student"}` }), createEl("span", { className: "badge", text: formatDate(r.createdAt) })]),
     statusText(r.message || ""),
     createEl("small", { text: `${r.email || ""} • ${r.degree || ""} semester ${r.semester || "-"} section ${r.sectionName || "-"} • page ${r.page || "-"} • email ${r.emailStatus || "unknown"}` }),
+  ])));
+}
+
+async function loadWaitlist() {
+  const q = document.getElementById("waitlist-q")?.value?.trim() || "";
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  const res = await apiFetch(`/api/admin/waitlist?${params.toString()}`);
+  document.getElementById("waitlist-count").textContent = plural(res.total, "student");
+  const counts = Object.entries(res.countsByUniversity || {});
+  document.getElementById("waitlist-summary").replaceChildren(
+    ...(counts.length
+      ? counts.map(([uniId, count]) => statusText(`${uniId}: ${plural(count, "student")} waiting`))
+      : [emptyState("No students are waiting yet. They will appear here after verifying a non-live university email.")])
+  );
+  const el = document.getElementById("waitlist-list");
+  if (!res.waitlist?.length) { el.replaceChildren(emptyState("No waitlisted students match this view.")); return; }
+  el.replaceChildren(...res.waitlist.map((r) => createEl("div", { className: "admin-list-row" }, [
+    createEl("div", {}, [
+      createEl("strong", { text: r.email || "Student" }),
+      createEl("div", { className: "admin-muted", text: `${r.uniName || r.uniId || ""} - ${r.status || "waiting"}${r.notifiedAt ? ` - emailed ${formatDate(r.notifiedAt)}` : ""}` }),
+    ]),
+    createEl("span", { className: "badge", text: formatDate(r.joinedAt) }),
   ])));
 }
 async function loadJobs() {

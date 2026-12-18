@@ -42,6 +42,7 @@ lockedin keeps your notes, deadlines, section, and study help in one place, so y
 2. Enter your **university email** (for example, your `@students.duet.edu.pk` address). Personal emails like Gmail will not work, because lockedin is only for verified students.
 3. A one-time code is sent to that inbox. Enter the code to sign in.
 4. You may optionally set a password (at least 8 characters) so future sign-ins are quicker. **Sign in with password** is available on the sign-in screen.
+5. If your university is not live on lockedin yet, verifying your email joins its waitlist. You will see only the waitlist page, and we will email you when your university opens. Signing in again shows that you have already joined.
 
 > 💡 **Code not arriving?** Check your spam or junk folder first, and give the university inbox a minute, university mail servers can be slow. Then use **Resend code**. Codes expire quickly and can only be used once, so always enter the newest code.
 

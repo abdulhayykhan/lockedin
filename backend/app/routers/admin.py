@@ -25,7 +25,9 @@ from app.models.flow_c import (
     SectionCatalogUpsertRequest,
     SectionUpsertRequest,
 )
-from app.services import academic, admin_dashboard, cr_claims, safety
+from app.config import get_settings
+from app.services import academic, admin_dashboard, cr_claims, email_auth, safety
+from app.services import waitlist as waitlist_service
 from app.services.vault_store import VAULT
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -302,7 +304,11 @@ async def update_launch_checklist(
         updates["moderationOwner"] = req.moderationOwner.strip()
     if req.notes is not None:
         updates["launchNotes"] = req.notes.strip()
+    was_live = (data.get("pilotStatus") or "opening_soon") == "live"
     ref.update(updates)
+    waitlist_notify = None
+    if req.pilotStatus == "live" and not was_live:
+        waitlist_notify = await _notify_waitlist(db, uni_id)
     safety.audit(
         db,
         actor_uid=user.uid,
@@ -317,8 +323,88 @@ async def update_launch_checklist(
         "uniId": uni_id,
         "pilotStatus": data.get("pilotStatus") or "opening_soon",
         "checklist": _launch_checklist(db, uni_id, data),
+        "waitlistNotify": waitlist_notify,
     }
 
+
+
+async def _notify_waitlist(db: Any, uni_id: str) -> dict[str, Any]:
+    """Email waiting students that their university is live (quota-safe)."""
+    settings = get_settings()
+    sent = failed = paused = 0
+    rows = [
+        (snap.id, snap.to_dict() or {})
+        for snap in db.collection(waitlist_service.WAITLIST).stream()
+        if (snap.to_dict() or {}).get("uniId") == uni_id
+        and (snap.to_dict() or {}).get("status") in ("waiting", "notify_failed")
+    ]
+    for doc_id, record in rows:
+        if not email_auth.smtp_is_configured(settings):
+            paused += 1
+            continue
+        day = email_auth.reserve_global_email(db, settings)
+        if day is None:
+            paused += 1
+            continue
+        try:
+            await email_auth.send_waitlist_launch_email(settings, record)
+        except Exception as exc:  # noqa: BLE001 - recorded for retry
+            email_auth.release_global_email(db, settings, day)
+            db.collection(waitlist_service.WAITLIST).document(doc_id).update(
+                {"status": "notify_failed", "notifyError": str(exc)[:300], "updatedAt": utc_now()}
+            )
+            failed += 1
+            continue
+        db.collection(waitlist_service.WAITLIST).document(doc_id).update(
+            {"status": "notified", "notifiedAt": utc_now(), "notifyError": None, "updatedAt": utc_now()}
+        )
+        sent += 1
+    return {"queued": len(rows), "sent": sent, "failed": failed, "paused": paused}
+
+
+@router.get("/waitlist")
+async def admin_waitlist(
+    uni_id: str = Query(default="", alias="uniId", max_length=80),
+    q: str = Query(default="", max_length=120),
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user)
+    rows = []
+    counts: dict[str, int] = {}
+    for snap in db.collection(waitlist_service.WAITLIST).stream():
+        data = snap.to_dict() or {}
+        if not _scope_allows(scope, data.get("uniId")):
+            continue
+        counts[data.get("uniId") or ""] = counts.get(data.get("uniId") or "", 0) + 1
+        if uni_id and data.get("uniId") != uni_id:
+            continue
+        if q and q.lower() not in f"{data.get('email','')} {data.get('uniName','')}".lower():
+            continue
+        rows.append({"id": snap.id, **{k: data.get(k) for k in
+            ("uid", "email", "uniId", "uniName", "status", "joinedAt", "notifiedAt", "notifyError")}})
+    rows.sort(key=lambda r: r.get("joinedAt") or "")
+    return {"total": sum(counts.values()), "countsByUniversity": counts, "waitlist": rows[:500]}
+
+
+@router.post("/waitlist/{uni_id}/notify")
+async def admin_notify_waitlist(
+    uni_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    db: Any = Depends(get_db),
+) -> dict[str, Any]:
+    scope = safety.require_admin(db, user, uni_id)
+    if scope["scope"] != "platform":
+        raise HTTPException(status_code=403, detail="Only a platform admin can send launch emails.")
+    snap = db.collection("universities").document(uni_id).get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="University not found.")
+    if (snap.to_dict() or {}).get("pilotStatus") != "live":
+        raise HTTPException(status_code=400, detail="Mark the university live before sending launch emails.")
+    result = await _notify_waitlist(db, uni_id)
+    safety.audit(db, actor_uid=user.uid, action="admin.waitlist_notify", uni_id=uni_id,
+                 target_type="university", target_id=uni_id, details=result)
+    return result
 
 # ------------------------------------------------------------- catalog/sections
 

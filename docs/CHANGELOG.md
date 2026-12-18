@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Added
+
+- University waitlist (2026-12-18): students who verify an email from a university that is not live yet join that university's waitlist automatically and see only the waitlist page, with no setup or dashboard access. Returning students see that they have already joined. Admins see waitlist counts and students by university, and marking a university live emails its waitlisted students.
+
 ### Changed
 
 - Website copy is English only (2026-12-18): admin dashboard labels, helper text, empty states, and confirmations were translated from Roman Urdu to clear English, with a regression test scanning website pages and scripts.

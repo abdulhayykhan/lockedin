@@ -51,7 +51,7 @@ const healthStatus = document.getElementById("health-status");
 healthBtn?.addEventListener("click", async () => {
   healthStatus.textContent = "Checking…";
   try {
-    const { apiFetch } = await import("../lib/api.js?v=20261218-9");
+    const { apiFetch } = await import("../lib/api.js?v=20261218-10");
     const data = await apiFetch("/api/health", { auth: false });
     healthStatus.textContent = `All systems running (${data.service}).`;
   } catch (err) {
@@ -98,6 +98,15 @@ async function applyAuthState(user, getUserProfile) {
     // Profile check failed, not a sign-out: send them to the dashboard and
     // let its guard show the retry state instead of a misleading Sign in.
   }
+  if (profileLoaded && profile?.waitlisted) {
+    setAuthCtas({
+      href: "/waitlist",
+      navLabel: "Waitlist",
+      heroLabel: "View your waitlist status",
+      note: "You are on the waitlist. We will email you when lockedin opens at your university.",
+    });
+    return;
+  }
   if (profileLoaded && !profile?.onboarded) {
     setAuthCtas({
       href: "/onboarding",
@@ -125,8 +134,8 @@ if (authCtas.length) {
   const fallback = window.setTimeout(showSignedOutCtas, 8000);
   Promise.all([
     import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
-    import("../lib/firebase.js?v=20261218-9"),
-    import("../lib/auth.js?v=20261218-9"),
+    import("../lib/firebase.js?v=20261218-10"),
+    import("../lib/auth.js?v=20261218-10"),
   ])
     .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
       onAuthStateChanged(auth, (user) => {

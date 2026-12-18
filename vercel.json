@@ -134,6 +134,14 @@
         {
           "source": "/terms/",
           "destination": "/terms.html"
+        },
+        {
+          "source": "/waitlist",
+          "destination": "/waitlist.html"
+        },
+        {
+          "source": "/waitlist/",
+          "destination": "/waitlist.html"
         }
       ]
     },

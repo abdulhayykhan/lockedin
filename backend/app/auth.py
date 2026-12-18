@@ -9,7 +9,7 @@ from typing import Optional
 import firebase_admin
 from firebase_admin import auth as fb_auth
 from firebase_admin import credentials, firestore
-from fastapi import Header, HTTPException, status
+from fastapi import Header, HTTPException, Request, status
 
 from app.config import get_settings
 
@@ -48,6 +48,8 @@ class CurrentUser:
     email: Optional[str]
     role: str = "student"
     uni_id: Optional[str] = None
+    onboarded: bool = False
+    waitlisted: bool = False
     # Firebase auth_time (epoch seconds) for recent-sign-in checks on
     # sensitive actions such as password change.
     auth_time: Optional[int] = None
@@ -65,8 +67,37 @@ def _cached_auth(token: str):
     return key, None, None
 
 
+# Waitlisted students (university not live, not onboarded) may only reach
+# these endpoints; everything else is blocked server-side.
+WAITLIST_ALLOWED_PATHS = {"/api/profile/me", "/api/waitlist/status"}
+
+
+def _enforce_waitlist(request, *, uid, email, role, profile):
+    """Raise 403 for waitlisted students outside the allowed paths."""
+    if role in ("platform_admin", "university_admin"):
+        return False
+    from app.services import waitlist as waitlist_service
+
+    state = waitlist_service.waitlist_state(
+        get_db(), uid=uid, email=email, profile=profile
+    )
+    if not state:
+        return False
+    path = request.url.path if request is not None else ""
+    if path not in WAITLIST_ALLOWED_PATHS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                f"lockedin is not live at {state['uniName']} yet. "
+                "You are on the waitlist and we will email you when it opens."
+            ),
+        )
+    return True
+
+
 def get_current_user(
     authorization: Optional[str] = Header(default=None),
+    request: Request = None,
 ) -> CurrentUser:
     """Verify Firebase Bearer token and load user role and tenant (uniId)."""
     if not authorization or not authorization.startswith("Bearer "):
@@ -79,10 +110,11 @@ def get_current_user(
     cache_key, cached_decoded, cached_profile = _cached_auth(token)
     if cached_decoded is not None:
         decoded = cached_decoded
-        role, uni_id, deleted = cached_profile
+        role, uni_id, deleted, onboarded, profile = cached_profile
         if deleted:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been deleted.")
-        return CurrentUser(uid=decoded["uid"], email=decoded.get("email"), role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"))
+        waitlisted = _enforce_waitlist(request, uid=decoded["uid"], email=decoded.get("email"), role=role, profile=profile)
+        return CurrentUser(uid=decoded["uid"], email=decoded.get("email"), role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"), onboarded=onboarded, waitlisted=waitlisted)
     try:
         # check_revoked: a password change / sign-out-everywhere must kill
         # already-issued ID tokens, not just refresh tokens. Result is
@@ -107,6 +139,8 @@ def get_current_user(
     role = "student"
     uni_id = None
     deleted = False
+    onboarded = False
+    profile = {}
     try:
         user_doc = get_db().collection("users").document(uid).get()
     except Exception as exc:
@@ -119,16 +153,19 @@ def get_current_user(
         ) from exc
     if user_doc.exists:
         data = user_doc.to_dict() or {}
+        profile = data
         deleted = bool(data.get("deleted"))
         role = data.get("role", "student")
         uni_id = data.get("uniId")
+        onboarded = bool(data.get("onboarded"))
     if len(_AUTH_CACHE) > 2000:
         _AUTH_CACHE.clear()
-    _AUTH_CACHE[cache_key] = (time.monotonic() + _AUTH_CACHE_TTL, decoded, (role, uni_id, deleted))
+    _AUTH_CACHE[cache_key] = (time.monotonic() + _AUTH_CACHE_TTL, decoded, (role, uni_id, deleted, onboarded, profile))
     if deleted:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account has been deleted.",
         )
 
-    return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"))
+    waitlisted = _enforce_waitlist(request, uid=uid, email=email, role=role, profile=profile)
+    return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"), onboarded=onboarded, waitlisted=waitlisted)

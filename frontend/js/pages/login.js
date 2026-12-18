@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261218-9";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261218-10";
 import {
   completeEmailLinkSignIn,
   getUserProfile,
@@ -6,9 +6,9 @@ import {
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261218-9";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-9";
-import { pendingInvitePath } from "../lib/invite.js?v=20261218-9";
+} from "../lib/auth.js?v=20261218-10";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-10";
+import { pendingInvitePath } from "../lib/invite.js?v=20261218-10";
 
 initTheme();
 bindTopbarActions();
@@ -65,7 +65,9 @@ function startCodeCountdown(expiresInSeconds, resendAfterSeconds) {
 
 async function redirectIfSignedIn(user) {
   const profile = await getUserProfile(user.uid);
-  if (profile && profile.onboarded) {
+  if (profile?.waitlisted) {
+    window.location.replace("/waitlist");
+  } else if (profile && profile.onboarded) {
     window.location.replace(pendingInvitePath() || "/dashboard");
   } else {
     window.location.replace("/onboarding");
@@ -80,7 +82,7 @@ async function loadSupportedUniversities() {
         createEl("li", {}, [
           createEl("strong", { text: u.shortName ?? "" }),
           " ",
-          createEl("span", { text: (u.domains || []).join(", ") }),
+          createEl("span", { text: `${(u.domains || []).join(", ")} - ${u.pilotStatus === "live" ? "live now" : "waitlist open"}` }),
         ])
       )
     );

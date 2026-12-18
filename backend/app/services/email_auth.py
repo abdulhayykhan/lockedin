@@ -600,3 +600,24 @@ async def send_feedback_email(settings: Settings, feedback: dict[str, Any]) -> N
     sender = (settings.smtp_from or settings.smtp_user).strip()
     message = build_feedback_message(sender, feedback)
     await asyncio.to_thread(_send_message_via_smtp_sync, settings, message)
+
+
+def build_waitlist_launch_message(sender: str, record: dict[str, Any]) -> EmailMessage:
+    msg = EmailMessage()
+    uni_name = record.get("uniName") or "your university"
+    msg["Subject"] = f"lockedin is now live at {uni_name}"
+    msg["From"] = sender
+    msg["To"] = str(record.get("email") or "")
+    msg.set_content(
+        f"Good news. lockedin is now live at {uni_name}.\n\n"
+        "Sign in with your university email to complete your setup, "
+        "join your section, and start using your vault, calendar, and study tools.\n\n"
+        "Open lockedin: https://lockedin-khi.web.app\n"
+    )
+    return msg
+
+
+async def send_waitlist_launch_email(settings: Settings, record: dict[str, Any]) -> None:
+    sender = (settings.smtp_from or settings.smtp_user).strip()
+    message = build_waitlist_launch_message(sender, record)
+    await asyncio.to_thread(_send_message_via_smtp_sync, settings, message)

@@ -15,6 +15,7 @@ def _seed_duet(db):
             "shortName": "Dawood UET",
             "domains": ["duet.edu.pk"],
             "degrees": ["BSCS", "BSAI", "BSCY", "BSDS"],
+            "pilotStatus": "live",
         }
     )
     uni = db.collection("universities").document(DUET)

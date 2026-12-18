@@ -34,8 +34,12 @@ def seed_tenants() -> dict[str, int]:
     for uni in universities:
         uni_id = uni["id"]
         uni_ref = db.collection("universities").document(uni_id)
+        existing = uni_ref.get()
+        existing_data = (existing.to_dict() or {}) if existing.exists else {}
         uni_ref.set(
             {
+                "pilotStatus": existing_data.get("pilotStatus")
+                or ("live" if uni_id == "dawood-uet" else "opening_soon"),
                 "uniId": uni_id,
                 "name": uni["name"],
                 "shortName": uni["shortName"],

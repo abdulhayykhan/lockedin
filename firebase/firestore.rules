@@ -44,6 +44,10 @@ service cloud.firestore {
       }
     }
 
+    match /waitlist/{uid} {
+      allow read, write: if false;
+    }
+
     match /vaultItems/{itemId} {
       allow read, write: if false;
     }

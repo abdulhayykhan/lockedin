@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261218-9"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261218-9" />
-  <link rel="stylesheet" href="css/components.css?v=20261218-9" />
-  <link rel="stylesheet" href="css/pages/admin.css?v=20261218-9" />
+  <script src="js/lib/theme-init.js?v=20261218-10"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261218-10" />
+  <link rel="stylesheet" href="css/components.css?v=20261218-10" />
+  <link rel="stylesheet" href="css/pages/admin.css?v=20261218-10" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -125,6 +125,7 @@
         <button type="button" role="tab" data-admin-tab="content" aria-selected="false">Content</button>
         <button type="button" role="tab" data-admin-tab="moderation" aria-selected="false">Moderation</button>
         <button type="button" role="tab" data-admin-tab="feedback" aria-selected="false">Feedback</button>
+        <button type="button" role="tab" data-admin-tab="waitlist" aria-selected="false">Waitlist</button>
         <button type="button" role="tab" data-admin-tab="catalog" aria-selected="false">Catalog</button>
         <button type="button" role="tab" data-admin-tab="system" aria-selected="false">Jobs &amp; system</button>
       </nav>
@@ -205,6 +206,12 @@
       <section class="card stack"><div class="admin-section-head"><div><h2>Student feedback</h2><p class="status-text">Issue and suggestion reports. They are also sent to your email, and older reports stay available here.</p></div><span id="feedback-count" class="badge">Loading</span></div><div id="feedback-list" class="stack"></div></section>
     </div>
 
+    <div data-admin-panel="waitlist" class="stack" hidden>
+      <section class="card stack"><div class="admin-section-head"><div><h2>University waitlist</h2><p class="status-text">Students who verified their university email before their campus opened. They only see the waitlist page, and they are emailed when you mark their university live.</p></div><span id="waitlist-count" class="badge">Loading</span></div>
+      <form id="waitlist-filter-form" class="admin-filter-grid"><label class="form-field"><span>Search</span><input id="waitlist-q" class="input" type="search" placeholder="Email or university..." /></label><button class="btn btn-primary" type="submit">Search waitlist</button></form>
+      <div id="waitlist-summary" class="stack"></div><div id="waitlist-list" class="stack"></div></section>
+    </div>
+
     <div data-admin-panel="catalog" class="stack" hidden>
       <section class="card stack" aria-labelledby="catalog-title">
         <h2 id="catalog-title">Courses and sections</h2><p class="status-text">Load a university first, then add or update a course or selectable section.</p>
@@ -225,6 +232,6 @@
     </div>
   </main>
 
-  <script type="module" src="js/pages/admin.js?v=20261218-9"></script>
+  <script type="module" src="js/pages/admin.js?v=20261218-10"></script>
 </body>
 </html>

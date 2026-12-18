@@ -20,6 +20,7 @@ from app.models.tenant import (
 )
 from app.rate_limit import write_rate_limit
 from app.services import academic, safety
+from app.services import waitlist as waitlist_service
 from app.services.vault_store import load_profile
 
 router = APIRouter(prefix="/api", tags=["tenants", "onboarding"])
@@ -166,6 +167,12 @@ async def complete_onboarding(
 
     uni = resolve_university_by_email(db, user.email)
     uni_id = uni["id"]
+    if not waitlist_service.is_live(uni):
+        waitlist_service.waitlist_state(db, uid=user.uid, email=user.email, profile={})
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"lockedin is not live at {uni['name']} yet. You are on the waitlist.",
+        )
 
     # Re-onboarding must not leak old section memberships, reset
     # privacy, or keep a CR role from another cohort. Academic changes
@@ -311,6 +318,21 @@ async def get_my_profile(
     """
     snap = db.collection("users").document(user.uid).get()
     data = snap.to_dict() if snap.exists else None
+    state = waitlist_service.waitlist_state(
+        db, uid=user.uid, email=user.email, profile=data or {}
+    )
+    if state:
+        return {
+            "profile": {
+                "email": user.email,
+                "uniId": state["uniId"],
+                "uniName": state["uniName"],
+                "onboarded": False,
+                "waitlisted": True,
+                "waitlist": state,
+                "isAdmin": False,
+            }
+        }
     if not data:
         return {"profile": None}
     profile = {k: data.get(k) for k in PROFILE_ME_FIELDS if k in data}

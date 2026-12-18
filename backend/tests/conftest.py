@@ -45,10 +45,10 @@ UNI = "fast-nuces"
 def seed_basic(db: FakeFirestore) -> None:
     """Two universities, a small catalog, and three onboarded students."""
     db.collection("universities").document(UNI).set(
-        {"name": "FAST NUCES (Karachi)", "shortName": "FAST NUCES", "domains": ["nu.edu.pk"], "degrees": ["BSCS"]}
+        {"name": "FAST NUCES (Karachi)", "shortName": "FAST NUCES", "domains": ["nu.edu.pk"], "degrees": ["BSCS"], "pilotStatus": "live"}
     )
     db.collection("universities").document("ned-uet").set(
-        {"name": "NED UET", "shortName": "NED UET", "domains": ["neduet.edu.pk"], "degrees": ["BSCS"]}
+        {"name": "NED UET", "shortName": "NED UET", "domains": ["neduet.edu.pk"], "degrees": ["BSCS"], "pilotStatus": "live"}
     )
     courses = db.collection("universities").document(UNI).collection("courses")
     courses.document("CS2001").set({"code": "CS2001", "title": "Data Structures", "uniId": UNI})

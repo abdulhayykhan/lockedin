@@ -1,5 +1,5 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261218-9";
-import { createEl } from "./ui.js?v=20261218-9";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261218-10";
+import { createEl } from "./ui.js?v=20261218-10";
 
 /**
  * Guard a page: redirect signed-out users to login.html and
@@ -28,6 +28,10 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
     profile = await getUserProfile(user.uid);
   } catch (err) {
     showGuardFailure(err);
+    return null;
+  }
+  if (profile?.waitlisted) {
+    window.location.replace("/waitlist");
     return null;
   }
   if (requireOnboarding && (!profile || !profile.onboarded)) {

@@ -13,7 +13,7 @@ def _seed(db):
         "name": "Dawood University of Engineering & Technology",
         "shortName": "Dawood UET",
         "domains": ["duet.edu.pk"],
-        "degrees": ["BSCS", "BSAI", "BSCY", "BSDS"],
+        "degrees": ["BSCS", "BSAI", "BSCY", "BSDS"], "pilotStatus": "live",
     })
     uni = db.collection("universities").document(DUET)
     for entry in duet_section_catalog_entries():
