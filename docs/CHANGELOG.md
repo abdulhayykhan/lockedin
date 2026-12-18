@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Fixed
+
+- Legacy DUET section corrected (2026-12-18): the manually entered BSCY-5A-3 cohort was migrated to the listed BSCY-5C section everywhere, including the student's profile and course sections, and manually entered legacy section codes are now rejected for DUET so they cannot return.
+
 ### Added
 
 - University waitlist (2026-12-18): students who verify an email from a university that is not live yet join that university's waitlist automatically and see only the waitlist page, with no setup or dashboard access. Returning students see that they have already joined. Admins see waitlist counts and students by university, and marking a university live emails its waitlisted students.

@@ -121,3 +121,42 @@ def test_admin_can_add_selectable_section(client, db):
     assert res.json()["sectionCatalogEntry"]["id"] == "BSAI-5D"
     catalog = client.get(f"/api/admin/universities/{DUET}/catalog", headers=auth("admin")).json()
     assert len(catalog["sectionCatalog"]) == 105
+
+
+def test_duet_legacy_manual_section_cannot_return(client, db):
+    """A migrated legacy cohort (BSCY-5A-3) stays rejected for its member."""
+    _seed_duet(db)
+    uni = db.collection("universities").document(DUET)
+    uni.collection("courses").document("CS-3110").set(
+        {"code": "CS-3110", "title": "COAL", "uniId": DUET, "semester": 5}
+    )
+    legacy = "BSCY-5A-3-CS-3110"
+    uni.collection("sections").document(legacy).set(
+        {
+            "id": legacy, "uniId": DUET, "degree": "BSCY", "semester": 5,
+            "sectionCode": "A-3", "name": "BSCY-5A-3",
+            "courseId": "CS-3110", "members": ["legacy-student"], "crUid": None,
+        }
+    )
+    db.collection("users").document("legacy-student").set(
+        {
+            "uid": "legacy-student",
+            "email": "legacy@students.duet.edu.pk",
+            "role": "student", "uniId": DUET, "onboarded": True,
+            "degree": "BSCY", "semester": 5, "sectionName": "C",
+            "courses": ["CS-3110"], "sectionIds": ["BSCY-5C-CS-3110"],
+        }
+    )
+    res = client.patch(
+        "/api/profile/academic",
+        headers=auth("legacy-student"),
+        json={
+            "degree": "BSCY", "semester": 5, "sectionName": "A-3",
+            "confirmNewSection": True, "courseIds": ["CS-3110"],
+        },
+    )
+    assert res.status_code == 400, res.text
+    assert res.json()["detail"]["code"] == "section_not_in_catalog"
+    profile = db.collection("users").document("legacy-student").get().to_dict()
+    assert profile["sectionName"] == "C"
+    assert profile["sectionIds"] == ["BSCY-5C-CS-3110"]

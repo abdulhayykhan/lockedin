@@ -476,18 +476,10 @@ def resolve_enrollment(
             and c["degree"] == slugify(chosen_degree)
             and c["semester"] == semester
         ]
-        legacy_member = False
-        if exact is not None and not exact.get("catalog"):
-            # Preserve an existing DUET student's legacy cohort (for
-            # example BSCY-5A-3) when they edit courses in Profile.
-            for section_id in exact.get("sectionIds") or []:
-                snap = uni_ref.collection("sections").document(section_id).get()
-                if snap.exists and uid in ((snap.to_dict() or {}).get("members") or []):
-                    legacy_member = True
-                    break
-        if not legacy_member and not (
-            exact is not None and exact.get("catalog")
-        ):
+        # DUET sections are select-only: a manually entered legacy code
+        # (for example A-3) is rejected even for a student who was once a
+        # member of such a section, so it can never come back.
+        if not (exact is not None and exact.get("catalog")):
             available = ", ".join(c["name"] for c in catalog_here) or "none listed yet"
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
