@@ -279,6 +279,10 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
     pe = next(c for c in pack["courses"] if c["code"] == "SS-3014")
     assert len(pe["topics"]) == 25
     assert all("Professional Ethics Course Slides" in t["materialTitles"] for t in pe["topics"])
+    coal = next(c for c in pack["courses"] if c["code"] == "CS-3110")
+    coal_titles = [m for t in coal["topics"] for m in t["materialTitles"]]
+    assert "8086 Assembly Language Programming Cheat Sheet" not in coal_titles
+    assert "A Beginner's Guide to Assembly Language Using emu8086" not in coal_titles
 
     _user(db, "owner2")
     _user(db, "reader2")

@@ -1049,10 +1049,7 @@
      ],
      "order": 3,
      "section": "Theory",
-     "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086"
-     ]
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t04",
@@ -1065,10 +1062,7 @@
      ],
      "order": 4,
      "section": "Theory",
-     "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086"
-     ]
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t05",
@@ -1081,10 +1075,7 @@
      ],
      "order": 5,
      "section": "Theory",
-     "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086"
-     ]
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t06",
@@ -1144,10 +1135,7 @@
      ],
      "order": 9,
      "section": "Theory",
-     "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086"
-     ]
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t10",
@@ -1161,8 +1149,6 @@
      "order": 10,
      "section": "Theory",
      "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086",
       "Assembly Practice Problems"
      ]
     },
@@ -1265,10 +1251,7 @@
      ],
      "order": 17,
      "section": "Theory",
-     "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086"
-     ]
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t18",
@@ -1282,9 +1265,7 @@
      "order": 18,
      "section": "Theory",
      "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "Computer Organization & 8086 Assembly Introduction",
-      "A Beginner's Guide to Assembly Language Using emu8086"
+      "Computer Organization & 8086 Assembly Introduction"
      ]
     },
     {
@@ -1314,10 +1295,7 @@
      ],
      "order": 20,
      "section": "Theory",
-     "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086"
-     ]
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t21",
@@ -1345,8 +1323,7 @@
      "order": 22,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "Computer Architecture and Assembly Language Lab Manual",
-      "A Beginner's Guide to Assembly Language Using emu8086"
+      "Computer Architecture and Assembly Language Lab Manual"
      ]
     },
     {
@@ -1376,8 +1353,6 @@
      "order": 24,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "A Beginner's Guide to Assembly Language Using emu8086",
-      "8086 Assembly Language Programming Cheat Sheet",
       "Computer Architecture and Assembly Language Lab Manual"
      ]
     },
@@ -1394,8 +1369,7 @@
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
       "MS-DOS Function Calls (INT 21h)",
-      "Computer Architecture and Assembly Language Lab Manual",
-      "A Beginner's Guide to Assembly Language Using emu8086"
+      "Computer Architecture and Assembly Language Lab Manual"
      ]
     },
     {
@@ -1426,7 +1400,6 @@
      "order": 27,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "A Beginner's Guide to Assembly Language Using emu8086",
       "Computer Architecture and Assembly Language Lab Manual"
      ]
     },
@@ -1442,7 +1415,6 @@
      "order": 28,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "A Beginner's Guide to Assembly Language Using emu8086",
       "Computer Architecture and Assembly Language Lab Manual",
       "Assembly Practice Problems"
      ]
@@ -1476,8 +1448,7 @@
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
       "Computer Architecture and Assembly Language Lab Manual",
-      "Assembly Practice Problems",
-      "8086 Assembly Language Programming Cheat Sheet"
+      "Assembly Practice Problems"
      ]
     },
     {
@@ -1492,7 +1463,6 @@
      "order": 31,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
       "Computer Architecture and Assembly Language Lab Manual"
      ]
     },
@@ -1508,7 +1478,6 @@
      "order": 32,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
       "Computer Architecture and Assembly Language Lab Manual",
       "Assembly Practice Problems"
      ]
@@ -1525,8 +1494,6 @@
      "order": 33,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "8086 Assembly Language Programming Cheat Sheet",
-      "A Beginner's Guide to Assembly Language Using emu8086",
       "Assembly Practice Problems",
       "Computer Architecture and Assembly Language Lab Manual"
      ]
@@ -1559,7 +1526,6 @@
      "order": 35,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "A Beginner's Guide to Assembly Language Using emu8086",
       "Computer Architecture and Assembly Language Lab Manual",
       "Assembly Practice Problems"
      ]
@@ -1592,8 +1558,6 @@
      "order": 37,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
-      "A Beginner's Guide to Assembly Language Using emu8086",
-      "8086 Assembly Language Programming Cheat Sheet",
       "Computer Architecture and Assembly Language Lab Manual",
       "Assembly Practice Problems"
      ]
