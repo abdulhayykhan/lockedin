@@ -293,10 +293,14 @@ class FakeTransaction:
         # Lifecycle fake seam (run_transaction) commits explicitly.
         self._commit()
 
-    def get(self, ref: FakeDocRef) -> FakeSnapshot:
+    def get(self, ref: FakeDocRef):
+        # Real google.cloud.firestore Transaction.get returns a generator
+        # of snapshots, even for one document. Yield like production so
+        # the transaction adapters are exercised on every test; callbacks
+        # must never see this generator (see app.services.txn).
         docs = copy.deepcopy(self._db.docs)
         self._apply(docs)
-        return FakeSnapshot(ref, docs.get(ref.path_tuple))
+        yield FakeSnapshot(ref, docs.get(ref.path_tuple))
 
     def set(self, ref: FakeDocRef, data, merge: bool = False):
         self._writes.append(("set", ref.path_tuple, copy.deepcopy(data), merge))
