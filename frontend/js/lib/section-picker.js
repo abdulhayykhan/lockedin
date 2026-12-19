@@ -1,4 +1,4 @@
-import { createEl } from "./ui.js?v=20261219-3";
+import { createEl } from "./ui.js?v=20261219-4";
 
 /**
  * Catalog-backed section picker shared by onboarding and Profile.

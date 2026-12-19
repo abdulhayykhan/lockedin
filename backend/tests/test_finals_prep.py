@@ -296,3 +296,39 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
     assert "ml-ccp" not in linked
     # Both excluded files remain in the course material list.
     assert {"ml-lab-manual", "ml-ccp"}.issubset({m["id"] for m in ml["material"]})
+
+
+def test_every_topic_has_what_to_cover_bullets(client, db):
+    from app.services import finals_prep
+
+    pack = finals_prep.seed_pack()
+    topics = [t for c in pack["courses"] for t in c["topics"]]
+    assert len(topics) == 153
+    for topic in topics:
+        detail = topic.get("detail") or []
+        assert len(detail) >= 2, topic["id"]
+        assert all(isinstance(line, str) and line.strip() for line in detail), topic["id"]
+
+    # A stored live pack with empty bullets is filled from the seed on
+    # load, while an admin-appended topic keeps its own bullets.
+    _user(db, "reader3")
+    stored = finals_prep.seed_pack()
+    coal = next(c for c in stored["courses"] if c["code"] == "CS-3110")
+    for topic in coal["topics"]:
+        topic["detail"] = []
+    coal["topics"].append(
+        {
+            "id": "cs-3110-t41-appended",
+            "title": "Appended Topic",
+            "detail": ["Keep this bullet."],
+            "order": 41,
+            "materialTitles": [],
+            "appended": True,
+        }
+    )
+    db.collection("finalsPrepPacks").document(finals_prep.PACK_ID).set(stored)
+
+    view = client.get("/api/finals-prep", headers=auth("reader3")).json()
+    coal_view = next(c for c in view["courses"] if c["code"] == "CS-3110")
+    assert all(len(t["detail"]) >= 2 for t in coal_view["topics"][:40])
+    assert coal_view["topics"][-1]["detail"] == ["Keep this bullet."]

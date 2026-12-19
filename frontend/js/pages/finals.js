@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-3";
-import { requireAuth } from "../lib/guard.js?v=20261219-3";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261219-3";
+import { apiFetch } from "../lib/api.js?v=20261219-4";
+import { requireAuth } from "../lib/guard.js?v=20261219-4";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261219-4";
 
 initTheme();
 bindTopbarActions();
@@ -235,7 +235,7 @@ function topicRow(course, topic, materialById) {
   if (topic.section) body.push(createEl("span", { className: "badge", text: topic.section }));
   if (topic.detail?.length) {
     body.push(createEl("details", { className: "finals-topic-detail" }, [
-      createEl("summary", { text: "What to cover" }),
+      createEl("summary", { text: `What to cover (${topic.detail.length} points)` }),
       createEl("ul", {}, topic.detail.map((line) => createEl("li", { text: line }))),
     ]));
   }

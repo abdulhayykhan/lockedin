@@ -26,6 +26,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Finals Prep what-to-cover bullets (2026-12-19): every one of the 153 topics now carries concise what-to-cover points, including all 40 Computer Organization and Assembly Language topics and the Probability and Statistics table-method topic that were empty. The curated bullets are overlaid onto the live pack on load, so appended topics keep their own points.
+
 - Vault upload error (2026-12-19): the first upload after storage quota reservations shipped failed with an internal server error because Firestore transaction reads return a generator of snapshots in production while the code expected a single snapshot. Both transaction helpers now normalize that read for every caller, and the test fake yields snapshots like production so the whole suite covers it.
 
 - Re-review fixes (2026-12-18): scheduled planner and reminder jobs now loop through every page of students in one daily run instead of stopping after the first page, and stale study plans rebuild synchronously on fetch instead of in a background thread. Sharing a file now moderates embedded images in PDFs and Office documents, and files with no readable text that cannot be inspected stay private. Sign-in codes reserve part of the daily email budget for deadline reminders, a recently verified student cannot be locked out by someone else requesting codes for their address, and an optional Turnstile bot check can be enabled. A small sample of clean chat is safety-checked, Urdu-script and spaced-out abuse terms are flagged, and a global daily AI ceiling degrades gracefully. Production deploys are gated on tests: pushes to main no longer deploy by themselves.

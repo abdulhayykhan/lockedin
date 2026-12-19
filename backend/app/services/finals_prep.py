@@ -67,9 +67,11 @@ def seed_pack() -> dict[str, Any]:
 def load_pack(db: Any) -> dict[str, Any]:
     """Firestore pack if seeded (admin appends live there), else the seed.
 
-    Curated seed fields (subtitle and the hand-checked topic-to-material
-    links) always win over the stored copy, so fixing a link in the seed
-    takes effect without rewriting the live pack or losing appended topics.
+    Curated seed fields (subtitle, the hand-checked topic-to-material
+    links and the what-to-cover bullets) always win over the stored copy,
+    so fixing them in the seed takes effect without rewriting the live
+    pack or losing appended topics. Appended topics are not in the seed,
+    so they keep their own bullets.
     """
     try:
         snap = db.collection("finalsPrepPacks").document(PACK_ID).get()
@@ -80,15 +82,18 @@ def load_pack(db: Any) -> dict[str, Any]:
         if data.get("courses"):
             seed = seed_pack()
             data["subtitle"] = seed.get("subtitle", data.get("subtitle", ""))
-            seed_titles = {
-                topic["id"]: topic.get("materialTitles", [])
+            seed_topics = {
+                topic["id"]: topic
                 for course in seed.get("courses", [])
                 for topic in course.get("topics", [])
             }
             for course in data.get("courses", []):
                 for topic in course.get("topics", []):
-                    if topic.get("id") in seed_titles:
-                        topic["materialTitles"] = seed_titles[topic["id"]]
+                    seed_topic = seed_topics.get(topic.get("id"))
+                    if seed_topic is not None:
+                        topic["materialTitles"] = seed_topic.get("materialTitles", [])
+                        if seed_topic.get("detail"):
+                            topic["detail"] = seed_topic["detail"]
             return data
     return seed_pack()
 

@@ -1,6 +1,6 @@
 {
  "packId": "duet-bsai-5-finals",
- "version": 1,
+ "version": 2,
  "title": "Finals Prep",
  "subtitle": "Finals, 28 December 2026 to 9 January 2027. Topics in order, shared material, and a short assessment for every course. Tick topics as you finish them.",
  "uniId": "dawood-uet",
@@ -1033,7 +1033,12 @@
     {
      "id": "cs-3110-t01",
      "title": "Buses - Advantages and Disadvantages",
-     "detail": [],
+     "detail": [
+      "What a bus is: shared lines carrying data, addresses and control signals between CPU, memory and I/O",
+      "Advantages: fewer wires, lower cost, easy to add devices, standard interfaces",
+      "Disadvantages: only one transfer at a time, contention, limited bandwidth, single point of failure",
+      "Bus arbitration: deciding which device uses the bus when several request it"
+     ],
      "order": 1,
      "section": "Theory",
      "materialTitles": [
@@ -1043,7 +1048,12 @@
     {
      "id": "cs-3110-t02",
      "title": "Types of Buses",
-     "detail": [],
+     "detail": [
+      "Data bus: carries the actual data, width decides bits moved at once",
+      "Address bus: carries the memory or I/O address, width decides addressable memory",
+      "Control bus: read, write, clock and interrupt signals that coordinate transfers",
+      "Internal vs external buses, and system bus vs I/O buses with examples"
+     ],
      "order": 2,
      "section": "Theory",
      "materialTitles": [
@@ -1053,7 +1063,12 @@
     {
      "id": "cs-3110-t03",
      "title": "Addressing Modes with Examples",
-     "detail": [],
+     "detail": [
+      "Immediate, register and direct addressing with one example each",
+      "Register indirect: [BX], [SI], [DI] and how the effective address is formed",
+      "Based, indexed and based-indexed addressing",
+      "Segment:offset to physical address: segment x 16 + offset"
+     ],
      "order": 3,
      "section": "Theory",
      "materialTitles": [
@@ -1064,7 +1079,12 @@
     {
      "id": "cs-3110-t04",
      "title": "Base Plus Index Addressing",
-     "detail": [],
+     "detail": [
+      "Effective address = base register (BX or BP) + index register (SI or DI)",
+      "Example: MOV AL, [BX+SI] and tracing the address by hand",
+      "Use for two-dimensional arrays and record fields",
+      "Default segment: DS with BX, SS with BP"
+     ],
      "order": 4,
      "section": "Theory",
      "materialTitles": [
@@ -1075,7 +1095,12 @@
     {
      "id": "cs-3110-t05",
      "title": "Base Plus Index Plus Relative (Displacement) Addressing",
-     "detail": [],
+     "detail": [
+      "Effective address = base + index + displacement (constant)",
+      "Example: MOV AL, [BX+SI+4] traced step by step",
+      "Displacement picks a field or a fixed offset inside a structure",
+      "Compare with base plus index without displacement"
+     ],
      "order": 5,
      "section": "Theory",
      "materialTitles": [
@@ -1086,7 +1111,13 @@
     {
      "id": "cs-3110-t06",
      "title": "Virtual Memory with Diagram",
-     "detail": [],
+     "detail": [
+      "Why virtual memory: programs larger than RAM, isolation between processes",
+      "Pages, frames and the page table mapping virtual to physical addresses",
+      "Page fault: what happens when the page is not in RAM",
+      "Diagram: CPU, MMU, page table, RAM and disk",
+      "Thrashing and why too little RAM slows everything"
+     ],
      "order": 6,
      "section": "Theory",
      "materialTitles": [
@@ -1097,7 +1128,12 @@
     {
      "id": "cs-3110-t07",
      "title": "Get Time Function (INT 21h, AH = 2Ch)",
-     "detail": [],
+     "detail": [
+      "Set AH = 2Ch, call INT 21h",
+      "Returns: CH = hour, CL = minute, DH = second, DL = hundredths",
+      "Converting binary values to ASCII digits for display",
+      "Using it for delay and timing programs"
+     ],
      "order": 7,
      "section": "Theory",
      "materialTitles": [
@@ -1107,7 +1143,12 @@
     {
      "id": "cs-3110-t08",
      "title": "Get Date Function (INT 21h, AH = 2Ah)",
-     "detail": [],
+     "detail": [
+      "Set AH = 2Ah, call INT 21h",
+      "Returns: CX = year, DH = month, DL = day, AL = day of week (0 = Sunday)",
+      "Displaying date parts as ASCII digits",
+      "Mapping AL to the day name"
+     ],
      "order": 8,
      "section": "Theory",
      "materialTitles": [
@@ -1117,7 +1158,12 @@
     {
      "id": "cs-3110-t09",
      "title": "Array Indexing",
-     "detail": [],
+     "detail": [
+      "Array base address plus index times element size",
+      "Using SI or DI as the index register and incrementing correctly",
+      "Byte arrays step by 1, word arrays step by 2",
+      "Looping through an array with CX as counter"
+     ],
      "order": 9,
      "section": "Theory",
      "materialTitles": [
@@ -1128,7 +1174,12 @@
     {
      "id": "cs-3110-t10",
      "title": "Conditional (Branch) Instructions",
-     "detail": [],
+     "detail": [
+      "CMP sets flags, conditional jumps read them",
+      "JE/JZ, JNE/JNZ, JA/JB for unsigned, JG/JL for signed",
+      "JC, JNC, JS, JNS, JO, JNO and when each fires",
+      "Short jump range and why labels must be near"
+     ],
      "order": 10,
      "section": "Theory",
      "materialTitles": [
@@ -1140,7 +1191,12 @@
     {
      "id": "cs-3110-t11",
      "title": "Macros and Procedures with Examples",
-     "detail": [],
+     "detail": [
+      "Procedure: CALL and RET, code stored once, return address on stack",
+      "Macro: expanded inline at assembly time, no call overhead, larger code",
+      "Defining a macro with parameters and invoking it",
+      "When to choose a macro over a procedure"
+     ],
      "order": 11,
      "section": "Theory",
      "materialTitles": [
@@ -1150,7 +1206,12 @@
     {
      "id": "cs-3110-t12",
      "title": "ALU (Arithmetic Logic Unit)",
-     "detail": [],
+     "detail": [
+      "What the ALU does: arithmetic (add, subtract) and logic (AND, OR, XOR, NOT)",
+      "Inputs from registers, result back to a register or accumulator",
+      "Status flags it updates: CF, ZF, SF, OF",
+      "Where it sits in the CPU datapath with the control unit"
+     ],
      "order": 12,
      "section": "Theory",
      "materialTitles": [
@@ -1160,7 +1221,12 @@
     {
      "id": "cs-3110-t13",
      "title": "ISA and Microarchitecture",
-     "detail": [],
+     "detail": [
+      "ISA: the instruction set and registers visible to the programmer",
+      "Microarchitecture: how the ISA is implemented inside the chip",
+      "Same ISA, different microarchitectures: why programs still run",
+      "Examples: x86 ISA across many Intel and AMD generations"
+     ],
      "order": 13,
      "section": "Theory",
      "materialTitles": [
@@ -1171,7 +1237,12 @@
     {
      "id": "cs-3110-t14",
      "title": "Primary and Secondary Memory",
-     "detail": [],
+     "detail": [
+      "Primary memory: RAM and ROM, fast, directly accessed by CPU, RAM is volatile",
+      "Secondary memory: disk and SSD, large, cheap, non-volatile, slower",
+      "Memory hierarchy: registers, cache, RAM, secondary storage",
+      "Speed, cost and capacity trade-off at each level"
+     ],
      "order": 14,
      "section": "Theory",
      "materialTitles": [
@@ -1182,7 +1253,12 @@
     {
      "id": "cs-3110-t15",
      "title": "RISC and CISC",
-     "detail": [],
+     "detail": [
+      "RISC: few simple instructions, fixed length, load/store, many registers",
+      "CISC: many complex instructions, variable length, memory operands",
+      "Pipelining and compiler role in RISC",
+      "Examples: ARM and RISC-V vs x86"
+     ],
      "order": 15,
      "section": "Theory",
      "materialTitles": []
@@ -1190,7 +1266,12 @@
     {
      "id": "cs-3110-t16",
      "title": "Difference between Microcontroller and Microprocessor",
-     "detail": [],
+     "detail": [
+      "Microprocessor: CPU only, needs external RAM, ROM and I/O",
+      "Microcontroller: CPU, memory and peripherals on one chip",
+      "Use cases: general computing vs embedded control",
+      "Examples: 8086 vs 8051 or Arduino-class controllers"
+     ],
      "order": 16,
      "section": "Theory",
      "materialTitles": []
@@ -1198,7 +1279,12 @@
     {
      "id": "cs-3110-t17",
      "title": "IN and OUT Instructions (Parallel Port Example: MOV DX, 0378h, OUT DX, AL and IN AL, DX)",
-     "detail": [],
+     "detail": [
+      "IN reads a byte or word from an I/O port into AL or AX",
+      "OUT writes AL or AX to an I/O port",
+      "Port address in DX when it is above FFh, as in MOV DX, 0378h",
+      "Parallel port example: OUT DX, AL sends, IN AL, DX receives"
+     ],
      "order": 17,
      "section": "Theory",
      "materialTitles": [
@@ -1209,7 +1295,12 @@
     {
      "id": "cs-3110-t18",
      "title": "Instruction Types",
-     "detail": [],
+     "detail": [
+      "Data transfer: MOV, PUSH, POP, IN, OUT, LEA",
+      "Arithmetic and logic: ADD, SUB, MUL, DIV, AND, OR, XOR",
+      "Control transfer: JMP, conditional jumps, CALL, RET, INT",
+      "String and processor control instructions: MOVSB, CLD, STD, HLT"
+     ],
      "order": 18,
      "section": "Theory",
      "materialTitles": [
@@ -1221,7 +1312,12 @@
     {
      "id": "cs-3110-t19",
      "title": "Arrays - Exchange, Sorting, Reverse, Minimum and Maximum",
-     "detail": [],
+     "detail": [
+      "Exchanging two array elements with a temporary register",
+      "Bubble sort: compare neighbours, swap, repeat passes",
+      "Reversing an array from both ends",
+      "Finding minimum and maximum in one pass"
+     ],
      "order": 19,
      "section": "Theory",
      "materialTitles": [
@@ -1232,7 +1328,12 @@
     {
      "id": "cs-3110-t20",
      "title": "Signed Arithmetic",
-     "detail": [],
+     "detail": [
+      "Two's complement representation and range of signed bytes and words",
+      "NEG, sign extension and CBW/CWD",
+      "Signed vs unsigned jumps after CMP: JG/JL vs JA/JB",
+      "Overflow OF vs carry CF in signed addition"
+     ],
      "order": 20,
      "section": "Theory",
      "materialTitles": [
@@ -1243,7 +1344,12 @@
     {
      "id": "cs-3110-t21",
      "title": "Pipelining",
-     "detail": [],
+     "detail": [
+      "Fetch, decode, execute stages overlapping like an assembly line",
+      "Throughput gain without reducing single instruction latency",
+      "Hazards: data, control and structural, and stalls",
+      "Branch prediction as a fix for control hazards"
+     ],
      "order": 21,
      "section": "Theory",
      "materialTitles": []
@@ -1251,7 +1357,13 @@
     {
      "id": "cs-3110-t22",
      "title": "TASM and TLINK - Assembling, Linking and Executing a Program, Basic Program Structure (.MODEL SMALL, .STACK, .DATA, .CODE), Data Segment Initialization, Program Exit (AH = 4Ch) and Correcting Syntax Errors",
-     "detail": [],
+     "detail": [
+      "Program skeleton: .MODEL SMALL, .STACK, .DATA, .CODE",
+      "Initializing DS: MOV AX, @DATA then MOV DS, AX",
+      "Exit: MOV AH, 4Ch then INT 21h",
+      "Assemble with TASM, link with TLINK, run the .EXE",
+      "Reading and fixing syntax errors line by line"
+     ],
      "order": 22,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1262,7 +1374,12 @@
     {
      "id": "cs-3110-t23",
      "title": "DEBUG Utility - Tracing a Program, Register Changes, D and U Commands, Memory Dump and Disassembly",
-     "detail": [],
+     "detail": [
+      "Loading a program in DEBUG and tracing with T",
+      "Watching registers change after each instruction",
+      "D command: dump memory contents",
+      "U command: unassemble (disassemble) machine code"
+     ],
      "order": 23,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1272,7 +1389,12 @@
     {
      "id": "cs-3110-t24",
      "title": "Data Definitions and Data Transfer - DB, DW, Variables, Constants, MOV between Registers and Memory, LEA and OFFSET, INC and DEC",
-     "detail": [],
+     "detail": [
+      "DB and DW for bytes and words, DUP for repeated values",
+      "MOV rules: no memory to memory, sizes must match",
+      "LEA loads the address, OFFSET gives it at assembly time",
+      "INC and DEC, and that they do not affect CF"
+     ],
      "order": 24,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1284,7 +1406,12 @@
     {
      "id": "cs-3110-t25",
      "title": "Output - Displaying a String (AH = 09h), Displaying a Single Character (AH = 02h), Newline (0Dh, 0Ah), Displaying Hello, Name, Roll No, Department and Semester",
-     "detail": [],
+     "detail": [
+      "AH = 09h prints a $-terminated string pointed to by DX",
+      "AH = 02h prints the single character in DL",
+      "Newline: print 0Dh then 0Ah",
+      "Printing name, roll number, department and semester lines"
+     ],
      "order": 25,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1296,7 +1423,12 @@
     {
      "id": "cs-3110-t26",
      "title": "Input - Taking a Character with Echo (AH = 01h), without Echo (AH = 07h) and Displaying the Entered Character or Digit",
-     "detail": [],
+     "detail": [
+      "AH = 01h reads a character with echo into AL",
+      "AH = 07h reads without echo, nothing shown on screen",
+      "Displaying the entered character or digit back",
+      "ASCII to digit: subtract 30h, digit to ASCII: add 30h"
+     ],
      "order": 26,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1307,7 +1439,12 @@
     {
      "id": "cs-3110-t27",
      "title": "Number Systems - Binary, Decimal and Hexadecimal Conversions, Signed and Unsigned Interpretation and Displaying Hexadecimal Constants in Decimal",
-     "detail": [],
+     "detail": [
+      "Binary, decimal and hexadecimal conversion both ways",
+      "Signed vs unsigned reading of the same bits",
+      "Hex constants need a leading 0 when they start with A-F, like 0FFh",
+      "Displaying a hex value in decimal by repeated division by 10"
+     ],
      "order": 27,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1318,7 +1455,12 @@
     {
      "id": "cs-3110-t28",
      "title": "Basic Arithmetic - Addition and Subtraction of Two and Three Numbers, Hexadecimal Addition and Subtraction, ASCII Conversion and Adjustment (AAS) and Displaying the Result",
-     "detail": [],
+     "detail": [
+      "ADD and SUB for two and three numbers",
+      "Hexadecimal addition and subtraction by hand and in code",
+      "ASCII adjustment after adding digit characters, AAS for subtraction",
+      "Converting the result back to ASCII for display"
+     ],
      "order": 28,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1330,7 +1472,12 @@
     {
      "id": "cs-3110-t29",
      "title": "Multi-Byte Arithmetic - Addition using ADD and ADC, Subtraction using SUB and SBB, Carry, Borrow and Overflow Cases, 16-Bit Result and Absolute Difference using NEG",
-     "detail": [],
+     "detail": [
+      "ADD then ADC to carry into the high byte or word",
+      "SUB then SBB to borrow from the high part",
+      "Carry, borrow and overflow cases with examples",
+      "16-bit result from 8-bit parts, absolute difference with NEG"
+     ],
      "order": 29,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1341,7 +1488,12 @@
     {
      "id": "cs-3110-t30",
      "title": "Multiplication and Division - MUL, DIV, Quotient and Remainder",
-     "detail": [],
+     "detail": [
+      "MUL: byte form AX = AL x source, word form DX:AX = AX x source",
+      "DIV: quotient in AL or AX, remainder in AH or DX",
+      "Clearing AH or DX before dividing to avoid overflow errors",
+      "IMUL and IDIV for signed operands"
+     ],
      "order": 30,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1353,7 +1505,12 @@
     {
      "id": "cs-3110-t31",
      "title": "Flags - CF, ZF, SF and OF after ADD, SUB, AND, OR, XOR and CMP, Displaying Flags using PUSHF and POP",
-     "detail": [],
+     "detail": [
+      "CF carry, ZF zero, SF sign, OF overflow: when each is set",
+      "Predicting flags after ADD, SUB, AND, OR, XOR and CMP",
+      "Logic instructions clear CF and OF",
+      "PUSHF and POP to save and display the flags"
+     ],
      "order": 31,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1364,7 +1521,12 @@
     {
      "id": "cs-3110-t32",
      "title": "Logical and Bit Manipulation - AND, OR, XOR, TEST, Masking, Setting, Clearing and Toggling Bits, Even or Odd using Logical Operation, Counting Number of 1 Bits, Power of 2 Check and Reversing Bits using Shift and Rotate",
-     "detail": [],
+     "detail": [
+      "AND to mask, OR to set, XOR to toggle, TEST to check bits",
+      "Even or odd: TEST with 01h and check ZF",
+      "Counting 1 bits with shift and carry check",
+      "Power of 2 check and reversing bits with SHL, SHR, ROL, ROR"
+     ],
      "order": 32,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1376,7 +1538,12 @@
     {
      "id": "cs-3110-t33",
      "title": "Conditional and Unconditional Branching - JMP, CMP with JE, JNE, JZ, JNZ, JB, JA and JNS, Greater and Smaller Number, Largest of Three Numbers, Positive, Negative or Zero",
-     "detail": [],
+     "detail": [
+      "JMP unconditional, CMP plus JE, JNE, JZ, JNZ for equality",
+      "JB and JA unsigned, JNS for sign checks",
+      "Greater and smaller of two numbers",
+      "Largest of three, and positive, negative or zero classification"
+     ],
      "order": 33,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1389,7 +1556,12 @@
     {
      "id": "cs-3110-t34",
      "title": "Character Checking and Menu Programs - Vowel or Consonant with Input Validation and Menu-Driven Classification Programs",
-     "detail": [],
+     "detail": [
+      "Reading a character and validating it is a letter",
+      "Comparing against A, E, I, O, U in both cases",
+      "Menu-driven programs: print options, read choice, branch",
+      "Handling invalid menu input"
+     ],
      "order": 34,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1400,7 +1572,12 @@
     {
      "id": "cs-3110-t35",
      "title": "Loops - LOOP and CX, Printing A to Z and a to z, Numbers 1 to 10, Next 15 ASCII Characters, Sum of First N Numbers and Factorial",
-     "detail": [],
+     "detail": [
+      "LOOP decrements CX and jumps while CX is not zero",
+      "Printing A to Z and a to z by incrementing DL",
+      "Numbers 1 to 10 and the next 15 ASCII characters",
+      "Sum of first N numbers and factorial with a loop"
+     ],
      "order": 35,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1412,7 +1589,12 @@
     {
      "id": "cs-3110-t36",
      "title": "Procedures and Stack - CALL and RET, Addition, Subtraction and Input Procedures, PUSH and POP",
-     "detail": [],
+     "detail": [
+      "CALL pushes the return address, RET pops it",
+      "Writing addition, subtraction and input procedures",
+      "PUSH and POP to save registers inside a procedure",
+      "Stack order: last in, first out"
+     ],
      "order": 36,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1423,7 +1605,12 @@
     {
      "id": "cs-3110-t37",
      "title": "Arrays and Addressing in Code - Array Indexing using SI, Immediate, Register, Direct, Register Indirect, Based, Indexed and Based-Indexed Addressing, Processing a 3x3 Matrix",
-     "detail": [],
+     "detail": [
+      "Indexing an array with SI and stepping by element size",
+      "Immediate, register, direct and register indirect addressing in code",
+      "Based, indexed and based-indexed addressing in code",
+      "Processing a 3x3 matrix row by row"
+     ],
      "order": 37,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1436,7 +1623,12 @@
     {
      "id": "cs-3110-t38",
      "title": "Array Operations - Largest, Smallest, Minimum, Maximum, Sum, Count Even and Odd Numbers, Exchange, Reverse and Bubble Sort",
-     "detail": [],
+     "detail": [
+      "Largest, smallest, minimum and maximum in one loop",
+      "Sum of elements and counting even and odd numbers",
+      "Exchanging and reversing array elements",
+      "Bubble sort with nested loops"
+     ],
      "order": 38,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1447,7 +1639,12 @@
     {
      "id": "cs-3110-t39",
      "title": "String Handling - Length of a $-Terminated String, Counting Vowels and Consonants, Comparing Two Strings and First Mismatch Position, String Instructions MOVSB, CMPSB and SCASB using SI, DI and Direction Flag (CLD and STD)",
-     "detail": [],
+     "detail": [
+      "Length of a $-terminated string by scanning for $",
+      "Counting vowels and consonants in a string",
+      "Comparing two strings and finding the first mismatch",
+      "MOVSB, CMPSB, SCASB with SI, DI and CLD or STD"
+     ],
      "order": 39,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1458,7 +1655,12 @@
     {
      "id": "cs-3110-t40",
      "title": "DOS Date and Time Programs - Displaying Day of the Week using Get Date Function and Printing a String Character by Character with Delay using Get Time Function",
-     "detail": [],
+     "detail": [
+      "Get date with AH = 2Ah, AL gives the day of week",
+      "Printing the day name from AL",
+      "Get time with AH = 2Ch for delay loops",
+      "Printing a string character by character with delay"
+     ],
      "order": 40,
      "section": "Coding (8086 Assembly)",
      "materialTitles": [
@@ -1636,7 +1838,9 @@
      "id": "ns-3012-t01",
      "title": "Basic concepts",
      "detail": [
-      "Statistics, variable, data, data set, datum, random variable, population, sample, descriptive vs inferential statistics"
+      "Statistics, variable, data, data set and datum: meaning of each",
+      "Random variable, population and sample",
+      "Descriptive vs inferential statistics with examples"
      ],
      "order": 1,
      "materialTitles": []
@@ -1645,7 +1849,9 @@
      "id": "ns-3012-t02",
      "title": "Classification of variables and data",
      "detail": [
-      "Qualitative, quantitative, discrete, continuous"
+      "Qualitative vs quantitative variables",
+      "Discrete vs continuous quantitative data",
+      "Classifying given variables correctly"
      ],
      "order": 2,
      "materialTitles": []
@@ -1654,7 +1860,9 @@
      "id": "ns-3012-t03",
      "title": "Sampling methods",
      "detail": [
-      "Random, systematic, stratified, cluster, and non-probability methods (convenience, voluntary response, purposive, snowball)"
+      "Random, systematic, stratified and cluster sampling",
+      "Non-probability methods: convenience, voluntary response, purposive, snowball",
+      "Choosing the right method for a given situation"
      ],
      "order": 3,
      "materialTitles": []
@@ -1663,7 +1871,9 @@
      "id": "ns-3012-t04",
      "title": "Frequency distributions",
      "detail": [
-      "Categorical and grouped, range, class width, class limits, class boundaries, midpoint, tally, cumulative frequency, relative frequency"
+      "Categorical and grouped frequency distributions",
+      "Range, class width, class limits, boundaries and midpoint",
+      "Tally, cumulative frequency and relative frequency"
      ],
      "order": 4,
      "materialTitles": []
@@ -1672,7 +1882,9 @@
      "id": "ns-3012-t05",
      "title": "Graphs",
      "detail": [
-      "Histogram, frequency polygon, ogive, bar graph, Pareto chart, pie chart (degrees and percent)"
+      "Histogram and frequency polygon",
+      "Ogive for cumulative frequency",
+      "Bar graph, Pareto chart and pie chart with degrees and percent"
      ],
      "order": 5,
      "materialTitles": []
@@ -1681,7 +1893,9 @@
      "id": "ns-3012-t06",
      "title": "Measures of central tendency",
      "detail": [
-      "Mean, median, mode, modal class, midrange, for ungrouped and grouped data"
+      "Mean, median and mode for ungrouped data",
+      "Modal class and midrange",
+      "Mean, median and mode for grouped data"
      ],
      "order": 6,
      "materialTitles": []
@@ -1690,7 +1904,9 @@
      "id": "ns-3012-t07",
      "title": "Measures of variation",
      "detail": [
-      "Range, variance and standard deviation for population, sample and grouped data, correct symbols s and sigma"
+      "Range as the simplest measure of spread",
+      "Variance and standard deviation: population vs sample",
+      "Grouped data formulas and correct symbols s and sigma"
      ],
      "order": 7,
      "materialTitles": []
@@ -1699,7 +1915,9 @@
      "id": "ns-3012-t08",
      "title": "Probability basics",
      "detail": [
-      "Sample space, outcome, event, classical, empirical and subjective probability, complement rule, union and intersection"
+      "Sample space, outcome and event",
+      "Classical, empirical and subjective probability",
+      "Complement rule, union and intersection of events"
      ],
      "order": 8,
      "materialTitles": []
@@ -1708,7 +1926,9 @@
      "id": "ns-3012-t09",
      "title": "Addition rules",
      "detail": [
-      "Mutually exclusive and not mutually exclusive events, P(A or B)"
+      "Mutually exclusive events: P(A or B) = P(A) + P(B)",
+      "Not mutually exclusive: subtract P(A and B)",
+      "Spotting overlap in word problems"
      ],
      "order": 9,
      "materialTitles": []
@@ -1717,7 +1937,9 @@
      "id": "ns-3012-t10",
      "title": "Multiplication rules",
      "detail": [
-      "Independent and dependent events, conditional probability P(B|A), with and without replacement, at least one, tree diagrams and the counting rule"
+      "Independent vs dependent events",
+      "Conditional probability P(B|A)",
+      "With and without replacement, at least one, tree diagrams"
      ],
      "order": 10,
      "materialTitles": []
@@ -1726,7 +1948,9 @@
      "id": "ns-3012-t11",
      "title": "Counting rules",
      "detail": [
-      "Permutations, combinations, factorials, repetition allowed and not allowed"
+      "Factorials and the counting rule",
+      "Permutations: order matters",
+      "Combinations: order does not matter, repetition cases"
      ],
      "order": 11,
      "materialTitles": []
@@ -1735,7 +1959,9 @@
      "id": "ns-3012-t12",
      "title": "Probability using combinations",
      "detail": [
-      "Committee, defective items and card selection problems"
+      "Committee selection problems",
+      "Defective items drawn from a batch",
+      "Card selection probability using combinations"
      ],
      "order": 12,
      "materialTitles": []
@@ -1744,7 +1970,9 @@
      "id": "ns-3012-t13",
      "title": "Discrete probability distributions",
      "detail": [
-      "Two requirements, checking a distribution, constructing a distribution"
+      "Two requirements: probabilities between 0 and 1, sum equals 1",
+      "Checking whether a given table is a valid distribution",
+      "Constructing a distribution from an experiment"
      ],
      "order": 13,
      "materialTitles": []
@@ -1752,7 +1980,12 @@
     {
      "id": "ns-3012-t14",
      "title": "Mean, variance and standard deviation of a probability distribution, table method",
-     "detail": [],
+     "detail": [
+      "Table columns: x, P(x), x.P(x) and (x - mean) squared . P(x)",
+      "Mean = sum of x.P(x)",
+      "Variance = sum of (x - mean) squared . P(x), standard deviation is its square root",
+      "Reading the mean as the expected value"
+     ],
      "order": 14,
      "materialTitles": []
     },
@@ -1760,7 +1993,9 @@
      "id": "ns-3012-t15",
      "title": "Binomial distribution",
      "detail": [
-      "Formula, n, x, p, q, exactly, at least, at most, fewer than, flipping the success"
+      "Binomial formula with n, x, p and q",
+      "Exactly, at least, at most and fewer than wording",
+      "Flipping the success when the question asks the other side"
      ],
      "order": 15,
      "materialTitles": []
@@ -1769,7 +2004,9 @@
      "id": "ns-3012-t16",
      "title": "Normal distribution",
      "detail": [
-      "Properties, skewed distributions, standard normal distribution, Table E areas to the left, right, between and in two tails"
+      "Properties of the normal curve and skewed distributions",
+      "Standard normal distribution and z scores",
+      "Table E areas: left, right, between and two tails"
      ],
      "order": 16,
      "materialTitles": [
@@ -1781,7 +2018,10 @@
      "id": "ns-3012-t17",
      "title": "Hypothesis testing basics",
      "detail": [
-      "Null and alternative hypotheses, claim, Type I and Type II errors, level of significance, critical value and critical region, left, right and two tailed tests"
+      "Null and alternative hypotheses, stating the claim",
+      "Type I and Type II errors",
+      "Level of significance, critical value and critical region",
+      "Left, right and two tailed tests"
      ],
      "order": 17,
      "materialTitles": []
@@ -1790,7 +2030,9 @@
      "id": "ns-3012-t18",
      "title": "z test for a mean",
      "detail": [
-      "Five steps, test value, decision and summary wording"
+      "The five steps of hypothesis testing",
+      "Computing the z test value",
+      "Decision and summary wording"
      ],
      "order": 18,
      "materialTitles": [
@@ -1802,7 +2044,9 @@
      "id": "ns-3012-t19",
      "title": "t test for a mean",
      "detail": [
-      "When to use it, properties of the t distribution, degrees of freedom, Table F critical values, five steps"
+      "When to use the t test instead of z",
+      "Properties of the t distribution and degrees of freedom",
+      "Table F critical values and the five steps"
      ],
      "order": 19,
      "materialTitles": [
@@ -1813,7 +2057,9 @@
      "id": "ns-3012-t20",
      "title": "Correlation",
      "detail": [
-      "Scatter plot, Pearson correlation coefficient r, direction and strength, positive, negative and no linear relationship"
+      "Scatter plot reading: direction and form",
+      "Pearson correlation coefficient r and its range",
+      "Positive, negative and no linear relationship"
      ],
      "order": 20,
      "materialTitles": []
@@ -1822,7 +2068,9 @@
      "id": "ns-3012-t21",
      "title": "Regression",
      "detail": [
-      "Regression line y' = a + bx, formulas for a and b, prediction using the line"
+      "Regression line y' = a + bx",
+      "Formulas for slope b and intercept a",
+      "Predicting y for a given x using the line"
      ],
      "order": 21,
      "materialTitles": []

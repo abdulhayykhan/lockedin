@@ -1,5 +1,5 @@
-import { apiFetch } from "./api.js?v=20261219-3";
-import { createEl, showToast } from "./ui.js?v=20261219-3";
+import { apiFetch } from "./api.js?v=20261219-4";
+import { createEl, showToast } from "./ui.js?v=20261219-4";
 
 /**
  * Report and block controls for every shared surface.
