@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-15";
-import { requireAuth } from "../lib/guard.js?v=20261219-15";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-15";
+import { apiFetch } from "../lib/api.js?v=20261219-16";
+import { requireAuth } from "../lib/guard.js?v=20261219-16";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-16";
 
 initTheme();
 bindTopbarActions();
@@ -48,6 +48,7 @@ function runCard(r) {
   const failed = r.status === "failed" || /\b(fail|failed|error|needs review)\b/i.test(`${r.outputSummary || ""} ${r.inputSummary || ""}`);
   let statusClass = "status-confirmed";
   let statusLabel = "Done";
+  if (r.status === "skipped") { statusClass = "status-unconfirmed"; statusLabel = "Skipped"; }
   if (failed) { statusClass = "status-conflict"; statusLabel = "Needs attention"; }
   if (r.undone) { statusClass = "status-unconfirmed"; statusLabel = "Undone"; }
   const actions = [];

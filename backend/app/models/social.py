@@ -73,7 +73,7 @@ class CreatePostRequest(BaseModel):
     kind: Literal["resource", "question", "achievement", "event"] = "resource"
     title: str = Field(..., min_length=2, max_length=140)
     content: str = Field(..., min_length=2, max_length=4000)
-    visibility: Literal["public", "university"] = "public"
+    visibility: Literal["public", "university"] = "university"
     tags: list[str] = Field(default_factory=list, max_length=10)
 
 

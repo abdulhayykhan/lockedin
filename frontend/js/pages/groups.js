@@ -1,9 +1,9 @@
-import { apiFetch } from "../lib/api.js?v=20261219-15";
-import { requireAuth } from "../lib/guard.js?v=20261219-15";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-15";
-import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js?v=20261219-15";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-15";
-import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261219-15";
+import { apiFetch } from "../lib/api.js?v=20261219-16";
+import { requireAuth } from "../lib/guard.js?v=20261219-16";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-16";
+import { capturePendingInviteFromUrl, clearPendingInvite } from "../lib/invite.js?v=20261219-16";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-16";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261219-16";
 
 initTheme();
 bindTopbarActions();

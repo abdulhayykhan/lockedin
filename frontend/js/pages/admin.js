@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-15";
-import { requireAuth } from "../lib/guard.js?v=20261219-15";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-15";
+import { apiFetch } from "../lib/api.js?v=20261219-16";
+import { requireAuth } from "../lib/guard.js?v=20261219-16";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-16";
 
 initTheme();
 bindTopbarActions();
@@ -645,7 +645,7 @@ async function loadJobs() {
     const res = await apiFetch("/api/admin/jobs?limit=50");
     if (!res.runs?.length) { el.replaceChildren(emptyState("No background job records yet. They will appear after the first scheduled job runs.")); return; }
     el.replaceChildren(...res.runs.map((job) => createEl("div", { className: "admin-list-row" }, [
-      createEl("div", {}, [createEl("strong", { text: job.job || job.name || job.id }), createEl("div", { className: "admin-muted", text: `${job.status || "unknown"} • processed ${job.processed ?? "-"} • failed ${job.failed ?? "-"}` })]),
+      createEl("div", {}, [createEl("strong", { text: job.job || job.name || job.id }), createEl("div", { className: "admin-muted", text: `${job.status || "unknown"} • processed ${job.processedUsers ?? "-"} • failed ${job.failedUsers ?? "-"} • skipped ${job.skippedUsers ?? "-"}` })]),
       createEl("span", { className: "badge", text: formatDate(job.startedAt) }),
     ])));
   } catch (err) {

@@ -1,5 +1,6 @@
 """Phase 3 Smart Tracker routes: extraction, section sync, plans, reminders, scheduled jobs."""
 
+import asyncio
 import hmac
 import logging
 import time
@@ -997,12 +998,15 @@ async def run_scheduled_job(
                     skipped += 1
                     continue
                 try:
-                    rebuild = await tracker_service.rebuild_plan_for_user(
-                        db,
-                        uid=uid,
-                        profile=profile,
-                        trigger=f"scheduler.{name}",
-                        notify=(name == "reminder"),
+                    rebuild = await asyncio.wait_for(
+                        tracker_service.rebuild_plan_for_user(
+                            db,
+                            uid=uid,
+                            profile=profile,
+                            trigger=f"scheduler.{name}",
+                            notify=(name == "reminder"),
+                        ),
+                        timeout=60,
                     )
                     if rebuild.get("plannerSkipped"):
                         planner_skipped += 1
@@ -1068,6 +1072,11 @@ async def run_scheduled_job(
             "hasMore": has_more,
             "budgetExhausted": budget_exhausted,
         }
+    except asyncio.CancelledError:
+        _finish_job_run(
+            db, run_id, name, started, status="failed", error="cancelled"
+        )
+        raise
     except Exception as exc:
         _finish_job_run(
             db, run_id, name, started, status="failed", error=type(exc).__name__

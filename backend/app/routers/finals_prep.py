@@ -141,10 +141,7 @@ async def material_download_url(
         or not data.get("storagePath")
         or data.get("uniId") != finals_prep.PACK_UNI_ID
         or not code
-        or (
-            data.get("uid") != user.uid
-            and data.get("visibility", "private") not in ("section", "university", "public")
-        )
+        or data.get("visibility", "private") not in ("section", "university", "public")
         or (
             data.get("uid") != user.uid
             and data.get("visibility") == "section"
