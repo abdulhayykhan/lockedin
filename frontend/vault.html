@@ -136,8 +136,16 @@
           <label><input type="radio" name="add-visibility" value="section" /> <span>Section</span></label>
           <label><input type="radio" name="add-visibility" value="public" /> <span>Public (university)</span></label>
         </fieldset>
+        <div class="form-field" id="add-section-scope-field" hidden>
+          <span class="status-text">Share with</span>
+          <fieldset class="segmented">
+            <legend class="sr-only">Section sharing scope</legend>
+            <label><input type="radio" name="add-section-scope" value="own" checked /> <span>My section only</span></label>
+            <label><input type="radio" name="add-section-scope" value="all" /> <span>All sections of this course</span></label>
+          </fieldset>
+        </div>
         <p class="status-text" data-ai-budget hidden></p>
-        <p id="visibility-hint" class="status-text">Private keeps new items only for you. Section shares with your section for that course. Public (university) shares with verified students at your university. Shared items pass a safety check first.</p>
+        <p id="visibility-hint" class="status-text">Private keeps new items only for you. Section shares with your section only, or with all sections of the same course in your degree and semester if you choose that. Public (university) shares with verified students at your university. Shared items pass a safety check first.</p>
 
         <form id="file-form" class="stack add-panel" data-kind="file">
           <label id="drop-zone" class="drop-zone" for="file-input">
@@ -223,8 +231,14 @@
         <label><input type="radio" name="item-visibility" value="public" /> <span>Public (university)</span></label>
       </fieldset>
       <div class="form-field" id="visibility-section-field" hidden>
-        <label for="visibility-section">Share with section</label>
+        <label for="visibility-section">My section</label>
         <select id="visibility-section" class="select"></select>
+        <span class="status-text">Share with</span>
+        <fieldset class="segmented">
+          <legend class="sr-only">Section sharing scope</legend>
+          <label><input type="radio" name="item-section-scope" value="own" checked /> <span>My section only</span></label>
+          <label><input type="radio" name="item-section-scope" value="all" /> <span>All sections of this course</span></label>
+        </fieldset>
       </div>
       <p id="visibility-audience" class="status-text" aria-live="polite"></p>
       <p class="status-text">Sharing wider runs a safety check first. If the check blocks it or is unavailable, the item stays as it is. Narrowing or making an item private takes effect straight away.</p>

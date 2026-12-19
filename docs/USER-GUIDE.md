@@ -79,7 +79,7 @@ The Vault is your personal library. Everything you add is filed for you.
 - **Add link** for a useful web page or video.
 - **Note** to type or paste your own notes.
 
-Before adding, choose who can see new items: **Private** (only you), **Section** (your section for that course), or **Public (university)** (verified students at your university, never the open internet). Private is the default. Shared items pass a safety check first; if the check cannot approve an item, it stays private and lockedin tells you.
+Before adding, choose who can see new items: **Private** (only you), **Section** (your section only, or all sections of the same course in your degree and semester), or **Public (university)** (verified students at your university, never the open internet). Private is the default. Shared items pass a safety check first; if the check cannot approve an item, it stays private and lockedin tells you.
 
 After upload, lockedin reads the material, files it into the right **Course** and week, and writes a summary, key points, and flashcards. Course outlines are read into structured weekly topics.
 
@@ -94,7 +94,7 @@ Every item has a sharing level. You choose it, and you can change it later:
 | Level | Who can see it |
 | :--- | :--- |
 | 🔒 **Private** | Only you |
-| 👥 **Section** | Students in your section |
+| 👥 **Section** | Your section only, or all sections of the same course in your degree and semester, as you choose |
 | 🏫 **Public (university)** | Verified students at your university, never the open internet |
 
 If lockedin files something in the wrong course or week, use **Move or rename**, or undo the filing from **Activity**. Shared material is checked by moderation before it becomes visible to others.

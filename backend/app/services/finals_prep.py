@@ -207,16 +207,32 @@ def _material_key(title: Any) -> str:
     return re.sub(r"\s+", " ", str(title or "")).strip().lower()
 
 
-def course_material(db: Any, *, uid: str, course_codes: set[str]) -> dict[str, list[dict[str, Any]]]:
+def course_material(
+    db: Any,
+    *,
+    uid: str,
+    course_codes: set[str],
+    profile: Optional[dict[str, Any]] = None,
+) -> dict[str, list[dict[str, Any]]]:
     """Shared vault material for the pack courses, grouped by course code.
 
     Only material the owner already shared (section or university) or the
-    viewer's own items are listed. Private items of other students never
-    appear. Per-topic links come only from the curated materialTitles in
+    viewer's own items are listed. Explicit own-section items list only
+    for exact section members; all-sections and legacy pack items list
+    for eligible students across sections. Private items of other
+    students never appear. Per-topic links come only from the curated materialTitles in
     the seed pack, matched by exact title. There is no keyword matching,
     so an unrelated file can never appear under a topic.
     """
     grouped: dict[str, list[dict[str, Any]]] = {code: [] for code in course_codes}
+    member_section_ids: list[str] = []
+    from app.services.safety import blocked_uids
+
+    blocked = blocked_uids(db, uid)
+    if profile:
+        from app.agents.section_sync import reconciled_section_ids
+
+        member_section_ids = reconciled_section_ids(db, profile, uid)
     try:
         snaps = list(
             db.collection("vaultItems")
@@ -237,7 +253,14 @@ def course_material(db: Any, *, uid: str, course_codes: set[str]) -> dict[str, l
         visibility = data.get("visibility", "private")
         if data.get("uid") != uid and visibility not in ("section", "university", "public"):
             continue
+        if data.get("uid") != uid and visibility == "section":
+            from app.services.sharing import can_access_finals_material
+
+            if not can_access_finals_material(data, member_section_ids=member_section_ids):
+                continue
         if data.get("mergedInto"):
+            continue
+        if data.get("uid") != uid and data.get("uid") in blocked:
             continue
         grouped[code].append(
             {
@@ -246,6 +269,7 @@ def course_material(db: Any, *, uid: str, course_codes: set[str]) -> dict[str, l
                 "fileName": data.get("fileName") or "",
                 "kind": data.get("kind") or "file",
                 "visibility": visibility,
+                "sectionScope": data.get("sectionScope"),
                 "sharedByYou": data.get("uid") == uid,
             }
         )
@@ -261,7 +285,7 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
     progress = load_progress(db, uid)
     done_ids = set(progress["doneTopicIds"])
     codes = {c["code"] for c in pack.get("courses", [])}
-    material = course_material(db, uid=uid, course_codes=codes)
+    material = course_material(db, uid=uid, course_codes=codes, profile=profile)
 
     courses = []
     total_topics = 0

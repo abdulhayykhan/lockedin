@@ -416,7 +416,9 @@ tutorForm?.addEventListener("submit", async (e) => {
               className: "pill",
               text:
                 s.visibility === "section"
-                  ? "Shared with section"
+                  ? s.sectionScope === "all"
+                    ? "Shared with all sections of this course"
+                    : "Shared with my section"
                   : s.visibility === "university" || s.visibility === "public"
                     ? "Shared with university"
                     : "Your material",

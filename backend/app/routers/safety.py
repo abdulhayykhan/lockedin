@@ -113,10 +113,15 @@ def _resolve_report_target(
         visibility = data.get("visibility", "private")
         from app.agents.section_sync import reconciled_section_ids
 
+        from app.services.sharing import can_access_section_item
+
         entitled = visibility in ("university", "public") or (
             visibility == "section"
             and (
-                data.get("sectionId") in reconciled_section_ids(db, profile, uid)
+                can_access_section_item(
+                    data,
+                    member_section_ids=reconciled_section_ids(db, profile, uid),
+                )
                 or data.get("sectionId") in (profile.get("archivedSectionIds") or [])
             )
         )

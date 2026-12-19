@@ -307,7 +307,9 @@ function itemRow(item) {
   }
   const visibilityLabel =
     item.visibility === "section"
-      ? "Shared with section"
+      ? item.sectionScope === "all"
+        ? "Shared with all sections of this course"
+        : "Shared with my section"
       : item.visibility === "university" || item.visibility === "public"
         ? "Shared with university"
         : "Private";
@@ -464,7 +466,7 @@ function announceFiled(result) {
   const failed = result.item.status === "needs_review";
   const queued = result.item.status === "queued_retry";
   const shared = result.sharingStatus === "shared"
-    ? ` Shared as ${result.item.visibility === "section" ? "Section" : "Public (university)"}.`
+    ? ` Shared as ${result.item.visibility === "section" ? (result.item.sectionScope === "all" ? "All sections of this course" : "My section only") : "Public (university)"}.`
     : "";
   const message = result.sharingMessage
     ? `Filed in ${result.filedIn}. ${result.sharingMessage}`
@@ -485,6 +487,7 @@ async function ingest(payload) {
       ...payload,
       ...uploadTarget(),
       visibility: document.querySelector('input[name="add-visibility"]:checked')?.value || "private",
+      sectionScope: document.querySelector('input[name="add-section-scope"]:checked')?.value || "own",
     }),
   });
 }
@@ -528,6 +531,13 @@ async function uploadFiles(files) {
 }
 
 // ------------------------------------------------------------------ add forms
+
+document.querySelectorAll('input[name="add-visibility"]').forEach((radio) => {
+  radio.addEventListener("change", () => {
+    const field = document.getElementById("add-section-scope-field");
+    if (field) field.hidden = radio.value !== "section" || !radio.checked;
+  });
+});
 
 document.querySelectorAll('input[name="add-kind"]').forEach((radio) => {
   radio.addEventListener("change", () => {
@@ -828,15 +838,16 @@ function fillMoveForm(item) {
 }
 
 
-const VISIBILITY_LABELS = {
-  private: "Private, only you",
-  section: "Shared with section",
-  public: "Shared with university",
-  university: "Shared with university",
-};
-
 function visibilityLabel(item) {
-  return VISIBILITY_LABELS[item.visibility] || "Private, only you";
+  if (item.visibility === "section") {
+    return item.sectionScope === "all"
+      ? "Shared with all sections of this course"
+      : "Shared with my section";
+  }
+  if (item.visibility === "public" || item.visibility === "university") {
+    return "Shared with university";
+  }
+  return "Private, only you";
 }
 
 function sectionOptionLabel(section) {
@@ -859,6 +870,9 @@ function fillVisibilityForm(item) {
   if (item.sectionId && options.some((s) => s.id === item.sectionId)) {
     sectionSelect.value = item.sectionId;
   }
+  document.querySelectorAll('input[name="item-section-scope"]').forEach((radio) => {
+    radio.checked = radio.value === (item.sectionScope === "all" ? "all" : "own");
+  });
   const audience = document.getElementById("visibility-audience");
   const sectionField = document.getElementById("visibility-section-field");
   const updateAudience = () => {
@@ -868,9 +882,12 @@ function fillVisibilityForm(item) {
       audience.textContent = "Only you can see this item. Classmates lose access as soon as you save.";
     } else if (chosen === "section") {
       const section = options.find((s) => s.id === sectionSelect.value);
-      audience.textContent = section
-        ? `Members of ${sectionOptionLabel(section)} can open and download this item, and study answers can use it for them.`
-        : "You have no section for this course yet, so this item cannot be shared with a section.";
+      const scope = document.querySelector('input[name="item-section-scope"]:checked')?.value || "own";
+      audience.textContent = !section
+        ? "You have no section for this course yet, so this item cannot be shared with a section."
+        : scope === "all"
+          ? `Students in all sections of this course in your degree and semester can open and download this item, and study answers can use it for them. Your section is ${sectionOptionLabel(section)}.`
+          : `Only members of ${sectionOptionLabel(section)} can open and download this item, and study answers can use it for them.`;
     } else {
       audience.textContent =
         "Every verified student at your university can open and download this item, and study answers can use it for them.";
@@ -880,6 +897,9 @@ function fillVisibilityForm(item) {
     radio.onchange = updateAudience;
   });
   sectionSelect.onchange = updateAudience;
+  document.querySelectorAll('input[name="item-section-scope"]').forEach((radio) => {
+    radio.onchange = updateAudience;
+  });
   document.getElementById("visibility-current").textContent =
     `Now: ${visibilityLabel(item)}${item.visibility === "section" && item.sectionId ? ` (${item.sectionId})` : ""}.`;
   document.getElementById("download-btn").hidden = item.kind !== "file";
@@ -929,6 +949,8 @@ document.getElementById("visibility-form").addEventListener("submit", async (eve
   const visibility = document.querySelector('input[name="item-visibility"]:checked')?.value || "private";
   const sectionId =
     visibility === "section" ? document.getElementById("visibility-section").value || null : null;
+  const sectionScope =
+    document.querySelector('input[name="item-section-scope"]:checked')?.value || "own";
   if (visibility === "section" && !sectionId) {
     showToast("You have no section for this course yet. Join one from Profile first.", "error");
     return;
@@ -938,7 +960,7 @@ document.getElementById("visibility-form").addEventListener("submit", async (eve
   try {
     const res = await apiFetch(`/api/vault/items/${encodeURIComponent(itemId)}/visibility`, {
       method: "PATCH",
-      body: JSON.stringify({ visibility, sectionId }),
+      body: JSON.stringify({ visibility, sectionId, sectionScope }),
     });
     upsertItem(res.item);
     render();
@@ -948,7 +970,9 @@ document.getElementById("visibility-form").addEventListener("submit", async (eve
       res.visibility === "private"
         ? "Now private. Only you can see this item."
         : res.visibility === "section"
-          ? "Shared with your section. Classmates can open it in Section Space."
+          ? res.sectionScope === "all"
+            ? "Shared with all sections of this course. Classmates can open it in Section Space."
+            : "Shared with your section only. Classmates can open it in Section Space."
           : "Shared with your university.",
       "success"
     );
@@ -1150,7 +1174,7 @@ function initVaultSearch() {
             createEl("small", {
               text:
                 `${item.courseCode || item.courseId || ""}${item.semester ? `, semester ${item.semester}` : ""} • ` +
-                `${item.visibility || "private"} • shared by ${(g.contributors || []).join(", ") || "you"}` +
+                `${visibilityLabel(item)} • shared by ${(g.contributors || []).join(", ") || "you"}` +
                 `${g.duplicateCount ? ` • ${g.duplicateCount} older version(s) kept` : ""}`,
             }),
           ];

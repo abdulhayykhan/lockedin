@@ -26,6 +26,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- Section sharing scope (2026-12-19): Section visibility now asks whether to share with **My section only** or **All sections of this course** (the same degree, semester, and course). The choice is available on upload and in Who can see this item, is enforced for downloads, Section Space, study retrieval, and Finals Prep material, and widening from my section to all sections runs the safety check first. Items shared before this choice keep their original section audience, except existing Finals Prep pack material, which keeps the cross-section access it already had until its owner chooses My section only.
+
 - Drive navigation link (2026-12-19): the app sidebar and phone More menu now include a Drive option that opens the shared Drive folder in a new tab. The Finals Prep navigation link now carries a graduation cap icon in the same outline style as the other navigation icons.
 
 ### Changed

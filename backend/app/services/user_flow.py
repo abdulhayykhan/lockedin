@@ -34,7 +34,9 @@ def accessible_vault_items(
         data = snap.to_dict() or {}
         visibility = data.get("visibility", "private")
         is_owner = data.get("uid") == uid
-        is_section_shared = visibility == "section" and data.get("sectionId") in member_sections
+        from app.services.sharing import can_access_section_item
+
+        is_section_shared = can_access_section_item(data, member_section_ids=member_sections)
         is_university_shared = visibility in ("university", "public")
         if is_owner or is_section_shared or is_university_shared:
             items.append({"id": snap.id, **data})

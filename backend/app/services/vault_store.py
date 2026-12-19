@@ -13,7 +13,7 @@ PUBLIC_ITEM_FIELDS = (
     "id", "uid", "uniId", "kind", "semester", "courseId", "courseCode", "courseTitle",
     "week", "title", "tags", "category", "fileName", "mimeType", "sizeBytes",
     "url", "text", "summary", "keyPoints", "flashcards", "outline",
-    "visibility", "sectionId", "status", "chunkCount", "filedBy", "confidence", "createdAt", "updatedAt",
+    "visibility", "sectionId", "sectionScope", "status", "chunkCount", "filedBy", "confidence", "createdAt", "updatedAt",
     "pinned", "contributorName", "ingestRetry",
     "pinned", "contributorName",
     "linkStatus", "linkSummary", "fetchedAt", "finalUrl", "version", "duplicateOf",
@@ -137,12 +137,17 @@ def update_chunk_placement(db: Any, uid: str, item_id: str, placement: dict[str,
 
 
 def update_chunk_visibility(
-    db: Any, uid: str, item_id: str, visibility: str, section_id: Optional[str]
+    db: Any,
+    uid: str,
+    item_id: str,
+    visibility: str,
+    section_id: Optional[str],
+    section_scope: Optional[str] = None,
 ) -> int:
     """Keep chunk visibility in step with the item so retrieval never leaks
     material the owner has narrowed or retracted."""
     refs = item_chunk_refs(db, uid, item_id)
-    fields = {"visibility": visibility, "sectionId": section_id}
+    fields = {"visibility": visibility, "sectionId": section_id, "sectionScope": section_scope}
     for start in range(0, len(refs), 400):
         batch = db.batch()
         for ref in refs[start : start + 400]:

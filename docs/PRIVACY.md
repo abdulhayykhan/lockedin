@@ -91,7 +91,7 @@ Every vault item has a sharing level chosen by its owner.
 | Level | Who can see it |
 | :--- | :--- |
 | Private | Only the owner |
-| Section | Students in the same course section at the same university |
+| Section | The owner's course section only, or all sections of the same course in the same degree and semester at the same university, as the owner chooses |
 | University | Verified students at the same university |
 
 Additional rules:

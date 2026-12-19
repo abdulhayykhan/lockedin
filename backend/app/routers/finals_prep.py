@@ -32,6 +32,17 @@ class AppendTopicRequest(BaseModel):
     detail: str = Field(default="", max_length=1000)
 
 
+def _can_open_section_material(
+    db: Any, profile: dict[str, Any], uid: str, data: dict[str, Any]
+) -> bool:
+    from app.agents.section_sync import reconciled_section_ids
+    from app.services.sharing import can_access_finals_material
+
+    return can_access_finals_material(
+        data, member_section_ids=reconciled_section_ids(db, profile, uid)
+    )
+
+
 def _profile(db: Any, user: CurrentUser) -> dict[str, Any]:
     snap = db.collection("users").document(user.uid).get()
     return (snap.to_dict() or {}) if snap.exists else {}
@@ -110,10 +121,10 @@ async def material_download_url(
 ) -> dict[str, Any]:
     """Signed URL for shared pack material.
 
-    The pack material was shared by its owner with a section for finals
-    preparation. Eligible BSAI semester 5 students across sections can
-    open it here, which is the point of the pack. Private items and items
-    outside the pack courses stay closed.
+    All-sections and legacy pack material can be opened by eligible
+    students across sections. An explicit own-section choice is
+    respected. Private items and items outside the pack courses stay
+    closed.
     """
     profile = _profile(db, user)
     finals_prep.require_eligible(profile)
@@ -133,6 +144,11 @@ async def material_download_url(
         or (
             data.get("uid") != user.uid
             and data.get("visibility", "private") not in ("section", "university", "public")
+        )
+        or (
+            data.get("uid") != user.uid
+            and data.get("visibility") == "section"
+            and not _can_open_section_material(db, profile, user.uid, data)
         )
     ):
         raise HTTPException(status_code=404, detail="Material not found.")

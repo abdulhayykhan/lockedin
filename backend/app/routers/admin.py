@@ -875,13 +875,13 @@ def _remove_reported_content(
         snap = ref.get()
         if snap.exists:
             # Unshare rather than delete the owner's material.
-            ref.update({"visibility": "private", "sectionId": None, "updatedAt": utc_now()})
+            ref.update({"visibility": "private", "sectionId": None, "sectionScope": None, "updatedAt": utc_now()})
             for chunk in (
                 db.collection("chunks")
                 .where(filter=FieldFilter("itemId", "==", target_id))
                 .stream()
             ):
-                chunk.reference.update({"visibility": "private", "sectionId": None})
+                chunk.reference.update({"visibility": "private", "sectionId": None, "sectionScope": None})
         return "Vault item unshared back to private."
     if target_type == "direct_message" and parent_id:
         thread_ref = db.collection("directThreads").document(parent_id)

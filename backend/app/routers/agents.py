@@ -85,6 +85,7 @@ def _undo_refile(db: Any, uid: str, undo: dict[str, Any]) -> dict[str, Any]:
     if data.get("visibility") == "section" and updates.get("courseId") != data.get("courseId"):
         updates["visibility"] = "private"
         updates["sectionId"] = None
+        updates["sectionScope"] = None
         updates["pinned"] = False
     item_ref.update(updates)
     update_chunk_placement(db, uid, undo["itemId"], updates)
@@ -108,9 +109,17 @@ async def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str,
         )
     prev = undo.get("previousVisibility", "private")
     current = data.get("visibility", "private")
+    previous_scope = undo.get("previousSectionScope") if prev == "section" else None
+    current_scope = data.get("sectionScope") if current == "section" else None
     widening = _VIS_RANK.get(prev, 0) > _VIS_RANK.get(current, 0) or (
         prev == "section" and current == "section"
-        and undo.get("previousSectionId") != data.get("sectionId")
+        and (
+            undo.get("previousSectionId") != data.get("sectionId")
+            or (current_scope == "own" and previous_scope == "all")
+            # Restoring a legacy no-scope share reopens Finals Prep pack
+            # access across sections, so it is a widening too.
+            or (current_scope == "own" and previous_scope is None)
+        )
     )
     if widening:
         # Undoing a narrowing is a new widening: re-check membership,
@@ -137,14 +146,16 @@ async def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str,
             trigger="vault.visibility.undo", item_id=undo["itemId"],
             media_batches=media_batches,
         )
-    updates = {"visibility": prev, "updatedAt": utc_now()}
+    updates = {"visibility": prev, "sectionScope": previous_scope, "updatedAt": utc_now()}
     if "previousSectionId" in undo:
         updates["sectionId"] = undo["previousSectionId"] if prev == "section" else None
     if prev == "private":
         updates["pinned"] = False
     item_ref.update(updates)
     # Chunks drive study retrieval, so they must retract with the item.
-    update_chunk_visibility(db, uid, undo["itemId"], prev, updates.get("sectionId"))
+    update_chunk_visibility(
+        db, uid, undo["itemId"], prev, updates.get("sectionId"), previous_scope
+    )
     data.update(updates)
     return {"item": public_item(undo["itemId"], data)}
 

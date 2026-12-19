@@ -29,6 +29,7 @@ from app.services.vault_store import (
 from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 from app.services import safety
 from app.agents.section_sync import reconciled_section_ids
+from app.services.sharing import can_access_section_item, normalize_section_scope, section_scope_of
 from app.services.user_flow import with_contributor_names
 
 router = APIRouter(prefix="/api/vault", tags=["vault"])
@@ -101,8 +102,8 @@ async def download_url(
 
     ``download=true`` asks storage for an attachment disposition so the
     browser saves the file instead of previewing it. Permission checks are
-    identical either way: owner, own section for Section items, own
-    university for Public (university) items, nobody else.
+    identical either way: owner, the chosen section scope for Section
+    items, own university for Public (university) items, nobody else.
     """
     profile = load_profile(db, user.uid)
     snap = db.collection(VAULT).document(item_id).get()
@@ -114,7 +115,9 @@ async def download_url(
         data.get("uniId") == profile["uniId"]
         and (
             visibility in ("university", "public")
-            or (visibility == "section" and data.get("sectionId") in reconciled_section_ids(db, profile, user.uid))
+            or can_access_section_item(
+                data, member_section_ids=reconciled_section_ids(db, profile, user.uid)
+            )
         )
     )
     if not allowed:
@@ -269,6 +272,7 @@ async def move_item(
     if data.get("visibility") == "section" and updates.get("courseId") != data.get("courseId"):
         updates["visibility"] = "private"
         updates["sectionId"] = None
+        updates["sectionScope"] = None
         updates["pinned"] = False
         retracted = True
     ref.update(updates)
@@ -283,6 +287,7 @@ async def move_item(
 class VisibilityRequest(BaseModel):
     visibility: Literal["private", "section", "university", "public"]
     sectionId: Optional[str] = None
+    sectionScope: Literal["own", "all"] = "own"
 
 
 VISIBILITY_RANK = {"private": 0, "section": 1, "university": 2, "public": 2}
@@ -316,7 +321,10 @@ async def update_visibility(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found.")
     previous_vis = _canonical_visibility(data.get("visibility", "private"))
     previous_section = data.get("sectionId")
+    previous_scope_raw = section_scope_of(data)
+    previous_scope = previous_scope_raw or "own"
     visibility = _canonical_visibility(payload.visibility)
+    section_scope = normalize_section_scope(payload.sectionScope, visibility)
 
     section_id: Optional[str] = None
     if visibility == "section":
@@ -346,15 +354,33 @@ async def update_visibility(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="That section is for a different course than this item.",
             )
+        if section_scope == "all" and not data.get("courseId"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Move this item into a course before sharing it with all sections of that course.",
+            )
 
-    if visibility == previous_vis and section_id == previous_section:
+    if (
+        visibility == previous_vis
+        and section_id == previous_section
+        and section_scope == (previous_scope_raw if visibility == "section" else None)
+    ):
         item = with_contributor_names(db, [public_item(item_id, data)], viewer_uid=user.uid)[0]
-        return {"item": item, "runId": None, "visibility": visibility, "moderated": False}
+        return {
+            "item": item,
+            "runId": None,
+            "visibility": visibility,
+            "sectionScope": section_scope,
+            "moderated": False,
+        }
 
     widening = VISIBILITY_RANK[visibility] > VISIBILITY_RANK[previous_vis] or (
         visibility == "section"
         and previous_vis == "section"
-        and section_id != previous_section
+        and (
+            section_id != previous_section
+            or (previous_scope == "own" and section_scope == "all")
+        )
     )
     if widening:
         await enforce_llm_rate_limit(user)
@@ -379,12 +405,13 @@ async def update_visibility(
     updates: dict[str, Any] = {
         "visibility": visibility,
         "sectionId": section_id,
+        "sectionScope": section_scope,
         "updatedAt": utc_now(),
     }
     if visibility == "private":
         updates["pinned"] = False
     ref.update(updates)
-    update_chunk_visibility(db, user.uid, item_id, visibility, section_id)
+    update_chunk_visibility(db, user.uid, item_id, visibility, section_id, section_scope)
     data.update(updates)
 
     run_id = record_run(
@@ -400,11 +427,18 @@ async def update_visibility(
             "itemId": item_id,
             "previousVisibility": previous_vis,
             "previousSectionId": previous_section,
+            "previousSectionScope": previous_scope_raw if previous_vis == "section" else None,
         },
         item_id=item_id,
     )
     item = with_contributor_names(db, [public_item(item_id, data)], viewer_uid=user.uid)[0]
-    return {"item": item, "runId": run_id, "visibility": visibility, "moderated": widening}
+    return {
+        "item": item,
+        "runId": run_id,
+        "visibility": visibility,
+        "sectionScope": section_scope,
+        "moderated": widening,
+    }
 
 
 @router.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(write_rate_limit("vault-delete", 120, 3600))])

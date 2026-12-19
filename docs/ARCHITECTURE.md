@@ -168,13 +168,13 @@ Production data policy: real student data only. Demo and testing data were remov
 
 ## 8. Study retrieval
 
-Uploaded material is split into passages and embedded at 768 dimensions. Study answers use Firestore vector search (`find_nearest`, cosine) prefiltered by university, over-fetching candidates and then applying the permission filter: the student's own material, their section material, and university-shared material. Ranking blends semantic similarity with keyword overlap, and answers cite the retrieved passages.
+Uploaded material is split into passages and embedded at 768 dimensions. Study answers use Firestore vector search (`find_nearest`, cosine) prefiltered by university, over-fetching candidates and then applying the permission filter: the student's own material, material shared with their section or with all sections of the same course in their degree and semester, and university-shared material. Ranking blends semantic similarity with keyword overlap, and answers cite the retrieved passages.
 
 | Property | Behavior |
 | :--- | :--- |
 | Embedding model | Gemini embeddings, 768 dimensions |
 | Search | Firestore vector search, cosine distance, university prefilter |
-| Permission filter | Applied after retrieval against accessible vault items; private and other-section material never surfaces |
+| Permission filter | Applied after retrieval against accessible vault items; private material and material outside the chosen section scope never surfaces |
 | Fallback | If vector search is unavailable or returns too few accessible candidates, retrieval falls back to an in-memory scan so studying keeps working |
 | Answer grounding | Study Tutor answers from retrieved passages with source citations |
 

@@ -66,6 +66,7 @@ def _candidate(item: dict[str, Any], chunk: dict[str, Any], cosine: Optional[flo
         "text": chunk.get("text") or "",
         "contributorUid": item.get("uid"),
         "visibility": item.get("visibility", "private"),
+        "sectionScope": item.get("sectionScope"),
         "embedding": list(vec) if isinstance(vec, (list, tuple)) else [],
         "cosine": cosine,
     }
@@ -154,6 +155,7 @@ def _in_memory_candidates(
                         "text": snippet.strip()[:1200],
                         "contributorUid": item.get("uid"),
                         "visibility": item.get("visibility", "private"),
+        "sectionScope": item.get("sectionScope"),
                         "embedding": [],
                         "cosine": None,
                     }
@@ -187,6 +189,7 @@ def _rank(
             "text": c["text"],
             "contributorUid": c.get("contributorUid"),
             "visibility": c.get("visibility", "private"),
+            "sectionScope": c.get("sectionScope"),
         }
         for _, c in scored[:limit]
     ]
@@ -224,7 +227,9 @@ async def retrieve_study_context(
         data = snap.to_dict() or {}
         vis = data.get("visibility", "private")
         is_owner = data.get("uid") == uid
-        is_section_shared = vis == "section" and data.get("sectionId") in member_sections
+        from app.services.sharing import can_access_section_item
+
+        is_section_shared = can_access_section_item(data, member_section_ids=member_sections)
         is_uni_shared = vis in ("university", "public")
         if not (is_owner or is_section_shared or is_uni_shared):
             continue

@@ -571,11 +571,15 @@ async def merge_duplicates(
         )
     tags = (tags + new_tags)[:12]
     for duplicate in duplicates:
+        from app.services.vault_store import update_chunk_visibility
+
+        update_chunk_visibility(db, user.uid, duplicate["id"], "private", None, None)
         db.collection(VAULT).document(duplicate["id"]).update(
             {
                 "mergedInto": item_id,
                 "visibility": "private",
                 "sectionId": None,
+                "sectionScope": None,
                 "updatedAt": utc_now(),
             }
         )

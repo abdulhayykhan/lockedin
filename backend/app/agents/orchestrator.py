@@ -272,6 +272,7 @@ async def _index_chunks(
                     "semester": item.get("semester"),
                     "visibility": item.get("visibility", "private"),
                     "sectionId": item.get("sectionId"),
+                    "sectionScope": item.get("sectionScope"),
                     "index": index,
                     "text": pieces[index],
                     "embedding": Vector(vectors[index]),
@@ -359,6 +360,7 @@ async def ingest_vault_item(
         "text": req.text if req.kind == "note" else None,
         "visibility": "private",
         "sectionId": None,
+        "sectionScope": None,
         "linkStatus": (
             "fetched" if link_result else ("reference_only" if req.kind == "link" else None)
         ),
@@ -651,8 +653,14 @@ async def ingest_vault_item(
                     trigger="vault.ingest.visibility", item_id=item_id,
                     media_batches=media_batches,
                 )
-                updates = {"visibility": req.visibility, "sectionId": section_id,
-                           "updatedAt": utc_now()}
+                from app.services.sharing import normalize_section_scope
+
+                updates = {
+                    "visibility": req.visibility,
+                    "sectionId": section_id,
+                    "sectionScope": normalize_section_scope(req.sectionScope, req.visibility),
+                    "updatedAt": utc_now(),
+                }
                 item.update(updates); item_ref.update(updates)
                 sharing_status = "shared"
                 chain.append("Moderation")
@@ -721,6 +729,7 @@ async def ingest_vault_item(
                     "week": req.week,
                     "visibility": req.visibility,
                     "sectionId": req.sectionId,
+                    "sectionScope": req.sectionScope,
                 },
                 "createdAt": now,
                 "updatedAt": utc_now(),

@@ -279,7 +279,7 @@ async function loadSection(sectionId) {
         pills.push(
           createEl("span", {
             className: "pill",
-            text: item.visibility === "section" ? "Shared with section" : "Shared with university",
+            text: item.visibility === "section" ? (item.sectionScope === "all" ? "Shared with all sections of this course" : "Shared with my section") : "Shared with university",
           })
         );
         if (item.contributorName) {

@@ -9,7 +9,8 @@ from app.agents import moderation, section_sync
 from app.agents.runs import utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.collaboration import PinToggleRequest, ShareNoteRequest
-from app.services.vault_store import VAULT, item_share_text, load_profile, public_item
+from app.services.sharing import can_access_section_item
+from app.services.vault_store import VAULT, item_share_text, load_profile, public_item, update_chunk_visibility
 from app.rate_limit import enforce_llm_rate_limit
 from app.services import safety
 from app.services.rollover import assert_section_writable
@@ -70,10 +71,12 @@ async def get_section_space(
         vis = d.get("visibility", "private")
         if vis not in ("section", "university", "public"):
             continue
-        # Section-only items belong to the section they were shared with; university and
-        # public items of the same course show in every section of that course.
+        # Section items show in their own section, and all-sections items
+        # also show in every same-degree, same-semester section of the
+        # course. University and public items of the same course show in
+        # every section of that course.
         if vis == "section":
-            if d.get("sectionId") != section_id:
+            if not can_access_section_item(d, member_section_ids=[section_id]):
                 continue
         elif not course_id or d.get("courseId") != course_id:
             continue
@@ -160,7 +163,21 @@ async def create_section_note(
     now = utc_now()
 
     if v_ref is not None:
-        v_ref.update({"visibility": "section", "sectionId": section_id, "updatedAt": now})
+        # Sharing into this section must never narrow an item already
+        # shared wider (all sections of the course, or the university).
+        already_wider = v_data.get("visibility") in ("university", "public") or (
+            v_data.get("visibility") == "section" and v_data.get("sectionScope") == "all"
+        )
+        if not already_wider:
+            v_ref.update(
+                {
+                    "visibility": "section",
+                    "sectionId": section_id,
+                    "sectionScope": "own",
+                    "updatedAt": now,
+                }
+            )
+            update_chunk_visibility(db, user.uid, req.vaultItemId, "section", section_id, "own")
 
     note_ref = db.collection("notesHub").document()
     note_doc = {
@@ -237,7 +254,7 @@ async def pin_section_item(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant mismatch.")
         if col == VAULT:
             vis = data.get("visibility", "private")
-            visible_here = (vis == "section" and data.get("sectionId") == section_id) or (
+            visible_here = can_access_section_item(data, member_section_ids=[section_id]) or (
                 vis in ("university", "public")
                 and section.get("courseId")
                 and data.get("courseId") == section.get("courseId")
@@ -246,6 +263,18 @@ async def pin_section_item(
             visible_here = data.get("sectionId") == section_id
         if not visible_here:
             raise HTTPException(status_code=404, detail="Item not found in this section.")
+        if (
+            col == VAULT
+            and data.get("visibility") == "section"
+            and data.get("sectionScope") == "all"
+            and data.get("sectionId") != section_id
+        ):
+            # Pinned is one shared flag, so only the anchor section CR may
+            # change it for an all-sections item.
+            raise HTTPException(
+                status_code=403,
+                detail="Only the CR of the section that shared this item can pin it.",
+            )
         ref.update({"pinned": req.pinned})
         return {"id": item_id, "pinned": req.pinned}
     raise HTTPException(status_code=404, detail="Item not found.")
