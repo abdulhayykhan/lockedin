@@ -149,15 +149,11 @@ jobs:
         run: |
           echo "::notice::Vercel CLI deploy skipped: VERCEL_TOKEN, VERCEL_ORG_ID, or VERCEL_PROJECT_ID secret is not set. Git auto-deploys for main are disabled in vercel.json, so deploy manually with the Vercel CLI now that tests passed, or set all three secrets to let CI deploy."
 
-  # Firebase Hosting sites are redirect-only mirrors pointing at the Vercel
-  # app. The canonical Firebase config is the root firebase.json, which
-  # also carries the Firestore rules and indexes paths. There is no
-  # Firebase Storage config: uploaded files live in Supabase Storage.
-  # The hosting action below deploys Hosting only; Firestore rules and
-  # indexes deploy in their own step with the locked Firebase CLI. Both
-  # are guarded by the FIREBASE_SERVICE_ACCOUNT secret and skip with a
-  # notice when it is not set, so CI stays green and the Vercel production
-  # app is unaffected either way.
+  # Firebase Hosting sites are redirect-only share-link mirrors pointing
+  # at the Vercel app. Auth and application data live in Supabase; CI
+  # never deploys Firestore rules or indexes. The hosting deploy is
+  # guarded by FIREBASE_SERVICE_ACCOUNT and skips with a notice when it
+  # is not set, so the Vercel production app is unaffected either way.
   deploy-frontend:
     needs: [test, secret-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -186,37 +182,7 @@ jobs:
           channelId: live
           entryPoint: .
 
-      - name: Set up Node 24
-        if: steps.check.outputs.enabled == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: .github/firebase-cli/package-lock.json
-
-      # Same locked-CLI pattern as the Vercel CLI: exact version in
-      # .github/firebase-cli/package.json, integrity hashes in its
-      # package-lock.json, installed with npm ci and no install scripts.
-      - name: Install locked Firebase CLI
-        if: steps.check.outputs.enabled == 'true'
-        run: npm ci --prefix .github/firebase-cli --ignore-scripts --no-audit --no-fund
-
-      - name: Deploy Firestore rules and indexes
-        if: steps.check.outputs.enabled == 'true'
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          cred_file="$RUNNER_TEMP/firebase-service-account.json"
-          trap 'rm -f "$cred_file"' EXIT
-          umask 077
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$cred_file"
-          GOOGLE_APPLICATION_CREDENTIALS="$cred_file" \
-            ./.github/firebase-cli/node_modules/.bin/firebase deploy \
-            --only firestore:rules,firestore:indexes \
-            --project lockedin-karachi-2026 \
-            --non-interactive
-
       - name: Skip notice when FIREBASE_SERVICE_ACCOUNT is not configured
         if: steps.check.outputs.enabled != 'true'
         run: |
-          echo "::notice::Firebase deploys skipped: the FIREBASE_SERVICE_ACCOUNT secret is not set, so CI deployed neither the Firebase Hosting redirect sites nor the Firestore rules and indexes. The Vercel production app is unaffected. Set the secret to enable automated Firebase deploys."
+          echo "::notice::Firebase Hosting deploy skipped: the FIREBASE_SERVICE_ACCOUNT secret is not set, so CI did not deploy the share-link redirect sites. The Vercel production app is unaffected. Set the secret to enable automated Firebase Hosting deploys."

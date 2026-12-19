@@ -27,7 +27,7 @@ def test_landing_ctas_are_tagged_for_auth_state():
 
 def test_home_js_resolves_auth_and_routes_each_state():
     js = _read("js/pages/home.js")
-    assert "onAuthStateChanged" in js
+    assert "waitForAuthState" in js
     # Onboarded students go to the dashboard, not back to login.
     assert 'href: "/dashboard"' in js
     assert '"Open app"' in js

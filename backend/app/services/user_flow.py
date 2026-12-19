@@ -9,7 +9,7 @@ import copy
 import time
 from typing import Any, Optional
 
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.services.vault_store import VAULT, load_user_courses
 
@@ -35,7 +35,7 @@ def accessible_vault_items(
     member_sections = set(reconciled_section_ids(db, profile, uid))
     items: list[dict[str, Any]] = []
     # Query own items and shared items separately so other students'
-    # private files never spend Firestore reads on dashboard/coverage.
+    # private files never spend database reads on dashboard/coverage.
     snap_by_id: dict[str, Any] = {}
     for query in (
         db.collection(VAULT)

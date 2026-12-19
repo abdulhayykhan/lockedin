@@ -15,8 +15,7 @@ from fastapi import HTTPException, status
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
-from google.cloud.firestore_v1.base_query import FieldFilter
-from google.cloud.firestore_v1.vector import Vector
+from app.services.document_store import FieldFilter
 from google.genai import types
 
 from app.agents import lecture_digest, moderation, organizer, outline_parser
@@ -275,7 +274,7 @@ async def _index_chunks(
                     "sectionScope": item.get("sectionScope"),
                     "index": index,
                     "text": pieces[index],
-                    "embedding": Vector(vectors[index]),
+                    "embedding": vectors[index],
                     "createdAt": now,
                 },
             )

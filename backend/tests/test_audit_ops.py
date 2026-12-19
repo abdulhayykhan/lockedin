@@ -1,8 +1,7 @@
 """Audit ops regressions: CI deploy honesty, cleanup queries, caps, tooling.
 
-Covers the deploy workflow (honest Firebase step names, a guarded
-Firestore rules and indexes deploy, documented Vercel gating), the dead
-Firebase Storage rules, expiry-driven upload cleanup, the raised
+Covers the deploy workflow (Firebase Hosting share-link redirect only,
+documented Vercel gating), expiry-driven upload cleanup, the raised
 retrieval fallback caps, the ingest-retry batch size, and the shared
 asset version script.
 """
@@ -27,35 +26,14 @@ def _workflow() -> str:
 # --------------------------------------------------------------- CI deploys
 
 
-def test_firebase_hosting_step_name_is_honest_and_firestore_step_is_guarded():
+def test_firebase_is_hosting_redirect_only_in_ci():
     workflow = _workflow()
-    # The hosting action deploys Hosting only; the name must not claim more.
-    assert "Deploy Firebase Hosting, Rules & Indexes" not in workflow
     assert "Deploy Firebase Hosting redirect sites only" in workflow
-    # Firestore rules and indexes deploy in their own secret-guarded step.
-    assert "Deploy Firestore rules and indexes" in workflow
-    assert "--only firestore:rules,firestore:indexes" in workflow
-    firestore_step = workflow.split("Deploy Firestore rules and indexes", 1)[1]
-    assert "if: steps.check.outputs.enabled == 'true'" in firestore_step[:200]
-    # Absent secret: a clear skip notice, not a silent pass or a failure.
-    assert "Firebase deploys skipped" in workflow
+    assert "Deploy Firestore rules and indexes" not in workflow
+    assert "firestore:rules" not in workflow
+    assert ".github/firebase-cli" not in workflow
+    assert "Firebase Hosting deploy skipped" in workflow
     assert "FIREBASE_SERVICE_ACCOUNT" in workflow
-
-
-def test_firebase_cli_is_locked_like_the_vercel_cli():
-    package = json.loads(
-        (ROOT / ".github/firebase-cli/package.json").read_text(encoding="utf-8")
-    )
-    lock = json.loads(
-        (ROOT / ".github/firebase-cli/package-lock.json").read_text(encoding="utf-8")
-    )
-    pinned = package["devDependencies"]["firebase-tools"]
-    assert pinned[0].isdigit()  # exact version, no range
-    assert lock["packages"][""]["devDependencies"]["firebase-tools"] == pinned
-    assert lock["packages"]["node_modules/firebase-tools"]["version"] == pinned
-    workflow = _workflow()
-    assert "npm ci --prefix .github/firebase-cli --ignore-scripts" in workflow
-    # No on-demand package fetching anywhere in CI.
     assert "npx" not in workflow
 
 
@@ -69,17 +47,19 @@ def test_vercel_gating_is_documented_honestly():
     assert vercel["git"]["deploymentEnabled"]["main"] is False
 
 
-# ------------------------------------------------------- dead Firebase Storage
+# ------------------------------------------------- Firebase hosting only
 
 
-def test_storage_rules_deny_all_and_firebase_json_has_no_storage_block():
-    rules = (ROOT / "firebase/storage.rules").read_text(encoding="utf-8")
-    allows = [line.strip() for line in rules.splitlines() if "allow " in line]
-    assert allows == ["allow read, write: if false;"]
+def test_firebase_json_has_hosting_redirect_only():
     config = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))
-    assert "storage" not in config
-    assert config["firestore"]["rules"] == "firebase/firestore.rules"
-    assert config["firestore"]["indexes"] == "firebase/firestore.indexes.json"
+    assert set(config) == {"hosting"}
+    assert {site["site"] for site in config["hosting"]} == {
+        "lockedin-karachi-2026",
+        "lockedin-khi",
+    }
+    assert not (ROOT / "firebase/firestore.rules").exists()
+    assert not (ROOT / "firebase/firestore.indexes.json").exists()
+    assert not (ROOT / "firebase/storage.rules").exists()
 
 
 # ------------------------------------------------------------ upload cleanup

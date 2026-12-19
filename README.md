@@ -20,7 +20,7 @@ A study tutor that answers from your own material, with sources.
 ![Universities](https://img.shields.io/badge/universities-13_config--ready-0A66C2?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Gemini](https://img.shields.io/badge/Google_ADK-Gemini-4285F4?style=flat-square&logo=google&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firebase-Spark-FFCA28?style=flat-square&logo=firebase&logoColor=black)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-Hobby-000000?style=flat-square&logo=vercel&logoColor=white)
 ![Status](https://img.shields.io/badge/status-live_in_production-EA4AAA?style=flat-square)
 ![License](https://img.shields.io/badge/license-proprietary-red?style=flat-square)
@@ -159,9 +159,9 @@ flowchart TB
         API --> AGENTS
     end
 
-    subgraph Firebase["🔥 Firebase Spark, asia-south1"]
+    subgraph Supabase["Supabase, ap-south-1"]
         AUTH["Auth<br/>verified university email + OTP"]
-        FS[("Firestore<br/>tenant-isolated data")]
+        FS[("Supabase Postgres<br/>tenant-isolated data")]
         VEC["Vector search<br/>768-dim find_nearest"]
         ST["Supabase Storage<br/>signed uploads, 30 MB"]
     end
@@ -180,7 +180,7 @@ flowchart TB
     AGENTS -.->|"fallback"| GROQ
 ```
 
-**One origin, close to home.** The frontend and backend ship together on Vercel, with backend functions pinned to Mumbai (`bom1`), right next to Firestore in `asia-south1`. Files never pass through the API server. They upload directly from the browser to a private Supabase Storage bucket through short-lived signed URLs the backend issues after auth and tenant checks, which keeps PDFs fast and the backend light. Identical files are stored once by content hash.
+**One origin, close to home.** The frontend and backend ship together on Vercel, with backend functions pinned to Mumbai (`bom1`), right next to Supabase Postgres in `ap-south-1`. Files never pass through the API server. They upload directly from the browser to a private Supabase Storage bucket through short-lived signed URLs the backend issues after auth and tenant checks, which keeps PDFs fast and the backend light. Identical files are stored once by content hash.
 
 ---
 
@@ -193,9 +193,9 @@ flowchart TB
 | **Agents** | Google ADK, Gemini 3.5 Flash / Flash-Lite | Structured, schema-validated agent outputs |
 | **Embeddings** | Gemini Embedding, 768 dimensions | Semantic search over every student's material |
 | **Fallback AI** | Groq, openai/gpt-oss-20b | Study features survive Gemini rate-limit bursts |
-| **Data and auth** | Firebase Auth, Firestore, Supabase Storage | Verified identity, tenant isolation, vector search |
+| **Data and auth** | Backend session tokens, Supabase Postgres, Supabase Storage | Verified identity, tenant isolation, vector search |
 | **Email codes** | Brevo SMTP | Sign-in codes that reach strict university inboxes |
-| **Hosting** | Vercel Hobby, Firebase Hosting redirect | Same-origin app, shareable link, no credit card |
+| **Hosting** | Vercel Hobby, Firebase Hosting redirect (share link only) | Same-origin app, shareable link, no credit card |
 | **Quality** | Backend test suite, GitHub Actions CI | Pinned dependencies, verified on every change |
 
 ---
@@ -228,7 +228,7 @@ Students join with their university email, pick their degree, semester, section,
 
 ## 💸 Runs on free tiers, honestly
 
-lockedin runs in production with **no credit card anywhere**: Vercel Hobby, Firebase Spark, Brevo free email, and an unbilled Gemini key with a Groq fallback.
+lockedin runs in production with **no credit card anywhere**: Vercel Hobby, Supabase, Brevo free email, and an unbilled Gemini key with a Groq fallback.
 
 The honest trade-off: free quotas are hard limits. If one runs out, the affected feature pauses until the quota resets instead of producing a bill. That is the right failure mode for a student platform, and the architecture is shaped around it, with direct-to-storage uploads, shared section material written once for a whole class, and per-student AI rate limits protecting the shared quota.
 

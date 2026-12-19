@@ -2,7 +2,7 @@
 
 Each dashboard panel used to be its own authenticated request: six function
 invocations, six token verifications, six profile loads. The bootstrap runs
-the same handlers server-side in parallel threads (their Firestore reads are
+the same handlers server-side in parallel threads (their database reads are
 blocking) and returns one payload with per-panel errors isolated, matching
 the frontend's previous Promise.allSettled behaviour.
 
@@ -34,7 +34,7 @@ _BOOT_TTL = 60.0
 
 
 async def _panel(name: str, coro_factory: Callable[[], Awaitable[Any]]) -> Any:
-    # Handlers are async in signature but their Firestore reads block, so run
+    # Handlers are async in signature but their database reads block, so run
     # each on its own thread; gather alone would serialise them.
     started = time.perf_counter()
     try:

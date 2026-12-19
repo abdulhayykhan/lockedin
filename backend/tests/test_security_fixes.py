@@ -28,9 +28,8 @@ ESCALATE = ModerationResult(decision="escalate", reason="Unclear", categories=["
 def test_auth_requires_verified_email(db, monkeypatch, claims, expected):
     from app import auth as auth_module
 
-    monkeypatch.setattr(auth_module, "init_firebase", lambda: None)
     monkeypatch.setattr(auth_module, "get_db", lambda: db)
-    monkeypatch.setattr(auth_module.fb_auth, "verify_id_token", lambda token, check_revoked=False: dict(claims))
+    monkeypatch.setattr(auth_module, "verify_token", lambda token: dict(claims))
 
     if expected is None:
         user = auth_module.get_current_user("Bearer token")
@@ -316,7 +315,7 @@ def test_agents_test_endpoint_is_gone(client):
     [
         "https://lockedin-khi.vercel.app",
         "https://lockedin-karachi-2026.web.app",
-        "https://lockedin-karachi-2026.firebaseapp.com",
+        "https://lockedin-khi.web.app",
         "http://localhost:5500",
     ],
 )

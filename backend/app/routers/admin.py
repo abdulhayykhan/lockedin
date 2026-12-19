@@ -13,8 +13,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from firebase_admin import firestore
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services import document_store as firestore
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import utc_now
 from app.agents.section_sync import cohort_id_of

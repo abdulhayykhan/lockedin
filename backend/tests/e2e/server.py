@@ -1,13 +1,13 @@
-"""Local browser test harness for lockedin (no Firebase project or Gemini key needed).
+"""Local browser test harness for lockedin (no Supabase project or Gemini key needed).
 
 Serves the real frontend and the real FastAPI routes on http://localhost:8000, with:
-- an import map that swaps the Firebase CDN modules for small stubs (tests/e2e/stubs),
-- an in-memory Firestore and Storage (tests/fakes.py) seeded with demo students,
+- a stored backend-session stand-in in localStorage,
+- an in-memory document store and Storage (tests/fakes.py) seeded with demo students,
 - deterministic stand-ins for the Gemini-backed agents.
 
 Run from the backend folder:
     .venv/Scripts/python -m tests.e2e.server
-Then open http://localhost:8000/vault.html. Set localStorage "e2e_uid" to switch user
+Then open http://localhost:8000/vault.html. Set localStorage "e2e_uid" and reload to switch user
 (alice, bob or carol). Never deploy this: it trusts the uid in the bearer token.
 """
 
@@ -19,7 +19,6 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = BACKEND_DIR.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
-STUBS_DIR = Path(__file__).resolve().parent / "stubs"
 sys.path.insert(0, str(BACKEND_DIR))
 os.environ["GOOGLE_API_KEY"] = ""
 
@@ -38,15 +37,20 @@ from app.services.gemini import GeminiUnavailableError  # noqa: E402
 from tests.conftest import seed_basic  # noqa: E402
 from tests.fakes import FakeFirestore, FakeStorage  # noqa: E402
 
-CDN = "https://www.gstatic.com/firebasejs/11.0.2/"
-IMPORT_MAP = (
-    '<script type="importmap">{"imports": {'
-    + ", ".join(
-        f'"{CDN}firebase-{name}.js": "/__stubs__/firebase-{name}.js"'
-        for name in ("app", "auth", "firestore", "storage")
-    )
-    + "}}</script>"
-)
+SESSION_SCRIPT = """<script>
+(() => {
+  const uid = window.localStorage.getItem("e2e_uid") || "alice";
+  if (window.localStorage.getItem("e2e_signed_out") === "1") {
+    window.localStorage.removeItem("lockedin_auth_token");
+    window.localStorage.removeItem("lockedin_auth_user");
+  } else {
+    window.localStorage.setItem("lockedin_auth_token", uid);
+    window.localStorage.setItem("lockedin_auth_user", JSON.stringify({
+      uid, email: `${uid}@nu.edu.pk`, emailVerified: true,
+    }));
+  }
+})();
+</script>"""
 
 db = FakeFirestore()
 seed_basic(db)
@@ -147,7 +151,7 @@ app.dependency_overrides[get_db] = lambda: db
 app.dependency_overrides[get_current_user] = fake_user
 
 
-# ------------------------------------------------------------- fake Firebase endpoints
+# ------------------------------------------------------------- e2e endpoints
 
 
 @app.get("/__e2e__/doc")
@@ -188,14 +192,6 @@ async def e2e_state():
     }
 
 
-@app.get("/__stubs__/{name}")
-async def e2e_stub(name: str):
-    path = STUBS_DIR / name
-    if not re.fullmatch(r"firebase-[a-z]+\.js", name) or not path.exists():
-        raise HTTPException(status_code=404)
-    return FileResponse(path, media_type="text/javascript")
-
-
 @app.get("/")
 async def e2e_index():
     return await e2e_page("index")
@@ -206,7 +202,7 @@ async def e2e_page(page: str):
     path = FRONTEND_DIR / f"{page}.html"
     if not re.fullmatch(r"[a-z-]+", page) or not path.exists():
         raise HTTPException(status_code=404)
-    html = path.read_text(encoding="utf-8").replace("<head>", f"<head>\n  {IMPORT_MAP}", 1)
+    html = path.read_text(encoding="utf-8").replace("<head>", f"<head>\n  {SESSION_SCRIPT}", 1)
     return HTMLResponse(html)
 
 

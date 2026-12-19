@@ -3,7 +3,7 @@
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 from pydantic import BaseModel, Field
 
 from app.agents import moderation, orchestrator

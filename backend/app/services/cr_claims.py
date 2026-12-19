@@ -18,7 +18,7 @@ role-only account must claim and be approved like everyone else.
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import utc_now
 from app.agents.section_sync import cohort_id_of, user_cohorts

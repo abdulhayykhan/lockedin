@@ -9,59 +9,35 @@ from app.agents.moderation import ModerationResult
 from tests.conftest import UNI, auth
 
 
-def test_unverified_preregistered_password_discarded(monkeypatch):
-    from app.routers import auth as auth_router
+def test_code_verified_user_password_hashed_and_revokes_old_sessions(db, monkeypatch):
+    from app.services import session_auth
 
-    calls = {}
-    record = SimpleNamespace(
-        uid="victim", email_verified=False,
-        provider_data=[SimpleNamespace(provider_id="password")],
-    )
-    monkeypatch.setattr(auth_router, "init_firebase", lambda: None)
-    monkeypatch.setattr(auth_router.fb_auth, "get_user_by_email", lambda e: record)
-    monkeypatch.setattr(auth_router.fb_auth, "update_user",
-                        lambda uid, **kw: calls.update(kw) or record)
-    monkeypatch.setattr(auth_router.fb_auth, "revoke_refresh_tokens",
-                        lambda uid: calls.update(revoked=uid))
-    uid, password_set = auth_router._upsert_verified_firebase_user("victim@nu.edu.pk", None)
-    assert uid == "victim" and password_set is False
-    assert calls["email_verified"] is True
-    assert calls["password"] and len(calls["password"]) >= 32  # attacker password replaced
-    assert calls["revoked"] == "victim"
+    monkeypatch.setenv("AUTH_JWT_SECRET", "test-secret-for-session-auth")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    uid, password_set = session_auth.upsert_verified_user(db, "victim@nu.edu.pk", "StrongPassword123")
+    assert password_set is True
+    stored = list(db.all(session_auth.AUTH_USERS).values())[0]
+    assert stored["passwordHash"] != "StrongPassword123"
+    assert session_auth.authenticate_password(db, "victim@nu.edu.pk", "StrongPassword123") == uid
+    token = session_auth.mint_token(db, uid, "victim@nu.edu.pk")
+    assert session_auth.verify_token(token)["uid"] == uid
+    session_auth.set_password(db, uid, "victim@nu.edu.pk", "AnotherPassword123")
+    assert session_auth.verify_token(token)["tv"] != list(db.all(session_auth.AUTH_USERS).values())[0]["tokenVersion"]
+    get_settings.cache_clear()
 
 
-def test_unverified_with_extra_provider_recreated(monkeypatch):
-    from app.routers import auth as auth_router
-
-    calls = {}
-    record = SimpleNamespace(
-        uid="attacker-uid", email_verified=False,
-        provider_data=[SimpleNamespace(provider_id="google.com")],
-    )
-    monkeypatch.setattr(auth_router, "init_firebase", lambda: None)
-    monkeypatch.setattr(auth_router.fb_auth, "get_user_by_email", lambda e: record)
-    monkeypatch.setattr(auth_router.fb_auth, "delete_user",
-                        lambda uid: calls.update(deleted=uid))
-    monkeypatch.setattr(auth_router.fb_auth, "create_user",
-                        lambda **kw: calls.update(kw) or SimpleNamespace(uid="fresh-uid"))
-    uid, _ = auth_router._upsert_verified_firebase_user("victim@nu.edu.pk", None)
-    assert uid == "fresh-uid" and calls["deleted"] == "attacker-uid"
-    assert calls["email_verified"] is True and "password" not in calls
-
-
-def test_get_current_user_fails_closed_on_firestore_error(monkeypatch):
+def test_get_current_user_fails_closed_on_database_error(monkeypatch):
     from app import auth as auth_module
 
     class Boom:
         def collection(self, name):
-            raise RuntimeError("firestore down")
+            raise RuntimeError("database down")
 
-    monkeypatch.setattr(auth_module, "init_firebase", lambda: None)
     monkeypatch.setattr(auth_module, "get_db", lambda: Boom())
-    monkeypatch.setattr(auth_module.fb_auth, "verify_id_token",
-                        lambda t, check_revoked=False: {"uid": "alice", "email": "alice@nu.edu.pk", "email_verified": True})
+    monkeypatch.setattr(auth_module, "verify_token", lambda t: {"uid": "alice", "email": "alice@nu.edu.pk", "email_verified": True})
     with pytest.raises(HTTPException) as err:
-        auth_module.get_current_user("Bearer tok-fail-closed")
+        auth_module.get_current_user("Bearer test-token")
     assert err.value.status_code == 503
 
 

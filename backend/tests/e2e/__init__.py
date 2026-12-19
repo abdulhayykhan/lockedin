@@ -1,1 +1,1 @@
-"""Browser test harness: serves the frontend with fake Firebase and stubbed agents."""
+"""Browser test harness: serves the frontend with fake session/data and stubbed agents."""

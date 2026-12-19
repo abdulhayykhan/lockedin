@@ -4,8 +4,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from firebase_admin import firestore
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services import document_store as firestore
+from app.services.document_store import FieldFilter
 
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.tenant import (
@@ -26,7 +26,7 @@ from app.services.vault_store import load_profile
 router = APIRouter(prefix="/api", tags=["tenants", "onboarding"])
 
 
-def resolve_university_by_email(db: firestore.Client, email: str) -> dict[str, Any]:
+def resolve_university_by_email(db: Any, email: str) -> dict[str, Any]:
     """Match an email address to a listed university by domain.
 
     The address's domain or any parent of it may be listed, so student subdomains such as
@@ -313,7 +313,7 @@ async def get_my_profile(
 ) -> dict[str, Any]:
     """Return the signed-in student's own profile fields.
 
-    Replaces the browser reading users/{uid} through the Firestore JS SDK,
+    Replaces the browser reading users/{uid} through a database SDK,
     so pages no longer download that SDK just to load the profile. Only an
     allowlist of fields the client uses is returned; a student who has not
     onboarded yet gets {"profile": None} instead of an error.

@@ -3,7 +3,7 @@
 The pack is prepared once (topics, order, assessment questions) and served
 identically to every eligible student. No agent or LLM runs per account, so
 opening Finals Prep never spends AI quota. Progress and quiz attempts are
-per student. New topics can be appended by an admin to the Firestore pack
+per student. New topics can be appended by an admin to the stored pack
 document without a code change; the bundled seed JSON is the starting point
 and the fallback before the pack is seeded.
 """
@@ -18,7 +18,7 @@ from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import utc_now
 
@@ -98,7 +98,7 @@ def seed_pack() -> dict[str, Any]:
 
 
 def load_pack(db: Any) -> dict[str, Any]:
-    """Firestore pack if seeded (admin appends live there), else the seed.
+    """Stored pack if seeded (admin appends live there), else the seed.
 
     Curated seed fields (subtitle, the hand-checked topic-to-material
     links and the what-to-cover bullets) always win over the stored copy,
@@ -138,7 +138,7 @@ def load_pack(db: Any) -> dict[str, Any]:
 
 
 def ensure_pack_seeded(db: Any) -> dict[str, Any]:
-    """Write the seed pack to Firestore once. Idempotent.
+    """Write the seed pack to Supabase Postgres once. Idempotent.
 
     An existing pack is never overwritten, so topics an admin appended
     later survive re-seeding.

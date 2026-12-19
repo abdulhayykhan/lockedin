@@ -1,4 +1,4 @@
-"""Firestore read-quota regressions.
+"""Read-volume regressions after Supabase migration.
 
 Spark reads exhausted production on 2026-12-19. These tests pin the
 biggest avoidable scans: admin tabs loading every collection, and the
@@ -7,7 +7,6 @@ dashboard Finals summary scanning shared material it never returns.
 
 import asyncio
 
-from app.main import quota_exception_handler
 from app.routers.tenants import get_my_profile
 from app.auth import CurrentUser
 from app.services import admin_dashboard, finals_prep
@@ -46,7 +45,7 @@ def test_finals_summary_does_not_scan_material(db, monkeypatch):
     assert body["doneTopics"] == 0
 
 
-def test_profile_me_reuses_auth_profile_without_firestore_read():
+def test_profile_me_reuses_auth_profile_without_database_read():
     class ExplodingDb:
         def collection(self, _name):
             raise AssertionError("profile/me should reuse the auth profile")
@@ -70,13 +69,7 @@ def test_profile_me_reuses_auth_profile_without_firestore_read():
     assert body["profile"]["finalsPrepEligible"] is True
 
 
-def test_quota_error_is_honest_503():
-    class ResourceExhausted(Exception):
-        pass
+def test_no_firestore_quota_handler_remains():
+    import app.main as main
 
-    response = asyncio.run(
-        quota_exception_handler(None, ResourceExhausted("429 Quota exceeded"))
-    )
-    assert response.status_code == 503
-    assert b"free data limit" in response.body
-    assert b"PKT" in response.body
+    assert not hasattr(main, "quota_exception_handler")

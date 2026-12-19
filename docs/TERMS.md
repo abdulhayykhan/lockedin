@@ -100,7 +100,7 @@ lockedin, including its source code, design, documentation, name, and branding, 
 
 ## 9. Free pilot, quotas, and availability
 
-- The pilot is free. lockedin runs on free tiers with no credit card: Vercel Hobby hosting, Firebase Spark data services, Brevo email delivery, and unbilled AI quotas with a fallback provider.
+- The pilot is free. lockedin runs on free tiers with no credit card: Vercel Hobby hosting, Supabase data services, Brevo email delivery, and unbilled AI quotas with a fallback provider.
 - Free quotas are hard limits. If a quota runs out, the affected feature pauses until the quota resets instead of producing a bill. Sign-in codes, AI features, storage, and database reads are all subject to daily limits.
 - Uploads are limited to 30 MB per file.
 - Availability is best effort during the pilot. There is no uptime guarantee, and maintenance or provider outages may interrupt the service.

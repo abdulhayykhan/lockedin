@@ -1,5 +1,6 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261219-19";
-import { createEl, createNavIcon, FINALS_PREP_ICON_PATHS } from "./ui.js?v=20261219-19";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261220-1";
+import { clearSession } from "./session.js?v=20261220-1";
+import { createEl, createNavIcon, FINALS_PREP_ICON_PATHS } from "./ui.js?v=20261220-1";
 
 /**
  * Guard a page: redirect signed-out users to login.html and
@@ -27,6 +28,11 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
   try {
     profile = await getUserProfile(user.uid);
   } catch (err) {
+    if (err?.status === 401) {
+      clearSession();
+      window.location.replace("/login");
+      return null;
+    }
     showGuardFailure(err);
     return null;
   }

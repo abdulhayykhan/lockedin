@@ -1,5 +1,6 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-19";
-import { requireAuth } from "../lib/guard.js?v=20261219-19";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-1";
+import { getStoredUser, storeSession } from "../lib/session.js?v=20261220-1";
+import { requireAuth } from "../lib/guard.js?v=20261220-1";
 import {
   bindTopbarActions,
   createEl,
@@ -8,9 +9,9 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261219-19";
-import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261219-19";
-import { renderByokPanel } from "../lib/byok.js?v=20261219-19";
+} from "../lib/ui.js?v=20261220-1";
+import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261220-1";
+import { renderByokPanel } from "../lib/byok.js?v=20261220-1";
 
 initTheme();
 bindTopbarActions();
@@ -542,10 +543,11 @@ async function init() {
   document.getElementById("password-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await apiFetch("/api/auth/password", {
+      const res = await apiFetch("/api/auth/password", {
         method: "POST",
         body: JSON.stringify({ newPassword: document.getElementById("p-new-password").value }),
       });
+      if (res?.token) storeSession(res.token, getStoredUser());
       document.getElementById("p-new-password").value = "";
       showToast("Password saved", "success");
       await loadPasswordStatus();

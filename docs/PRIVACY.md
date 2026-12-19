@@ -107,8 +107,8 @@ lockedin runs on free tiers with no credit card. The providers below process dat
 
 | Provider | Role | Data involved |
 | :--- | :--- | :--- |
-| Firebase (Google) | Authentication and database | Account, profile, content |
-| Supabase | Private file storage for uploads | Uploaded files |
+| Supabase | Database and file storage | Account, profile, content, uploaded files |
+| Firebase (Google) | Share-link hosting redirect only | Redirect request metadata |
 | Vercel | Webapp and backend hosting, scheduled jobs | Requests, application data in transit |
 | Google Gemini | AI agents and embeddings | Content sent for AI features |
 | Groq | Fallback AI provider | Content sent for AI features when Gemini is unavailable |
@@ -120,7 +120,7 @@ lockedin runs on free tiers with no credit card. The providers below process dat
 
 | Data | Location |
 | :--- | :--- |
-| Database | Firebase, Mumbai region (asia-south1) |
+| Database | Supabase Postgres, Mumbai region (ap-south-1) |
 | Uploaded files | Supabase Storage, Mumbai region (ap-south-1), private bucket |
 | Backend functions | Vercel, Mumbai region (bom1), next to the database |
 | AI processing | Google Gemini and Groq cloud services, region set by the provider |

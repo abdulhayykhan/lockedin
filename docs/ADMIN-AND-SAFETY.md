@@ -10,7 +10,7 @@ Web Push. Written for the pilot operator. Student-facing behavior is in
 There is no public admin access. A signed-in student is an admin only if
 one of these is true:
 
-- Their Firestore profile role is `platform_admin` or `university_admin`.
+- Their Supabase Postgres profile role is `platform_admin` or `university_admin`.
 - Their verified university email is listed in the deployment environment:
   `PLATFORM_ADMIN_EMAILS` or `UNIVERSITY_ADMIN_EMAILS`
   (comma-separated, see `backend/.env.example`).
@@ -202,7 +202,7 @@ spent, so one daily run covers the whole campus, not one page of it.
 Page size is only the query batch: `JOB_PAGE_SIZE` (default 25) for
 the planner, whose changed plans cost an LLM call each, and
 `JOB_REMINDER_PAGE_SIZE` (default 200) for deterministic reminders.
-The cursor is checkpointed to Firestore `jobState/{job}` after each
+The cursor is checkpointed to Supabase Postgres `jobState/{job}` after each
 page, so a run that dies or spends its budget resumes where it
 stopped on the next call; the response carries `pagesProcessed`,
 `hasMore` and `nextCursor`. Every job run writes a `jobRuns` document before it
@@ -247,7 +247,7 @@ the moderation budget allows it.
 
 Platform AI has a global daily ceiling (`AI_GLOBAL_DAILY_LIMIT`,
 default 1000 structured agent turns per UTC day, counted in
-Firestore) on top of the per-user budgets, so a busy campus degrades
+Supabase Postgres) on top of the per-user budgets, so a busy campus degrades
 with a clear paused message instead of hitting the provider hard
 stop. Moderation keeps a reserved share of the ceiling
 (`MODERATION_GLOBAL_DAILY_RESERVE`, default one fifth capped at

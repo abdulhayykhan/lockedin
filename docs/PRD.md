@@ -285,7 +285,7 @@ Metrics are defined now and measured from the pilot. No target is claimed as ach
 | :--- | :--- |
 | Students have university email addresses | Identity and tenancy depend on verified domains |
 | CRs will champion their sections | Section-level adoption is social, not only technical |
-| Free tiers remain available at pilot scale | Vercel Hobby, Firebase Spark, Brevo, and unbilled Gemini with Groq fallback; see [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Free tiers remain available at pilot scale | Vercel Hobby, Supabase, Brevo, and unbilled Gemini with Groq fallback; see [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Uploaded material quality varies | Tutor and quiz quality depend on the notes behind them; citations let students verify |
 | One maintainer at pilot stage | Scope discipline and honest limitations matter more than feature breadth |
 

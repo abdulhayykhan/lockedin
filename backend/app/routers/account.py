@@ -7,12 +7,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from firebase_admin import auth as fb_auth
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.agents import moderation
 from app.agents.runs import utc_now
-from app.auth import CurrentUser, get_current_user, get_db, init_firebase
+from app.auth import CurrentUser, get_current_user, get_db
 from app.models.flow_c import (
     PasswordChangeRequest,
     RolloverRequest,
@@ -21,7 +20,7 @@ from app.models.flow_c import (
     SnoozeRequest,
 )
 from app.rate_limit import check_rate_limit, enforce_llm_rate_limit
-from app.services import account_data, rollover as rollover_service, safety
+from app.services import account_data, rollover as rollover_service, safety, session_auth
 from app.services.user_flow import accessible_vault_items, with_contributor_names
 from app.services.vault_store import VAULT, get_owned_item, load_profile, public_item
 
@@ -51,18 +50,8 @@ async def password_status(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     load_profile(db, user.uid)
-    has_password: Optional[bool] = None
-    try:
-        init_firebase()
-        record = fb_auth.get_user(user.uid)
-        has_password = any(
-            provider.provider_id == "password"
-            for provider in (record.provider_data or [])
-        )
-    except Exception:  # noqa: BLE001 - status is advisory; change still works
-        has_password = None
     return {
-        "hasPassword": has_password,
+        "hasPassword": session_auth.has_password(db, user.email),
         "rule": "At least 8 characters. A 6-digit code always works as recovery.",
     }
 
@@ -79,26 +68,12 @@ async def set_or_change_password(
     if check_rate_limit(f"password:{user.uid}", 5, 3600) is not None:
         raise HTTPException(status_code=429, detail="Too many password changes. Try again later.")
     try:
-        init_firebase()
-        fb_auth.update_user(user.uid, password=req.newPassword)
-        # Revoke refresh tokens so other sessions must sign in again with
-        # the new password (or a fresh code); check_revoked then rejects
-        # their outstanding ID tokens too.
-        fb_auth.revoke_refresh_tokens(user.uid)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=502,
-            detail="Could not update your password right now. Try again shortly.",
-        ) from exc
-    safety.audit(
-        db,
-        actor_uid=user.uid,
-        action="account.password_changed",
-        uni_id=profile["uniId"],
-        target_type="user",
-        target_id=user.uid,
-    )
-    return {"passwordSet": True}
+        session_auth.set_password(db, user.uid, user.email or "", req.newPassword)
+        token = session_auth.mint_token(db, user.uid, user.email or "")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Could not update your password right now. Try again shortly.") from exc
+    safety.audit(db, actor_uid=user.uid, action="account.password_changed", uni_id=profile["uniId"], target_type="user", target_id=user.uid)
+    return {"passwordSet": True, "token": token}
 
 
 # ------------------------------------------------------------------ rollover

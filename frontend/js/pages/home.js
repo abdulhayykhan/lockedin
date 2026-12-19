@@ -1,7 +1,4 @@
-// Homepage: theme switch, the hero's pointer tilt, the service status check,
-// and auth-aware calls to action. Firebase loads lazily in the background so
-// the landing page still paints fast, but a signed-in student sees a way
-// back into the app instead of a Sign in button.
+// Homepage: theme switch, hero tilt, service status, auth-aware CTAs.
 
 const THEME_KEY = "lockedin_theme";
 
@@ -51,7 +48,7 @@ const healthStatus = document.getElementById("health-status");
 healthBtn?.addEventListener("click", async () => {
   healthStatus.textContent = "Checking…";
   try {
-    const { apiFetch } = await import("../lib/api.js?v=20261219-19");
+    const { apiFetch } = await import("../lib/api.js?v=20261220-1");
     const data = await apiFetch("/api/health", { auth: false });
     healthStatus.textContent = `All systems running (${data.service}).`;
   } catch (err) {
@@ -59,9 +56,8 @@ healthBtn?.addEventListener("click", async () => {
   }
 });
 
-// Auth-aware CTAs: signed-out students get Sign in, onboarded students get
-// their dashboard, and signed-in students who still owe onboarding go there.
-// The listener stays attached so signing out in another tab updates this page.
+// Auth-aware CTAs from the stored backend session; storage events keep
+// this page in sync when another tab signs out.
 const authCtas = document.querySelectorAll("[data-auth-cta]");
 const authNote = document.querySelector("[data-auth-note]");
 const SIGN_IN_NOTE = "Free for students. Sign in with a verified email from your university.";
@@ -132,16 +128,16 @@ if (authCtas.length) {
   // If auth never resolves, fall back to the signed-out CTAs already in the
   // HTML rather than leaving them dimmed forever.
   const fallback = window.setTimeout(showSignedOutCtas, 8000);
-  Promise.all([
-    import("https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js"),
-    import("../lib/firebase.js?v=20261219-19"),
-    import("../lib/auth.js?v=20261219-19"),
-  ])
-    .then(([{ onAuthStateChanged }, { auth }, { getUserProfile }]) => {
-      onAuthStateChanged(auth, (user) => {
+  import("../lib/auth.js?v=20261220-1")
+    .then(async ({ getUserProfile, waitForAuthState }) => {
+      const render = async () => {
         window.clearTimeout(fallback);
-        applyAuthState(user, getUserProfile).catch(showSignedOutCtas);
+        applyAuthState(await waitForAuthState(), getUserProfile).catch(showSignedOutCtas);
+      };
+      window.addEventListener("storage", (event) => {
+        if (event.key === "lockedin_auth_token") render().catch(showSignedOutCtas);
       });
+      await render();
     })
     .catch(() => {
       window.clearTimeout(fallback);

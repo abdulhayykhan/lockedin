@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from firebase_admin import firestore
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services import document_store as firestore
+from app.services.document_store import FieldFilter
 from google.genai import types
 
 from app.agents import group_project_manager, moderation, section_sync

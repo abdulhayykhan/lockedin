@@ -52,11 +52,24 @@ class VerifyCodeRequest(EmailValidateRequest):
         return value
 
 
-class VerifyCodeResponse(BaseModel):
-    """Firebase custom token and tenant info returned after verifying the email code."""
+class SessionUser(BaseModel):
+    uid: str
+    email: str
+    emailVerified: bool = True
 
-    customToken: str
+
+class VerifyCodeResponse(BaseModel):
+    """Backend session token and tenant info after verifying the email code."""
+
+    token: str
+    # Kept for older clients during migration; same value as token.
+    customToken: str = ""
+    user: SessionUser
     email: str
     uniId: str
     uniName: str
     passwordConfigured: bool = False
+
+
+class LoginRequest(EmailValidateRequest):
+    password: str = Field(..., min_length=1, max_length=256)

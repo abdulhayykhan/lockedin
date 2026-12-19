@@ -14,8 +14,8 @@ docs/ADMIN-AND-SAFETY.md and is not claimed as done here.
 import logging
 from typing import Any, Callable, Optional
 
-from firebase_admin import firestore
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services import document_store as firestore
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import utc_now
 from app.services import file_blobs, safety, storage

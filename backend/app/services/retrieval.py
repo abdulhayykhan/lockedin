@@ -1,6 +1,6 @@
 """Grounded retrieval across a student's own vault and shared section material.
 
-Primary path: Firestore vector search (``find_nearest``, cosine) over `chunks`,
+Primary path: cosine ranking (``find_nearest``) over `chunks` in Supabase Postgres,
 prefiltered by ``uniId`` and post-filtered against the vault items the student
 may actually see (own, section-shared, university/public), so chunks never leak
 across tenants or visibility boundaries.
@@ -17,9 +17,7 @@ import logging
 import math
 from typing import Any, Optional
 
-from google.cloud.firestore_v1.base_query import FieldFilter
-from google.cloud.firestore_v1.base_vector_query import DistanceMeasure
-from google.cloud.firestore_v1.vector import Vector
+from app.services.document_store import FieldFilter
 
 from app.services import embeddings
 from app.services.vault_store import CHUNKS, VAULT
@@ -82,7 +80,7 @@ def _vector_candidates(
 ) -> list[dict[str, Any]]:
     """Nearest chunks in this university, post-filtered to accessible items.
 
-    Raises whatever Firestore raises (e.g. missing vector index); the caller
+    Raises whatever the document store raises; the caller
     falls back to the in-memory scan.
     """
     # Over-fetch: the nearest chunks may belong to other students' private
@@ -93,8 +91,8 @@ def _vector_candidates(
         .where(filter=FieldFilter("uniId", "==", uni_id))
         .find_nearest(
             vector_field="embedding",
-            query_vector=Vector(query_vec),
-            distance_measure=DistanceMeasure.COSINE,
+            query_vector=query_vec,
+            distance_measure="COSINE",
             limit=fetch,
             distance_result_field="vector_distance",
         )
@@ -209,7 +207,7 @@ async def retrieve_study_context(
     include_archive: bool = False,
 ) -> list[dict[str, Any]]:
     """Return top matching passages with item metadata from user's + section's vault."""
-    # Push course/week filters down to Firestore to avoid scanning all university docs at 100+ users.
+    # Push course/week filters into the document query to avoid scanning all university docs at 100+ users.
     vault_query = db.collection(VAULT).where(filter=FieldFilter("uniId", "==", uni_id))
     if course_id:
         vault_query = vault_query.where(filter=FieldFilter("courseId", "==", course_id))

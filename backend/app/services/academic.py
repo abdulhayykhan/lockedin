@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from firebase_admin import firestore
+from app.services import document_store as firestore
 
 MAX_COURSES = 40
 MAX_SECTION_CODE_LEN = 10
@@ -357,7 +357,7 @@ def resolve_enrollment(
     enrolled: list[str] = []
     for cid in course_ids or []:
         clean = str(cid).strip()
-        # Course ids become Firestore document ids and section-id suffixes;
+        # Course ids become document ids and section-id suffixes;
         # anything outside a safe slug is rejected, never path-joined.
         if clean and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}", clean):
             raise HTTPException(

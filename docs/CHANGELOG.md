@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Changed
+
+- Supabase migration (2026-12-20): Auth and application data moved from Firebase Auth and Firestore to backend-issued session tokens and Supabase Postgres after the Firestore free daily read quota stopped sign-in checks during finals sharing. Uploaded files were already in Supabase Storage. Firebase remains only for the share-link hosting redirect. Students sign in once with a fresh 6-digit code and may set a password again, because Firebase passwords cannot be exported.
+
 ### Fixed
 
 - Firestore read quota (2026-12-19): admin tabs now load only the collections they show and reuse that snapshot briefly instead of scanning every collection on each click, the dashboard Finals Prep summary no longer scans shared material it does not return, profile and university lookups are reused briefly, and accessible-material queries skip other students' private files. If the free daily data limit is still reached, the app says so plainly with the reset time in PKT instead of a generic sign-in check failure.

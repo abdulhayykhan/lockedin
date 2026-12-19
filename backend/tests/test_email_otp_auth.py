@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 import pytest
-from firebase_admin import auth as fb_auth
 
 from app.config import get_settings
 from app.routers import auth as auth_router
@@ -56,7 +55,7 @@ def test_send_code_reports_502_on_smtp_failure(client, db, monkeypatch):
     assert db.all(email_auth.OTP_COLLECTION) == {}
 
 
-def test_otp_send_verify_creates_verified_user_and_custom_token(client, db, monkeypatch):
+def test_otp_send_verify_creates_verified_user_and_session_token(client, db, monkeypatch):
     _configure_smtp(monkeypatch)
     db.collection("universities").document("dawood-uet").set(
         {"name": "Dawood UET", "shortName": "DUET", "domains": ["duet.edu.pk"]}
@@ -94,21 +93,9 @@ def test_otp_send_verify_creates_verified_user_and_custom_token(client, db, monk
     r_bad = client.post("/api/auth/verify-code", json={"email": "24f-ai-051@students.duet.edu.pk", "code": wrong})
     assert r_bad.status_code == 400
 
-    # Correct code verifies user and mints custom token.
-    created_users = []
-    monkeypatch.setattr(auth_router, "init_firebase", lambda: None)
-
-    def _missing_user(_email):
-        raise fb_auth.UserNotFoundError("not found")
-
-    def _create_user(**kwargs):
-        created_users.append(kwargs)
-        return SimpleNamespace(uid="uid-duet-051", email=kwargs["email"], email_verified=kwargs["email_verified"])
-
-    monkeypatch.setattr(auth_router.fb_auth, "get_user_by_email", _missing_user)
-    monkeypatch.setattr(auth_router.fb_auth, "create_user", _create_user)
-    monkeypatch.setattr(auth_router.fb_auth, "create_custom_token", lambda uid: b"custom-tok-" + uid.encode())
-
+    # Correct code verifies user and mints a backend session token.
+    monkeypatch.setenv("AUTH_JWT_SECRET", "test-secret-for-session-auth")
+    get_settings.cache_clear()
     r_ok = client.post(
         "/api/auth/verify-code",
         json={
@@ -119,11 +106,15 @@ def test_otp_send_verify_creates_verified_user_and_custom_token(client, db, monk
     )
     assert r_ok.status_code == 200, r_ok.text
     res = r_ok.json()
-    assert res["customToken"] == "custom-tok-uid-duet-051"
+    assert res["token"] and res["user"]["email"] == "24f-ai-051@students.duet.edu.pk"
     assert res["uniId"] == "dawood-uet"
     assert res["passwordConfigured"] is True
-    assert created_users[0]["email_verified"] is True
-    assert created_users[0]["password"] == "StrongPassword123"
+    from app.services import session_auth
+    stored_auth = list(db.all(session_auth.AUTH_USERS).values())[0]
+    assert stored_auth["passwordHash"] != "StrongPassword123"
+    login = client.post("/api/auth/login", json={"email": "24f-ai-051@students.duet.edu.pk", "password": "StrongPassword123"})
+    assert login.status_code == 200, login.text
+    get_settings.cache_clear()
     # OTP is single-use and deleted after verification.
     assert db.all(email_auth.OTP_COLLECTION) == {}
 

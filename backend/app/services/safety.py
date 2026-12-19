@@ -2,7 +2,7 @@
 
 Tenant rules: a university admin only ever sees or acts on their own
 university; a platform admin sees every tenant. Admin scope comes from the
-existing Firestore role (``platform_admin`` / ``university_admin``) or from
+existing profile role (``platform_admin`` / ``university_admin``) or from
 the operator-managed email allowlists in the deployment environment
 (``PLATFORM_ADMIN_EMAILS`` / ``UNIVERSITY_ADMIN_EMAILS``). Students cannot
 grant themselves either: onboarding preserves an existing role and profile
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import utc_now
 from app.config import get_settings

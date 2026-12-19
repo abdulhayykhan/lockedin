@@ -10,7 +10,7 @@ import copy
 import itertools
 from typing import Any, Optional
 
-from google.cloud.firestore_v1 import transforms
+from app.services import document_store as transforms
 
 _ids = itertools.count(1)
 

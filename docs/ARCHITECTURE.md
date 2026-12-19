@@ -10,7 +10,7 @@ How lockedin is built and how its parts fit together in production. This documen
 | Version | 1.1 |
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
-| Applies to | lockedin production system: webapp frontend, FastAPI backend, agent team, Firebase data layer |
+| Applies to | lockedin production system: webapp frontend, FastAPI backend, agent team, Supabase data layer |
 | Last updated | 2026-12-19 |
 
 ### Canonical sources
@@ -64,8 +64,8 @@ lockedin is a multi-tenant platform for Karachi university students. Thirteen un
 | :--- | :--- |
 | Student browser | Runs the webapp; signs in, uploads files directly to storage, calls the backend same-origin |
 | Vercel Hobby | Hosts frontend and backend together; backend functions pinned to Mumbai (`bom1`); scheduled jobs for planner and reminders |
-| Firebase Spark | Auth and Firestore database in `asia-south1` |
-| Supabase | Private Storage bucket for uploaded files (Firebase Cloud Storage now requires the Blaze plan) |
+| Supabase | Backend session records and Postgres database in `ap-south-1` |
+| Supabase Storage | Private bucket for uploaded files |
 | Google AI Studio (Gemini) | Primary language models and embeddings on an unbilled key |
 | Groq | Fallback language model when Gemini is rate limited |
 | Brevo | Transactional email for one-time sign-in codes |
@@ -75,7 +75,7 @@ The public share link, https://lockedin-khi.web.app, redirects to the primary ap
 
 ## 3. High-level architecture
 
-Frontend and backend ship together from one origin on Vercel, with backend functions in Mumbai (`bom1`) next to the data layer in `asia-south1`. Files never pass through the API server; they upload directly from the browser to a private Supabase Storage bucket through signed URLs.
+Frontend and backend ship together from one origin on Vercel, with backend functions in Mumbai (`bom1`) next to the data layer in `ap-south-1`. Files never pass through the API server; they upload directly from the browser to a private Supabase Storage bucket through signed URLs.
 
 ```mermaid
 flowchart TB
@@ -87,10 +87,10 @@ flowchart TB
         AGENTS["Google ADK agent team<br/>15 agents, schema-validated"]
         API --> AGENTS
     end
-    subgraph Firebase["Firebase Spark, asia-south1"]
-        AUTH["Auth<br/>verified university email + OTP"]
-        FS[("Firestore<br/>tenant-isolated data")]
-        VEC["Vector search<br/>768-dim find_nearest"]
+    subgraph Supabase["Supabase, ap-south-1"]
+        AUTH["Backend session<br/>verified university email + OTP"]
+        FS[("Supabase Postgres<br/>tenant-isolated data")]
+        VEC["Cosine ranking<br/>768-dim chunk vectors"]
         ST["Supabase Storage<br/>signed uploads, 30 MB"]
     end
     subgraph AI["AI providers, free tier"]
@@ -112,17 +112,17 @@ flowchart TB
 
 | Component | Technology | Responsibility | Status |
 | :--- | :--- | :--- | :--- |
-| Frontend | Vanilla HTML, CSS, JavaScript ES modules, Firebase JS SDK from CDN | All student screens: Home, Vault, Calendar, Study Studio, Section Space, Groups, Feed, People, Rooms, Profile, Activity. Mobile-first shell, light and dark themes | Live |
+| Frontend | Vanilla HTML, CSS, JavaScript ES modules, no auth SDK; stored backend session | All student screens: Home, Vault, Calendar, Study Studio, Section Space, Groups, Feed, People, Rooms, Profile, Activity. Mobile-first shell, light and dark themes | Live |
 | Backend API | Python, FastAPI, Pydantic validation | Authentication checks, tenancy, authorization, business rules, agent dispatch, rate limiting | Live |
 | Agent runtime | Google ADK with schema-validated outputs | 15 implemented agents: 14 language-model agents plus deterministic Section Sync, coordinated by an Orchestrator | Live |
-| Identity | Firebase Auth plus one-time codes by email | Verified university email sign-in; optional password for return visits | Live |
-| Database | Firestore, `asia-south1` | Tenant-isolated application data and 768-dimension study vectors | Live |
+| Identity | Backend session tokens plus one-time codes by email | Verified university email sign-in; optional password for return visits | Live |
+| Database | Supabase Postgres, ap-south-1 | Tenant-isolated application data and 768-dimension study vectors | Live |
 | File storage | Supabase Storage, private bucket | Tenant-scoped uploaded files, signed direct browser uploads, 30 MB cap, identical files stored once by content hash | Live |
 | Primary AI | Gemini 3.5 Flash and Flash-Lite, Gemini embeddings | Reasoning, filing, digests, extraction, tutoring, quizzes, moderation, embeddings | Live |
 | Fallback AI | Groq `openai/gpt-oss-20b` | Keeps agent features working when Gemini is rate limited | Live |
 | Email delivery | Brevo SMTP | One-time sign-in codes that reach strict university inboxes | Live |
 | Hosting | Vercel Hobby, functions in `bom1`, scheduled jobs | Same-origin frontend and backend, daily planner and reminder jobs | Live |
-| Share link | Firebase Hosting redirect | `lockedin-khi.web.app` redirects to the Vercel primary | Live |
+| Share link | Firebase Hosting redirect (share link only) | `lockedin-khi.web.app` redirects to the Vercel primary | Live |
 | Quality gate | the backend test suite, continuous integration, pinned dependencies | Predictable production behavior on every change | Live |
 
 Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning such as tutoring, planning, and exam prep. Gemini 3.5 Flash-Lite handles fast, high-volume work such as filing, digests, deadline extraction, quizzes, matching, and moderation.
@@ -131,7 +131,7 @@ Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning su
 
 | Flow | Path | Notes |
 | :--- | :--- | :--- |
-| Sign in | Browser requests a code, Brevo emails it to the university inbox, backend verifies it, Firebase Auth session begins | Codes are hashed, single-use, short-lived, attempt-limited, with resend cooldown and per-address throttling |
+| Sign in | Browser requests a code, Brevo emails it to the university inbox, backend verifies it, backend session begins | Codes are hashed, single-use, short-lived, attempt-limited, with resend cooldown and per-address throttling |
 | Upload and file | Browser uploads directly to private storage through a signed URL, backend records the item, Organizer files it, Lecture Digest enriches it, passages are embedded | 30 MB cap, study file types only, no overwrite; filing is reversible from Activity |
 | Announcement to calendar | CR or student pastes announcement, Deadline Tracker extracts, review, Section Sync distributes, Planner and Reminder update | Student proposals need classmate or CR confirmation; conflicts are flagged |
 | Study question | Backend embeds the question, vector search finds closest passages, permission filter applies, Study Tutor answers with citations | Retrieval details in section 8 |
@@ -152,7 +152,7 @@ Model assignment follows workload: Gemini 3.5 Flash handles heavier reasoning su
 | Auditability and Undo | Every agent run is written to a transparent activity log. Reversible actions such as vault refiling and sharing changes can be undone in one click |
 | Cross-origin policy | Explicit allowlist of the production, share-link, and local development origins; no wildcard |
 | Upload constraints | Tenant-scoped storage paths, 30 MB cap, study file type allowlist, no overwrite of existing files |
-| Personal key custody | A connected student key is encrypted with AES-256-GCM, bound to the student and provider as associated data, with the server encryption key held only in the deployment environment. Firestore rules deny all direct client access to the key and chat collections. Only provider, model, last four characters, and status ever leave the backend; the key is absent from logs, Activity, exports, and responses |
+| Personal key custody | A connected student key is encrypted with AES-256-GCM, bound to the student and provider as associated data, with the server encryption key held only in the deployment environment. Row-level security and revoked anon/authenticated grants deny direct client access to the key and chat collections. Only provider, model, last four characters, and status ever leave the backend; the key is absent from logs, Activity, exports, and responses |
 
 ## 7. Data and files
 
@@ -160,7 +160,7 @@ Descriptive level only, per document conventions.
 
 | Store | Contents | Notes |
 | :--- | :--- | :--- |
-| Firestore | Users and profiles, universities and communities, courses and sections, vault items and their text passages with 768-dimension vectors, deadlines and plans, groups and tasks, feed posts and comments, rooms and messages, agent run log, reports, sign-in code records | Tenant-isolated by university identity on every record; region `asia-south1` |
+| Supabase Postgres | Users and profiles, universities and communities, courses and sections, vault items and their text passages with 768-dimension vectors, deadlines and plans, groups and tasks, feed posts and comments, rooms and messages, agent run log, reports, sign-in code records | Tenant-isolated by university identity on every record; region `ap-south-1` |
 | Storage | Uploaded study files under tenant-scoped paths in a private Supabase bucket | Signed direct browser upload bypasses the API body limit; 30 MB cap enforced by the backend and the bucket |
 | Browser | Theme preference and session state | No application data is authoritative in the browser |
 
@@ -168,12 +168,12 @@ Production data policy: real student data only. Demo and testing data were remov
 
 ## 8. Study retrieval
 
-Uploaded material is split into passages and embedded at 768 dimensions. Study answers use Firestore vector search (`find_nearest`, cosine) prefiltered by university, over-fetching candidates and then applying the permission filter: the student's own material, material shared with their section or with all sections of the same course in their degree and semester, and university-shared material. Ranking blends semantic similarity with keyword overlap, and answers cite the retrieved passages.
+Uploaded material is split into passages and embedded at 768 dimensions. Study answers use cosine ranking over 768-dimension chunk vectors in Supabase Postgres, prefiltered by university, over-fetching candidates and then applying the permission filter: the student's own material, material shared with their section or with all sections of the same course in their degree and semester, and university-shared material. Ranking blends semantic similarity with keyword overlap, and answers cite the retrieved passages.
 
 | Property | Behavior |
 | :--- | :--- |
 | Embedding model | Gemini embeddings, 768 dimensions |
-| Search | Firestore vector search, cosine distance, university prefilter |
+| Search | Cosine ranking over stored chunk vectors, university prefilter |
 | Permission filter | Applied after retrieval against accessible vault items; private material and material outside the chosen section scope never surfaces |
 | Fallback | If vector search is unavailable or returns too few accessible candidates, retrieval falls back to an in-memory scan so studying keeps working |
 | Answer grounding | Study Tutor answers from retrieved passages with source citations |
@@ -193,7 +193,7 @@ The rate limiter is in-memory per warm server instance, so it is approximate und
 
 ## 10. Free-tier shape and limits
 
-lockedin runs in production with no credit card anywhere: Vercel Hobby, Firebase Spark, Brevo free email, and an unbilled Gemini key with a Groq fallback. This is a deliberate pilot posture, stated honestly.
+lockedin runs in production with no credit card anywhere: Vercel Hobby, Supabase, Brevo free email, and an unbilled Gemini key with a Groq fallback. This is a deliberate pilot posture, stated honestly.
 
 | Property | Consequence |
 | :--- | :--- |
@@ -221,7 +221,7 @@ Free tiers do not guarantee uptime. The honest failure mode is pause, not bill, 
 
 | # | Decision | Rationale | Trade-off |
 | :---: | :--- | :--- | :--- |
-| AD-01 | Frontend and backend same-origin on Vercel | One deployment, no cross-origin friction, functions in Mumbai next to `asia-south1` data | Hosting is a beta multi-service setup on a hobby plan; commercial scale requires a paid plan |
+| AD-01 | Frontend and backend same-origin on Vercel | One deployment, no cross-origin friction, functions in Mumbai next to `ap-south-1` data | Hosting is a beta multi-service setup on a hobby plan; commercial scale requires a paid plan |
 | AD-02 | Direct browser-to-storage uploads through signed URLs | Bypasses API body limits, keeps PDFs off the backend, works without a billing card | Backend must issue and authorize every upload and download URL |
 | AD-03 | No direct client writes | Every change passes identity, tenancy, and validation checks in one place | Backend is on the path for every mutation |
 | AD-04 | Tenant isolation by university identity | Campus data never leaks; new universities are configuration, not code | Cross-university features must be designed as explicit exceptions |
@@ -261,5 +261,5 @@ Free tiers do not guarantee uptime. The honest failure mode is pause, not bill, 
 
 | Version | Date | Change |
 | :--- | :--- | :--- |
-| 1.0 | 2026-12-11 | Descriptive architecture of the live no-card system: same-origin Vercel hosting, Firebase data layer, agent runtime, security model, free-tier shape |
+| 1.0 | 2026-12-11 | Descriptive architecture of the live no-card system: same-origin Vercel hosting, Supabase data layer, agent runtime, security model, free-tier shape |
 | 1.1 | 2026-12-11 | Restructured to professional documentation standard: document control, table of contents, numbered sections, component and decision tables, quality attributes, tracked limitations register. Content aligned to DUET phase-1 pilot and current production facts |

@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from typing import Any, Optional
 from urllib.parse import quote
 
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 EXAM_TYPES = ("midterm", "final")
 TYPE_WEIGHT = {"final": 5, "midterm": 4, "presentation": 3, "assignment": 2,

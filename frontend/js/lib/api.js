@@ -1,4 +1,4 @@
-import { API_BASE_URL, auth } from "./firebase.js?v=20261219-19";
+import { API_BASE_URL, clearSession, getToken } from "./session.js?v=20261220-1";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.
@@ -77,11 +77,10 @@ export async function apiFetch(path, options = {}) {
   }
 
   if (requireAuth) {
-    const user = auth.currentUser;
-    if (!user) {
+    const token = getToken();
+    if (!token) {
       throw new Error("Not signed in");
     }
-    const token = await user.getIdToken();
     finalHeaders.set("Authorization", `Bearer ${token}`);
   }
 
@@ -108,6 +107,7 @@ export async function apiFetch(path, options = {}) {
     if (response.status === 429 && retryAfter && !message.includes("seconds")) {
       message += ` Try again in about ${retryAfter} seconds.`;
     }
+    if (response.status === 401 && requireAuth) clearSession();
     const error = new ApiError(message, response.status, text);
     error.retryAfter = retryAfter;
     throw error;

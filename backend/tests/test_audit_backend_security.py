@@ -5,7 +5,7 @@ queries, admin report target-tenant authorization, Study Buddy prompt
 minimization and BYOK exclusion, OTP atomicity/HMAC/IP trust, upload
 quota/pending/orphan/object verification, moderation fail-closed and
 rename/tags/long-text, BYOK decryptable-only bucket, atomic idempotent
-blob refcounts, and Firestore rules.
+blob refcounts, and Supabase document-store RLS.
 """
 
 import asyncio
@@ -531,24 +531,14 @@ def test_blob_refcount_atomic_idempotent(db, fake_storage):
     assert db.all("fileBlobs")[DIGEST]["refCount"] == 1
 
 
-# ---------------------------------------------------- 10. firestore rules
+# ------------------------------------------------- 10. Supabase RLS
 
 
-def test_firestore_rules_are_backend_only_except_own_user_doc():
-    rules = (
-        Path(__file__).resolve().parents[2] / "firebase" / "firestore.rules"
+def test_supabase_documents_are_service_role_only():
+    sql = (
+        Path(__file__).resolve().parents[2] / "supabase" / "lockedin_documents.sql"
     ).read_text()
-    # The one direct client read: own profile.
-    assert "match /users/{userId}" in rules
-    assert "request.auth.uid == userId" in rules
-    for collection in (
-        "universities", "vaultItems", "posts", "rooms", "agentRuns",
-        "fileBlobs", "pendingUploads", "uploadQuota", "byokKeys", "reports",
-    ):
-        block = rules.split(f"match /{collection}/", 1)[1].split("match /", 1)[0]
-        assert "allow read, write: if false" in block, collection
-    # No permissive read remains anywhere.
-    assert "allow read: if isSignedIn();" not in rules
-    assert "allow read: if hasUserDoc()" not in rules
-    assert "allow create" not in rules
-    assert "allow update" not in rules
+    assert "alter table public.lockedin_documents enable row level security" in sql
+    assert "revoke all on public.lockedin_documents from anon, authenticated" in sql
+    assert "grant execute on function public.lockedin_apply_ops(jsonb, jsonb) to service_role" in sql
+    assert "create policy" not in sql.lower()

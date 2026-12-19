@@ -86,13 +86,10 @@ def test_auth_blocks_waitlisted_app_apis_but_allows_status(db, monkeypatch):
     db.collection("users").document("waiter").set(
         {"uid": "waiter", "email": "waiter@nu.edu.pk", "uniId": UNI, "onboarded": False}
     )
-    monkeypatch.setattr(auth_module, "init_firebase", lambda: None)
     monkeypatch.setattr(auth_module, "get_db", lambda: db)
     monkeypatch.setattr(
-        auth_module.fb_auth, "verify_id_token",
-        lambda t, check_revoked=False: {
-            "uid": "waiter", "email": "waiter@nu.edu.pk", "email_verified": True,
-        },
+        auth_module, "verify_token",
+        lambda t: {"uid": "waiter", "email": "waiter@nu.edu.pk", "email_verified": True},
     )
     ok = auth_module.get_current_user(
         "Bearer <redacted>", request=SimpleNamespace(url=SimpleNamespace(path="/api/waitlist/status"))

@@ -2,13 +2,13 @@
 
 ``fileBlobs/{sha256}`` maps a file's content hash to its single stored
 object plus a reference count of vault items using it. Extracted text and
-chunks live in Firestore per item, so study features keep working even if
+chunks live in Supabase Postgres per item, so study features keep working even if
 the original object is later removed.
 
 The hash is server-computed from bytes the student actually uploaded
 (proof of possession); it is never accepted as a claim on an existing
 object and never returned to clients. Refcount changes run in a
-Firestore transaction and are idempotent per vault item id (``ref_id``),
+document-store transaction and are idempotent per vault item id (``ref_id``),
 so concurrent uploads/deletes and retries cannot lose or double-count a
 reference.
 """
@@ -143,7 +143,7 @@ def delete_if_unreferenced(db: Any, storage_path: Optional[str]) -> bool:
     """
     if not storage_path:
         return False
-    from google.cloud.firestore_v1.base_query import FieldFilter
+    from app.services.document_store import FieldFilter
 
     for snap in (
         db.collection(FILE_BLOBS)

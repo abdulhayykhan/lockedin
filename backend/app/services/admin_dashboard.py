@@ -35,7 +35,7 @@ CAPS = {
     "adminAuditLog": 500,
 }
 
-# Firestore Spark reads are the scarce resource. Admin tabs used to scan
+# Collection scans are the scarce resource. Admin tabs used to scan
 # every collection on every click; each tab now loads only what it shows
 # and reuses that bounded snapshot briefly within a warm instance.
 _LOAD_CACHE: dict[tuple[int, Any, tuple[str, ...]], tuple[float, dict[str, Any]]] = {}
@@ -53,7 +53,7 @@ def _parse_time(value: Any) -> Optional[datetime]:
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
     if isinstance(value, (int, float)) and value > 0:
-        # Firestore exports in this app are ISO strings; epochs appear in
+        # Stored timestamps in this app are ISO strings; epochs appear in
         # a few operational docs. Values above this are milliseconds.
         seconds = value / 1000 if value > 10_000_000_000 else value
         try:

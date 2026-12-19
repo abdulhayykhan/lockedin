@@ -30,19 +30,15 @@ class Settings(BaseSettings):
     # 0 means trust no forwarding headers at all.
     trusted_proxy_hops: int = 1
 
-    # Supabase Storage holds uploaded files in a private bucket, because
-    # Firebase Cloud Storage now requires the Blaze plan. Server-side only.
+    # Supabase Postgres holds application documents and Supabase Storage
+    # holds uploaded files in a private bucket. Server-side only.
     supabase_url: str = ""
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "lockedin-vault"
 
-    firebase_project_id: str = "lockedin-karachi-2026"
-    storage_bucket: str = "lockedin-karachi-2026.firebasestorage.app"
-    # Optional JSON string for non-GCP hosts (Render, Koyeb, Railway); uses ADC when empty.
-    firebase_service_account_json: str = ""
 
     # Extra CORS origins (comma-separated) on top of the built-in allowlist in
-    # app/main.py (production Vercel domain, Firebase Hosting mirror, localhost).
+    # app/main.py (production Vercel domain, Firebase Hosting share-link mirror, localhost).
     frontend_origin: str = "http://localhost:5500"
 
     # Per-user budget for LLM-backed routes (see app/rate_limit.py).
@@ -81,7 +77,7 @@ class Settings(BaseSettings):
     # degrades, not errors. 0 skips the lazy rebuild on fetch.
     lazy_plan_rebuild_timeout_seconds: float = 6.0
 
-    # Direct SMTP for 6-digit university email verification codes (falls back to Firebase email link if unset).
+    # Direct SMTP for 6-digit university email verification codes.
     smtp_host: str = ""
     smtp_port: int = 465
     smtp_user: str = ""
@@ -99,7 +95,7 @@ class Settings(BaseSettings):
     otp_recipient_max_per_hour: int = 5
     otp_recipient_max_per_day: int = 10
     # Global daily circuit breaker for all SMTP email (OTP, deadline
-    # reminders, CR conflict alerts), counted per UTC day in Firestore.
+    # reminders, CR conflict alerts), counted per UTC day in Supabase Postgres.
     # Keeps a shared free-tier mailbox under its provider quota with
     # headroom. 0 disables the breaker.
     email_global_daily_limit: int = 240
@@ -117,10 +113,13 @@ class Settings(BaseSettings):
     # server-only secrets (SMTP password, scheduler/cron/BYOK secrets);
     # OTP issue refuses to run with no secret available at all.
     otp_hmac_secret: str = ""
+    # Backend session JWT signing secret (Supabase migration). Empty falls
+    # back to other server-only secrets in session_auth.
+    auth_jwt_secret: str = ""
 
     # Admin surface allowlists (comma-separated verified university emails).
     # Platform admins see every tenant; university admins only their own.
-    # The existing Firestore roles platform_admin / university_admin also
+    # The profile roles platform_admin / university_admin also
     # grant the same scopes. Empty allowlists grant nobody by email.
     platform_admin_emails: str = ""
     university_admin_emails: str = ""

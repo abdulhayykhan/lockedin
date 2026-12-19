@@ -459,22 +459,16 @@ def test_link_fetch_extracts_text():
 
 
 def test_password_change_and_recent_signin(client, db, monkeypatch):
-    from app.routers import account as account_router
-
-    calls = {}
-    monkeypatch.setattr(account_router.fb_auth, "get_user",
-                        lambda uid: type("U", (), {"provider_data": []})())
-    monkeypatch.setattr(account_router.fb_auth, "update_user",
-                        lambda uid, password: calls.update(uid=uid, password=password))
-    monkeypatch.setattr(account_router.fb_auth, "revoke_refresh_tokens",
-                        lambda uid: calls.update(revoked=uid))
-    res = client.post("/api/auth/password", headers=auth("alice"),
-                      json={"newPassword": "longenough1"})
+    monkeypatch.setenv("AUTH_JWT_SECRET", "test-secret-for-session-auth")
+    from app.config import get_settings
+    get_settings.cache_clear()
+    res = client.post("/api/auth/password", headers=auth("alice"), json={"newPassword": "longenough1"})
     assert res.status_code == 200, res.text
-    assert calls["uid"] == "alice"
-    assert calls["revoked"] == "alice"  # other sessions are signed out
-    assert client.post("/api/auth/password", headers=auth("alice"),
-                       json={"newPassword": "short"}).status_code == 422
+    assert res.json()["token"]
+    from app.services import session_auth
+    assert session_auth.has_password(db, "alice@nu.edu.pk") is True
+    assert client.post("/api/auth/password", headers=auth("alice"), json={"newPassword": "short"}).status_code == 422
+    get_settings.cache_clear()
 
 
 def test_export_and_no_self_service_deletion(client, db, monkeypatch):

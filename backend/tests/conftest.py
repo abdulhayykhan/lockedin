@@ -1,4 +1,4 @@
-"""Shared fixtures: FastAPI app with fake Firestore, fake Storage, fake auth and stubbed agents."""
+"""Shared fixtures: FastAPI app with fake document store, fake Storage, fake auth and stubbed agents."""
 
 import os
 import sys
@@ -12,7 +12,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 # Never use a real key or credentials in tests.
 os.environ["GOOGLE_API_KEY"] = ""
-os.environ.setdefault("FIREBASE_PROJECT_ID", "lockedin-test")
+os.environ.setdefault("AUTH_JWT_SECRET", "test-secret-for-session-auth")
 # Existing tests make many stubbed LLM calls as the same user; keep the
 # production rate limit out of their way. Rate-limit tests lower it explicitly.
 os.environ.setdefault("LLM_RATE_LIMIT_REQUESTS", "100000")
@@ -103,12 +103,10 @@ def _clear_auth_cache():
     from app import auth as _auth
 
     _auth._AUTH_CACHE.clear()
-    from app import main as _main
     from app.routers import admin as _admin, bootstrap as _bootstrap
     from app.services import admin_dashboard, finals_prep, user_flow, waitlist
 
     def clear_caches():
-        _main.clear_quota_breaker()
         _admin._ADMIN_READ_CACHE.clear()
         _bootstrap._BOOT_CACHE.clear()
         admin_dashboard.clear_load_cache()
@@ -201,7 +199,7 @@ def client(db, fake_storage, stubs):
             email=data.get("email", f"{uid}@nu.edu.pk"),
             role=data.get("role", "student"),
             uni_id=data.get("uniId"),
-            # A real Firebase token always carries auth_time; tests that
+            # A real session token always carries auth_time; tests that
             # need a stale sign-in override it explicitly.
             auth_time=int(data.get("authTime") or time.time()),
         )

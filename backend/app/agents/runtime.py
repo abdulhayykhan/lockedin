@@ -2,7 +2,7 @@
 
 Every lockedin agent is an ADK ``LlmAgent`` with an ``output_schema``. This module
 runs one turn of such an agent with text and file parts, then validates the
-structured result against the schema before anything is saved to Firestore.
+structured result against the schema before anything is saved to the database.
 
 BYOK: when the student has connected their own provider key, that key is
 tried first through the adapter in ``app.services.byok`` (Gemini keeps

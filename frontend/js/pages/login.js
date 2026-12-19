@@ -1,14 +1,13 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261219-19";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261220-1";
 import {
-  completeEmailLinkSignIn,
   getUserProfile,
   sendUniversitySignInCode,
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261219-19";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-19";
-import { pendingInvitePath } from "../lib/invite.js?v=20261219-19";
+} from "../lib/auth.js?v=20261220-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261220-1";
+import { pendingInvitePath } from "../lib/invite.js?v=20261220-1";
 
 initTheme();
 bindTopbarActions();
@@ -175,21 +174,6 @@ async function init() {
   loadSupportedUniversities().catch(reportAsyncError);
   initTurnstile().catch(reportAsyncError);
 
-  // Keep supporting returning from a Firebase email link if one was used
-  try {
-    const linkUser = await completeEmailLinkSignIn();
-    if (linkUser) {
-      statusEl.textContent = "Email verified. Opening your workspace…";
-      statusEl.className = "status-text status-ok";
-      await redirectIfSignedIn(linkUser);
-      return;
-    }
-  } catch (err) {
-    statusEl.textContent = err.message;
-    statusEl.className = "status-text status-error";
-    showToast(err.message, "error");
-  }
-
   const existing = await waitForAuthState();
   if (existing && existing.emailVerified) {
     await redirectIfSignedIn(existing);
@@ -242,7 +226,7 @@ function showError(err, fallbackMsg) {
     return;
   }
   const msg =
-    err?.code === "auth/invalid-credential" || err?.code === "auth/wrong-password"
+    err instanceof ApiError && err.status === 401
       ? "Incorrect email or password. Try again or use a 6-digit code."
       : err instanceof ApiError
       ? err.message || fallbackMsg
@@ -316,11 +300,7 @@ async function requestCode() {
   try {
     const res = await sendUniversitySignInCode(email, turnstileToken);
     setEmailHint("");
-    if (res.mode === "link") {
-      statusEl.textContent = `Sign-in link sent to ${email}. Open it on this device to finish signing in.`;
-      statusEl.className = "status-text status-ok";
-      showToast("Sign-in link sent", "success");
-    } else {
+    {
       otpStep.hidden = false;
       codeRequestPanel.hidden = true;
       startCodeCountdown(res.expiresInSeconds, res.resendAfterSeconds);

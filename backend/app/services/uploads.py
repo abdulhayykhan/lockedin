@@ -4,7 +4,7 @@ A signed upload URL is issued only against a reservation:
 ``pendingUploads/{sha256(path)}`` records who may ingest that exact
 object, its declared size/type, and when the reservation expires.
 ``uploadQuota/{uid}`` counters (used + pending bytes/count) are updated
-in Firestore transactions so concurrent grants cannot overshoot the
+in document-store transactions so concurrent grants cannot overshoot the
 quota. Ingest consumes the reservation and charges the actual verified
 size; expired reservations are swept by the ``upload-orphans`` job,
 which deletes the abandoned object and frees the quota.
@@ -20,7 +20,7 @@ import time
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import utc_now
 from app.config import get_settings

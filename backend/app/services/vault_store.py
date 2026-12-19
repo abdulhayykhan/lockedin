@@ -1,9 +1,9 @@
-"""Firestore helpers for vault items, their chunks and the student's courses."""
+"""Document-store helpers for vault items, their chunks and the student's courses."""
 
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 VAULT = "vaultItems"
 CHUNKS = "chunks"
@@ -41,7 +41,7 @@ def load_profile(db: Any, uid: str) -> dict[str, Any]:
 def batch_get(db: Any, refs: list[Any]) -> list[Any]:
     """Fetch many documents in one round trip when the client supports it.
 
-    Firestore ``get_all`` replaces an N+1 loop of single-document gets on
+    Batched ``get_all`` replaces an N+1 loop of single-document gets on
     hot list paths (courses, sections). Falls back to per-document gets
     for clients without it (including the test fakes).
     """
@@ -58,7 +58,7 @@ def load_user_courses(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]]:
     uni_ref = db.collection("universities").document(profile["uniId"])
     course_ids = list(profile.get("courses", []))
     snaps = batch_get(db, [uni_ref.collection("courses").document(c) for c in course_ids])
-    # Firestore get_all does not guarantee result order, so key snapshots by
+    # Batched get_all does not guarantee result order, so key snapshots by
     # document id. Zipping ids with snaps shifted code/title onto the wrong
     # course whenever profile course order differed from document order.
     by_id = {}

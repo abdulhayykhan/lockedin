@@ -149,7 +149,7 @@ def smtp_is_configured(settings: Settings) -> bool:
 
 
 def otp_doc_id(email: str) -> str:
-    """Stable Firestore document key for a normalized email address."""
+    """Stable document key for a normalized email address."""
     return hashlib.sha256(email.encode("utf-8")).hexdigest()
 
 
@@ -531,7 +531,7 @@ async def issue_email_otp(
     budget_ref = db.collection(EMAIL_BUDGET_COLLECTION).document(budget_day)
 
     def _reserve(txn: Any) -> Optional[tuple[str, int]]:
-        # Read everything before writing anything (Firestore rule, and
+        # Read everything before writing anything (transaction rule, and
         # it keeps rejected requests from consuming any counter).
         snap = txn.get(doc_ref)
         recipient_snap = txn.get(recipient_ref)
@@ -726,13 +726,13 @@ def verify_email_otp(
     )
 
     def _verify(txn: Any) -> tuple[int, str]:
-        # Read before any write (Firestore transaction rule).
+        # Read before any write (transaction rule).
         recipient_snap = txn.get(recipient_ref)
         recipient_data = (
             (recipient_snap.to_dict() or {}) if recipient_snap.exists else {}
         )
         # Read the OTP document before _ip_limit_outcome writes its
-        # counter: Firestore transactions reject reads after writes.
+        # counter: transactions reject reads after writes.
         snap = txn.get(doc_ref)
         if ip_ref is not None and _ip_limit_outcome(
             txn,

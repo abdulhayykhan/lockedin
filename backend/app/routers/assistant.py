@@ -11,7 +11,7 @@ material can ever reach the model, whichever key pays for the call.
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 from pydantic import BaseModel, Field
 
 from app.agents import personal_assistant

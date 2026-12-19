@@ -5,9 +5,9 @@ OpenRouter API key, plus an optional fallback key from any of the same
 providers. Calls try the primary key first, then the fallback key, then
 the lockedin platform keys. The key is sent only to this backend over HTTPS,
 tested with one minimal provider call, then stored encrypted at rest in
-Firestore (``byokKeys/{uid}``) with AES-256-GCM. The server encryption
+Supabase Postgres (``byokKeys/{uid}``) with AES-256-GCM. The server encryption
 key comes from the ``BYOK_ENCRYPTION_KEY`` environment variable (base64
-or urlsafe-base64, 32 bytes) and is never stored in Firestore or sent to
+or urlsafe-base64, 32 bytes) and is never stored in the database or sent to
 the browser. The student uid and provider are bound into the ciphertext
 as AES-GCM associated data, so a ciphertext copied to another user or
 provider document will not decrypt.

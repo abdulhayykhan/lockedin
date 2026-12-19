@@ -86,7 +86,7 @@ def write_rate_limit(action: str, max_requests: int = 120, window_seconds: int =
 
     Deterministic writes (likes, invites, toggles, claims) never charge
     the AI budget, but they still need an abuse ceiling so one account
-    cannot loop notifications, memberships, or Firestore writes.
+    cannot loop notifications, memberships, or database writes.
     """
 
     async def _dependency(user: CurrentUser = Depends(get_current_user)) -> None:
@@ -217,7 +217,7 @@ def budget_status(key: str, max_requests: int, window_seconds: int,
 # quota, but they do not bound the whole campus: enough students
 # inside their own budgets can still hit the provider hard stop,
 # after which every AI call fails with a provider error. This
-# Firestore counter is the global backstop, counted per UTC day so
+# database counter is the global backstop, counted per UTC day so
 # every function instance shares it.
 #
 # The ceiling is split like the email budget. Ordinary AI may spend
@@ -372,7 +372,7 @@ def enforce_global_ai_ceiling(db: Any, category: str = "ai") -> None:
     """Raise a clear 429 when today's global AI ceiling is spent.
 
     Fails open when the counter itself cannot be read: the ceiling
-    is quota protection, and a Firestore error should not take AI
+    is quota protection, and a database error should not take AI
     down on top of whatever else it is already breaking. The
     provider hard stop remains the backstop in that case.
     """

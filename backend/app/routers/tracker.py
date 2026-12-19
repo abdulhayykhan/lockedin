@@ -7,7 +7,7 @@ import time
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 from google.genai import types
 
 from app.agents import deadline_tracker, moderation, section_sync

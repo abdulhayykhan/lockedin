@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.agents.runs import record_run, utc_now
 from app.agents.section_sync import cohort_id_of, user_cohorts
@@ -331,7 +331,7 @@ def confirm_rollover(
         if snap.exists:
             members = (snap.to_dict() or {}).get("members") or []
             if uid not in members:
-                from firebase_admin import firestore as fs
+                from app.services import document_store as fs
 
                 sec_ref.update({"members": fs.ArrayUnion([uid])})
                 added_to_sections.append(section_id)
@@ -370,7 +370,7 @@ def confirm_rollover(
 
     # Mark old sections/groups archived for this student; a section or
     # group becomes fully archived when every member has rolled over.
-    from firebase_admin import firestore as fs
+    from app.services import document_store as fs
 
     for section_id in old_section_ids:
         ref = uni_ref.collection("sections").document(section_id)
@@ -554,7 +554,7 @@ def undo_rollover(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, An
             detail="Your semester changed after this rollover, so it cannot be undone safely.",
         )
     uni_ref = db.collection("universities").document(uni_id)
-    from firebase_admin import firestore as fs
+    from app.services import document_store as fs
 
     for section_id in record.get("addedToSections") or []:
         ref = uni_ref.collection("sections").document(section_id)

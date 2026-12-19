@@ -18,7 +18,7 @@ import copy
 import time
 from typing import Any, Optional
 
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services.document_store import FieldFilter
 
 from app.models.tenant import domain_candidates, email_domain
 
@@ -37,7 +37,7 @@ def _now() -> str:
 
 def resolve_university(db: Any, email: Optional[str], uni_id: Optional[str] = None) -> Optional[dict[str, Any]]:
     # University records change rarely; caching them keeps the auth check
-    # for non-onboarded students from spending Firestore reads per request.
+    # for non-onboarded students from spending database reads per request.
     cache_key = (id(db), uni_id or email_domain(email or ""))
     cached = _UNI_CACHE.get(cache_key)
     if cached and cached[0] > time.monotonic():

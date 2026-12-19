@@ -6,11 +6,11 @@ import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from firebase_admin import auth as fb_auth
 
-from app.auth import get_db, init_firebase
+from app.auth import get_db
 from app.config import get_settings
 from app.models.auth import (
+    LoginRequest,
     SendCodeRequest,
     SendCodeResponse,
     VerifyCodeRequest,
@@ -18,6 +18,8 @@ from app.models.auth import (
 )
 from app.routers.tenants import resolve_university_by_email
 from app.services import waitlist as waitlist_service
+from app.rate_limit import check_rate_limit
+from app.services import session_auth
 from app.services.email_auth import (
     issue_email_otp,
     turnstile_secret,
@@ -29,53 +31,6 @@ from app.services.email_auth import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-
-
-def _upsert_verified_firebase_user(email: str, password: str | None) -> tuple[str, bool]:
-    """Ensure the Firebase Auth user exists, is marked email_verified, and optionally set password."""
-    init_firebase()
-    try:
-        user_record = fb_auth.get_user_by_email(email)
-        updates: dict[str, Any] = {}
-        untrusted = not user_record.email_verified
-        if untrusted:
-            # Pre-registered unverified record: anyone could have created
-            # it with their own password/providers before the owner proved
-            # the inbox. Discard every existing credential.
-            extra_providers = [
-                getattr(pr, "provider_id", None)
-                for pr in (getattr(user_record, "provider_data", None) or [])
-                if getattr(pr, "provider_id", None) not in (None, "password")
-            ]
-            if extra_providers:
-                # Admin SDK cannot unlink providers. An unverified record
-                # cannot have onboarded (verified email is required), so
-                # delete and recreate it clean rather than trusting any
-                # credential an attacker may have attached.
-                fb_auth.delete_user(user_record.uid)
-                create_kwargs = {"email": email, "email_verified": True}
-                if password:
-                    create_kwargs["password"] = password
-                fresh = fb_auth.create_user(**create_kwargs)
-                return fresh.uid, bool(password)
-            updates["email_verified"] = True
-            updates["password"] = password or secrets.token_urlsafe(32)
-        elif password:
-            updates["password"] = password
-        if updates:
-            user_record = fb_auth.update_user(user_record.uid, **updates)
-        if password or untrusted:
-            fb_auth.revoke_refresh_tokens(user_record.uid)
-        return user_record.uid, bool(password)
-    except fb_auth.UserNotFoundError:
-        create_kwargs: dict[str, Any] = {
-            "email": email,
-            "email_verified": True,
-        }
-        if password:
-            create_kwargs["password"] = password
-        user_record = fb_auth.create_user(**create_kwargs)
-        return user_record.uid, bool(password)
 
 
 def _extract_client_ip(request: Request) -> str:
@@ -174,38 +129,56 @@ async def verify_verification_code(
     request: Request,
     db: Any = Depends(get_db),
 ) -> VerifyCodeResponse:
-    """Verify the 6-digit email code, mark user email_verified=True, and mint a Firebase custom token."""
+    """Verify the 6-digit email code and mint a backend session token."""
     uni = resolve_university_by_email(db, payload.email)
     settings = get_settings()
     verify_email_otp(db, settings, payload.email, payload.code, client_ip=_extract_client_ip(request))
-
     try:
-        uid, password_set = _upsert_verified_firebase_user(payload.email, payload.password)
-        raw_token = fb_auth.create_custom_token(uid)
-        custom_token = raw_token.decode("utf-8") if isinstance(raw_token, bytes) else str(raw_token)
+        uid, password_set = session_auth.upsert_verified_user(db, payload.email, payload.password)
+        token = session_auth.mint_token(db, uid, payload.email)
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Verified your code, but could not start your session. Please try again.",
         ) from exc
-
-    # Sign-in is the write path for the waitlist: a verified student
-    # at a campus that is not live gets their record here, so status
-    # reads never have to create it. A failure here must not undo a
-    # completed sign-in; POST /api/waitlist/join can repair it.
     try:
         snap = db.collection("users").document(uid).get()
         profile = (snap.to_dict() or {}) if snap.exists else {}
-        waitlist_service.ensure_waitlist_record(
-            db, uid=uid, email=payload.email, profile=profile
-        )
-    except Exception:  # noqa: BLE001 - sign-in already succeeded
+        waitlist_service.ensure_waitlist_record(db, uid=uid, email=payload.email, profile=profile)
+    except Exception:
         logger.exception("Could not ensure waitlist record on sign-in for %s", uid)
-
     return VerifyCodeResponse(
-        customToken=custom_token,
+        token=token,
+        customToken=token,
+        user={"uid": uid, "email": payload.email, "emailVerified": True},
         email=payload.email,
         uniId=uni["id"],
         uniName=uni["name"],
         passwordConfigured=password_set,
+    )
+
+
+@router.post("/login", response_model=VerifyCodeResponse)
+async def login_with_password(
+    payload: LoginRequest,
+    request: Request,
+    db: Any = Depends(get_db),
+) -> VerifyCodeResponse:
+    """Sign in with university email + password set after code verification."""
+    uni = resolve_university_by_email(db, payload.email)
+    client_ip = _extract_client_ip(request)
+    if check_rate_limit(f"login:{payload.email.lower()}:{client_ip}", 10, 900) is not None:
+        raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again later or use a 6-digit code.")
+    uid = session_auth.authenticate_password(db, payload.email, payload.password)
+    if not uid:
+        raise HTTPException(status_code=401, detail="Incorrect email or password. Use a 6-digit code if you have not set a password yet.")
+    token = session_auth.mint_token(db, uid, payload.email)
+    return VerifyCodeResponse(
+        token=token,
+        customToken=token,
+        user={"uid": uid, "email": payload.email, "emailVerified": True},
+        email=payload.email,
+        uniId=uni["id"],
+        uniName=uni["name"],
+        passwordConfigured=True,
     )

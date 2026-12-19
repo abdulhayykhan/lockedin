@@ -3,8 +3,8 @@
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from firebase_admin import firestore
-from google.cloud.firestore_v1.base_query import FieldFilter
+from app.services import document_store as firestore
+from app.services.document_store import FieldFilter
 
 from app.agents import moderation, study_buddy_match
 from app.agents.runs import record_run, utc_now
@@ -97,7 +97,7 @@ def _load_visible_post(db: Any, post_id: str, uni_id: str) -> tuple[Any, Any, di
 
 
 def _count_query(query: Any) -> int:
-    """Count matches with a Firestore aggregation instead of streaming docs.
+    """Count matches with a document-store count instead of streaming docs.
 
     Falls back to a capped stream for clients without aggregation support
     (including the test fakes), so profile stats never scan unboundedly.
@@ -696,7 +696,7 @@ async def list_rooms(
     load_profile(db, user.uid)
     room_snaps = (
         db.collection("rooms")
-        .order_by("createdAt", direction=firestore.Query.DESCENDING)
+        .order_by("createdAt", direction="DESCENDING")
         .limit(100)
         .stream()
     )
@@ -784,7 +784,7 @@ async def list_room_messages(
     blocked = safety.blocked_uids(db, user.uid)
     msg_snaps = (
         ref.collection("messages")
-        .order_by("createdAt", direction=firestore.Query.DESCENDING)
+        .order_by("createdAt", direction="DESCENDING")
         .limit(100)
         .stream()
     )

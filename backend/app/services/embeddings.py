@@ -1,4 +1,4 @@
-"""Gemini text embeddings used for Firestore Vector Search over `chunks`."""
+"""Gemini text embeddings used for cosine search over `chunks`."""
 
 import asyncio
 import logging
@@ -44,7 +44,7 @@ async def _embed_batch(client, model: str, batch: list[str], task_type: str, dim
 async def embed_texts(texts: list[str], task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
     """Embed texts with the configured Gemini embedding model.
 
-    Vectors use ``EMBED_DIMENSIONS`` (default 768) so they fit Firestore's
+    Vectors use ``EMBED_DIMENSIONS`` (default 768) so stored chunk vectors stay consistent with the
     vector index limit of 2048 dimensions.
     """
     if not texts:
