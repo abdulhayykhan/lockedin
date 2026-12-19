@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-17";
-import { signOutUser, waitForAuthState } from "../lib/auth.js?v=20261219-17";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError } from "../lib/ui.js?v=20261219-17";
+import { apiFetch } from "../lib/api.js?v=20261219-18";
+import { signOutUser, waitForAuthState } from "../lib/auth.js?v=20261219-18";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError } from "../lib/ui.js?v=20261219-18";
 
 initTheme();
 bindTopbarActions();

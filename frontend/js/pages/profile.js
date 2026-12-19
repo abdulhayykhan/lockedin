@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-17";
-import { requireAuth } from "../lib/guard.js?v=20261219-17";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-18";
+import { requireAuth } from "../lib/guard.js?v=20261219-18";
 import {
   bindTopbarActions,
   createEl,
@@ -8,9 +8,9 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261219-17";
-import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261219-17";
-import { renderByokPanel } from "../lib/byok.js?v=20261219-17";
+} from "../lib/ui.js?v=20261219-18";
+import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261219-18";
+import { renderByokPanel } from "../lib/byok.js?v=20261219-18";
 
 initTheme();
 bindTopbarActions();
