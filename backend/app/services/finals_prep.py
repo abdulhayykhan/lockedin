@@ -25,9 +25,11 @@ PACK_SEMESTER = 5
 _SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "finals_prep_bsai5.json"
 _seed_cache: Optional[dict[str, Any]] = None
 
-STOPWORDS = {
-    "the", "and", "for", "with", "from", "into", "using", "used", "use",
-    "types", "type", "introduction", "basics", "basic", "example", "examples",
+# These files stay in the course material list but are never linked under a
+# topic: a whole lab manual and a project report do not belong to one topic.
+TOPIC_MATERIAL_EXCLUDED_TITLES = {
+    "machine learning practical lab manual",
+    "complex computing problem - multi-model ensemble",
 }
 
 
@@ -63,7 +65,12 @@ def seed_pack() -> dict[str, Any]:
 
 
 def load_pack(db: Any) -> dict[str, Any]:
-    """Firestore pack if seeded (admin appends live there), else the seed."""
+    """Firestore pack if seeded (admin appends live there), else the seed.
+
+    Curated seed fields (subtitle and the hand-checked topic-to-material
+    links) always win over the stored copy, so fixing a link in the seed
+    takes effect without rewriting the live pack or losing appended topics.
+    """
     try:
         snap = db.collection("finalsPrepPacks").document(PACK_ID).get()
     except Exception:  # noqa: BLE001 - seed fallback keeps the page working
@@ -71,6 +78,17 @@ def load_pack(db: Any) -> dict[str, Any]:
     if snap is not None and snap.exists:
         data = snap.to_dict() or {}
         if data.get("courses"):
+            seed = seed_pack()
+            data["subtitle"] = seed.get("subtitle", data.get("subtitle", ""))
+            seed_titles = {
+                topic["id"]: topic.get("materialTitles", [])
+                for course in seed.get("courses", [])
+                for topic in course.get("topics", [])
+            }
+            for course in data.get("courses", []):
+                for topic in course.get("topics", []):
+                    if topic.get("id") in seed_titles:
+                        topic["materialTitles"] = seed_titles[topic["id"]]
             return data
     return seed_pack()
 
@@ -104,6 +122,7 @@ def append_topic(db: Any, *, course_code: str, title: str, detail: str = "") -> 
                 "title": title,
                 "detail": [detail] if detail else [],
                 "order": len(topics) + 1,
+                "materialTitles": [],
                 "appended": True,
             }
             if any(t.get("id") == topic["id"] for t in topics):
@@ -152,11 +171,8 @@ def record_quiz_attempt(db: Any, uid: str, course_code: str, result: dict[str, A
     _progress_ref(db, uid).set({**progress, "uid": uid, "updatedAt": utc_now()})
 
 
-def _tokens(text: str) -> set[str]:
-    return {
-        t for t in re.findall(r"[a-z0-9]+", str(text).lower())
-        if len(t) > 2 and t not in STOPWORDS
-    }
+def _material_key(title: Any) -> str:
+    return re.sub(r"\s+", " ", str(title or "")).strip().lower()
 
 
 def course_material(db: Any, *, uid: str, course_codes: set[str]) -> dict[str, list[dict[str, Any]]]:
@@ -164,8 +180,9 @@ def course_material(db: Any, *, uid: str, course_codes: set[str]) -> dict[str, l
 
     Only material the owner already shared (section or university) or the
     viewer's own items are listed. Private items of other students never
-    appear. Matching is deterministic: course code first, then topic
-    keyword overlap for the per-topic links.
+    appear. Per-topic links come only from the curated materialTitles in
+    the seed pack, matched by exact title. There is no keyword matching,
+    so an unrelated file can never appear under a topic.
     """
     grouped: dict[str, list[dict[str, Any]]] = {code: [] for code in course_codes}
     try:
@@ -198,11 +215,6 @@ def course_material(db: Any, *, uid: str, course_codes: set[str]) -> dict[str, l
                 "kind": data.get("kind") or "file",
                 "visibility": visibility,
                 "sharedByYou": data.get("uid") == uid,
-                "_search": " ".join(
-                    str(data.get(k) or "") for k in ("title", "fileName", "summary")
-                )
-                + " "
-                + " ".join(str(t) for t in (data.get("tags") or [])),
             }
         )
     for items in grouped.values():
@@ -227,21 +239,21 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
         items = material.get(course["code"], [])
         topics = []
         done_count = 0
+        by_title = {_material_key(item["title"]): item["id"] for item in items}
         for topic in sorted(course.get("topics", []), key=lambda t: t.get("order", 0)):
             done = topic["id"] in done_ids
             done_count += int(done)
-            topic_tokens = _tokens(topic.get("title", ""))
-            scored = []
-            for item in items:
-                overlap = len(topic_tokens & _tokens(item["_search"]))
-                if overlap:
-                    scored.append((overlap, item["id"]))
-            scored.sort(reverse=True)
+            material_ids = [
+                by_title[key]
+                for title in topic.get("materialTitles", [])
+                if (key := _material_key(title)) in by_title
+                and key not in TOPIC_MATERIAL_EXCLUDED_TITLES
+            ]
             topics.append(
                 {
-                    **topic,
+                    **{k: v for k, v in topic.items() if k != "materialTitles"},
                     "done": done,
-                    "materialIds": [item_id for _, item_id in scored[:3]],
+                    "materialIds": material_ids,
                 }
             )
             if next_topic is None and not done:
@@ -270,7 +282,7 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
                 "topics": topics,
                 "topicCount": len(topics),
                 "doneCount": done_count,
-                "material": [{k: v for k, v in i.items() if not k.startswith("_")} for i in items],
+                "material": items,
                 "questions": questions,
                 "quizAttempt": attempt,
             }

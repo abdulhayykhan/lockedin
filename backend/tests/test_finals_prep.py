@@ -135,7 +135,7 @@ def test_material_links_shared_only_and_download_gate(client, db):
     db.collection("vaultItems").document("shared-ml").set(
         {
             "uid": "owner", "uniId": "dawood-uet", "courseCode": "AI-3202",
-            "title": "SVM Kernels notes", "fileName": "SVM.pdf", "kind": "file",
+            "title": "SVM Kernels", "fileName": "SVM.pdf", "kind": "file",
             "visibility": "section", "sectionId": "BSAI-5A-AI-3202",
             "storagePath": "tenants/dawood-uet/vault/svm.pdf", "tags": ["svm", "kernels"],
             "summary": "Support vector machine kernels",
@@ -151,7 +151,7 @@ def test_material_links_shared_only_and_download_gate(client, db):
     view = client.get("/api/finals-prep", headers=auth("classmate")).json()
     ml = view["courses"][0]
     assert [m["id"] for m in ml["material"]] == ["shared-ml"]
-    svm_topic = next(t for t in ml["topics"] if "Support Vector" in t["title"])
+    svm_topic = next(t for t in ml["topics"] if t["id"] == "ai-3202-t19")
     assert "shared-ml" in svm_topic["materialIds"]
 
     res = client.get("/api/finals-prep/material/shared-ml/download-url", headers=auth("classmate"))
@@ -205,3 +205,50 @@ def test_finals_copy_is_neutral():
         assert "No AI runs" not in text
         assert "BSAI semester 5" not in text
         assert "prepared once" not in text
+
+
+def test_topic_material_is_curated_not_keyword_matched(client, db):
+    from app.services import finals_prep
+
+    pack = finals_prep.seed_pack()
+    topics = [t for c in pack["courses"] for t in c["topics"]]
+    assert len(topics) == 153
+    assert all(isinstance(t.get("materialTitles"), list) for t in topics)
+    excluded = {
+        "Machine Learning Practical Lab Manual",
+        "Complex Computing Problem - Multi-Model Ensemble",
+    }
+    assert all(not excluded.intersection(t["materialTitles"]) for t in topics)
+    svm_kernel_topics = [t["id"] for t in topics if "SVM Kernels" in t["materialTitles"]]
+    assert svm_kernel_topics == ["ai-3202-t19"]
+
+    _user(db, "owner2")
+    _user(db, "reader2")
+    for doc_id, title in [
+        ("types-ml", "Types of Machine Learning"),
+        ("concept-ml", "Concept Learning and Candidate Elimination Algorithm"),
+        ("svm-kernels", "SVM Kernels"),
+        ("ml-lab-manual", "Machine Learning Practical Lab Manual"),
+        ("ml-ccp", "Complex Computing Problem - Multi-Model Ensemble"),
+    ]:
+        db.collection("vaultItems").document(doc_id).set(
+            {
+                "uid": "owner2", "uniId": "dawood-uet", "courseCode": "AI-3202",
+                "title": title, "fileName": f"{doc_id}.pdf", "kind": "file",
+                "visibility": "section", "sectionId": "BSAI-5A-AI-3202",
+                "storagePath": f"tenants/dawood-uet/vault/{doc_id}.pdf",
+                "tags": ["machine learning", "svm", "kernels"],
+                "summary": "Machine learning support vector machine kernels",
+            }
+        )
+    view = client.get("/api/finals-prep", headers=auth("reader2")).json()
+    ml = view["courses"][0]
+    by_id = {t["id"]: t["materialIds"] for t in ml["topics"]}
+    assert by_id["ai-3202-t01"] == ["types-ml"]
+    assert by_id["ai-3202-t02"] == ["concept-ml"]
+    assert by_id["ai-3202-t19"] == ["svm-kernels"]
+    linked = {item_id for ids in by_id.values() for item_id in ids}
+    assert "ml-lab-manual" not in linked
+    assert "ml-ccp" not in linked
+    # Both excluded files remain in the course material list.
+    assert {"ml-lab-manual", "ml-ccp"}.issubset({m["id"] for m in ml["material"]})

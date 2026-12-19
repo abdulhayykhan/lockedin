@@ -22,7 +22,10 @@
       "Algorithms and applications of each type"
      ],
      "order": 1,
-     "source": "p. 1"
+     "source": "p. 1",
+     "materialTitles": [
+      "Types of Machine Learning"
+     ]
     },
     {
      "id": "ai-3202-t02",
@@ -38,7 +41,10 @@
       "Advantages, disadvantages and applications"
      ],
      "order": 2,
-     "source": "pp. 2-4, worked example pp. 9-11"
+     "source": "pp. 2-4, worked example pp. 9-11",
+     "materialTitles": [
+      "Concept Learning and Candidate Elimination Algorithm"
+     ]
     },
     {
      "id": "ai-3202-t03",
@@ -51,7 +57,8 @@
       "Missing values in numerical data: mean, median, mode"
      ],
      "order": 3,
-     "source": "pp. 4-6"
+     "source": "pp. 4-6",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t04",
@@ -65,7 +72,8 @@
       "Target-Guided Ordinal Encoding"
      ],
      "order": 4,
-     "source": "pp. 6-9"
+     "source": "pp. 6-9",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t05",
@@ -79,7 +87,8 @@
       "Optimizers: SGD, Momentum, RMSprop, Adam, Mini-Batch GD"
      ],
      "order": 5,
-     "source": "pp. 11-13"
+     "source": "pp. 11-13",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t06",
@@ -93,7 +102,8 @@
       "Train vs test accuracy comparison"
      ],
      "order": 6,
-     "source": "pp. 13-16"
+     "source": "pp. 13-16",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t07",
@@ -106,7 +116,8 @@
       "Effect of lambda too small vs too large"
      ],
      "order": 7,
-     "source": "pp. 16-18"
+     "source": "pp. 16-18",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t08",
@@ -119,7 +130,8 @@
       "Gradient Descent for Logistic Regression"
      ],
      "order": 8,
-     "source": "pp. 18-21"
+     "source": "pp. 18-21",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t09",
@@ -132,7 +144,8 @@
       "F-score, F1, F0.5, F2"
      ],
      "order": 9,
-     "source": "pp. 21-23"
+     "source": "pp. 21-23",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t10",
@@ -147,7 +160,8 @@
       "Play Tennis worked example"
      ],
      "order": 10,
-     "source": "pp. 23-26"
+     "source": "pp. 23-26",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t11",
@@ -160,7 +174,8 @@
       "Time complexity and dataset size limits"
      ],
      "order": 11,
-     "source": "pp. 26-28"
+     "source": "pp. 26-28",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t12",
@@ -177,7 +192,10 @@
       "Overfitting in decision trees and its controls"
      ],
      "order": 12,
-     "source": "pp. 28-33, complete example pp. 37-40"
+     "source": "pp. 28-33, complete example pp. 37-40",
+     "materialTitles": [
+      "ID3 Algorithm Play Tennis Example"
+     ]
     },
     {
      "id": "ai-3202-t13",
@@ -190,7 +208,8 @@
       "Fully grown tree and overfitting"
      ],
      "order": 13,
-     "source": "pp. 33-36"
+     "source": "pp. 33-36",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t14",
@@ -202,7 +221,8 @@
       "Choosing max_depth with Grid Search CV"
      ],
      "order": 14,
-     "source": "pp. 36-37"
+     "source": "pp. 36-37",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t15",
@@ -215,7 +235,8 @@
       "Number of models"
      ],
      "order": 15,
-     "source": "pp. 41-42"
+     "source": "pp. 41-42",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t16",
@@ -230,7 +251,8 @@
       "When Random Forest is preferred"
      ],
      "order": 16,
-     "source": "pp. 42-45"
+     "source": "pp. 42-45",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t17",
@@ -246,7 +268,8 @@
       "Normalization and outlier influence in AdaBoost"
      ],
      "order": 17,
-     "source": "pp. 45-50"
+     "source": "pp. 45-50",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t18",
@@ -261,7 +284,10 @@
       "Hard-margin cost function"
      ],
      "order": 18,
-     "source": "pp. 50-52"
+     "source": "pp. 50-52",
+     "materialTitles": [
+      "SVM - Support Vector Machines Notes"
+     ]
     },
     {
      "id": "ai-3202-t19",
@@ -277,7 +303,12 @@
       "Choosing a kernel"
      ],
      "order": 19,
-     "source": "pp. 53-55"
+     "source": "pp. 53-55",
+     "materialTitles": [
+      "SVM - Support Vector Machines Notes",
+      "SVM Kernels",
+      "SVM Regressor Notes"
+     ]
     },
     {
      "id": "ai-3202-t20",
@@ -292,7 +323,11 @@
       "Cosine similarity"
      ],
      "order": 20,
-     "source": "pp. 55-57"
+     "source": "pp. 55-57",
+     "materialTitles": [
+      "K-Means Clustering Notes",
+      "Hierarchical Clustering Lecture Notes"
+     ]
     },
     {
      "id": "ai-3202-t21",
@@ -306,7 +341,8 @@
       "Silhouette Score: a(i), b(i), s(i) and interpretation"
      ],
      "order": 21,
-     "source": "pp. 58-60"
+     "source": "pp. 58-60",
+     "materialTitles": []
     },
     {
      "id": "ai-3202-t22",
@@ -324,7 +360,11 @@
       "HMM applications: POS tagging and sensors"
      ],
      "order": 22,
-     "source": "pp. 62-66"
+     "source": "pp. 62-66",
+     "materialTitles": [
+      "Markov Chain Notes",
+      "Hidden Markov Models Notes"
+     ]
     }
    ],
    "questions": [
@@ -505,7 +545,11 @@
       "Error, single output form"
      ],
      "order": 1,
-     "source": "p. 1"
+     "source": "p. 1",
+     "materialTitles": [
+      "Introduction to Artificial Neural Networks",
+      "Lab 1 - Introduction to Artificial Neural Networks"
+     ]
     },
     {
      "id": "ai-3203-t02",
@@ -521,7 +565,11 @@
       "Worked examples: Sigmoid for [-1, 0, 1], ReLU for [-2, 0, 2], Softmax for [1, 2, 3]"
      ],
      "order": 2,
-     "source": "pp. 2-4"
+     "source": "pp. 2-4",
+     "materialTitles": [
+      "Lab 2 - Activation Functions",
+      "Introduction to Artificial Neural Networks"
+     ]
     },
     {
      "id": "ai-3203-t03",
@@ -539,7 +587,8 @@
       "Kullback-Leibler (KL) Divergence: comparing two probability distributions, use in VAEs"
      ],
      "order": 3,
-     "source": "pp. 4-5 and pp. 9-10"
+     "source": "pp. 4-5 and pp. 9-10",
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t04",
@@ -560,7 +609,12 @@
       "Multi-Layer Perceptron (MLP): hidden layers, non-linear activations, solves XOR, trained with backpropagation"
      ],
      "order": 4,
-     "source": "pp. 5-9 and pp. 10-12"
+     "source": "pp. 5-9 and pp. 10-12",
+     "materialTitles": [
+      "Introduction to Perceptron",
+      "Lab 3 - Perceptron for Linearly Separable Problem",
+      "Lab 4 - Perceptron for Non-Linearly Separable Problem"
+     ]
     },
     {
      "id": "ai-3203-t05",
@@ -575,7 +629,12 @@
       "Worked example: forward pass through a 2-2-1 network, hidden outputs, final output and error"
      ],
      "order": 5,
-     "source": "pp. 12-14"
+     "source": "pp. 12-14",
+     "materialTitles": [
+      "Back Propagation in ANN",
+      "Optimizers in Artificial Neural Networks",
+      "Lab 5 - Optimizers in Artificial Neural Network"
+     ]
     },
     {
      "id": "ai-3203-t06",
@@ -594,7 +653,13 @@
       "RL loop and applications"
      ],
      "order": 6,
-     "source": "pp. 14-17"
+     "source": "pp. 14-17",
+     "materialTitles": [
+      "Types of Learning and Regularization",
+      "Lab 6 - Supervised Learning in Artificial Neural Networks",
+      "Lab 8 - Unsupervised Learning with KMeans",
+      "Lab 9 - Reinforcement Learning and CartPole"
+     ]
     },
     {
      "id": "ai-3203-t07",
@@ -609,7 +674,11 @@
       "Weight Penalties L1 and L2: formulas, lambda, L2 shrinks weights, L1 drives weights to zero"
      ],
      "order": 7,
-     "source": "pp. 17-18"
+     "source": "pp. 17-18",
+     "materialTitles": [
+      "Types of Learning and Regularization",
+      "Lab 10 - Regularization in Artificial Neural Networks"
+     ]
     },
     {
      "id": "ai-3203-t08",
@@ -623,7 +692,10 @@
       "Classification workflow: training dataset, feature extraction, algorithm, training, prediction, evaluation"
      ],
      "order": 8,
-     "source": "pp. 18-19"
+     "source": "pp. 18-19",
+     "materialTitles": [
+      "Lab 6 - Supervised Learning in Artificial Neural Networks"
+     ]
     },
     {
      "id": "ai-3203-t09",
@@ -639,7 +711,8 @@
       "Precision vs recall: spam filter vs disease detection"
      ],
      "order": 9,
-     "source": "pp. 20-21"
+     "source": "pp. 20-21",
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t10",
@@ -655,7 +728,10 @@
       "Standardization advantages and disadvantages"
      ],
      "order": 10,
-     "source": "pp. 21-23"
+     "source": "pp. 21-23",
+     "materialTitles": [
+      "Feature Scaling and Selection"
+     ]
     },
     {
      "id": "ai-3203-t11",
@@ -676,7 +752,11 @@
       "Limitations of PCA"
      ],
      "order": 11,
-     "source": "pp. 23-24 and pp. 32-35"
+     "source": "pp. 23-24 and pp. 32-35",
+     "materialTitles": [
+      "Feature Scaling and Selection",
+      "Lab 8 - Unsupervised Learning with KMeans"
+     ]
     },
     {
      "id": "ai-3203-t12",
@@ -696,7 +776,10 @@
       "Link to deep learning: CNN kernels are learned weights, early layers learn edge like kernels"
      ],
      "order": 12,
-     "source": "pp. 24-27"
+     "source": "pp. 24-27",
+     "materialTitles": [
+      "Lab 11 - Constructing a Convolutional Neural Network"
+     ]
     },
     {
      "id": "ai-3203-t13",
@@ -719,7 +802,10 @@
       "Worked example: full CNN pipeline on a tiny 4x4 image, convolution, ReLU, max pool, flatten, fully connected parameters"
      ],
      "order": 13,
-     "source": "pp. 27-30"
+     "source": "pp. 27-30",
+     "materialTitles": [
+      "Lab 11 - Constructing a Convolutional Neural Network"
+     ]
     },
     {
      "id": "ai-3203-t14",
@@ -731,7 +817,10 @@
       "Max pooling vs average pooling comparison"
      ],
      "order": 14,
-     "source": "pp. 30-32"
+     "source": "pp. 30-32",
+     "materialTitles": [
+      "Lab 11 - Constructing a Convolutional Neural Network"
+     ]
     },
     {
      "id": "ai-3203-t15",
@@ -744,7 +833,10 @@
       "Worked example with ReLU output"
      ],
      "order": 15,
-     "source": "p. 32"
+     "source": "p. 32",
+     "materialTitles": [
+      "Lab 11 - Constructing a Convolutional Neural Network"
+     ]
     },
     {
      "id": "ai-3203-t16",
@@ -767,7 +859,10 @@
       "Bidirectional RNN, and Transformers replacing RNNs for many language tasks"
      ],
      "order": 16,
-     "source": "pp. 35-38"
+     "source": "pp. 35-38",
+     "materialTitles": [
+      "Lab 12 - Long Short-Term Memory (LSTM) Networks"
+     ]
     }
    ],
    "questions": [
@@ -940,280 +1035,436 @@
      "title": "Buses - Advantages and Disadvantages",
      "detail": [],
      "order": 1,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Lecture 11 - Buses and Bus Arbitration"
+     ]
     },
     {
      "id": "cs-3110-t02",
      "title": "Types of Buses",
      "detail": [],
      "order": 2,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Lecture 11 - Buses and Bus Arbitration"
+     ]
     },
     {
      "id": "cs-3110-t03",
      "title": "Addressing Modes with Examples",
      "detail": [],
      "order": 3,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t04",
      "title": "Base Plus Index Addressing",
      "detail": [],
      "order": 4,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t05",
      "title": "Base Plus Index Plus Relative (Displacement) Addressing",
      "detail": [],
      "order": 5,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t06",
      "title": "Virtual Memory with Diagram",
      "detail": [],
      "order": 6,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Lecture 10 - Virtual Memory",
+      "Computer Memory Architecture"
+     ]
     },
     {
      "id": "cs-3110-t07",
      "title": "Get Time Function (INT 21h, AH = 2Ch)",
      "detail": [],
      "order": 7,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "MS-DOS Function Calls (INT 21h)"
+     ]
     },
     {
      "id": "cs-3110-t08",
      "title": "Get Date Function (INT 21h, AH = 2Ah)",
      "detail": [],
      "order": 8,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "MS-DOS Function Calls (INT 21h)"
+     ]
     },
     {
      "id": "cs-3110-t09",
      "title": "Array Indexing",
      "detail": [],
      "order": 9,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t10",
      "title": "Conditional (Branch) Instructions",
      "detail": [],
      "order": 10,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t11",
      "title": "Macros and Procedures with Examples",
      "detail": [],
      "order": 11,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Procedures and Macros"
+     ]
     },
     {
      "id": "cs-3110-t12",
      "title": "ALU (Arithmetic Logic Unit)",
      "detail": [],
      "order": 12,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Computer Organization & 8086 Assembly Introduction"
+     ]
     },
     {
      "id": "cs-3110-t13",
      "title": "ISA and Microarchitecture",
      "detail": [],
      "order": 13,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Computer Organization & 8086 Assembly Introduction",
+      "Von Neumann and Harvard Architecture"
+     ]
     },
     {
      "id": "cs-3110-t14",
      "title": "Primary and Secondary Memory",
      "detail": [],
      "order": 14,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Computer Memory Architecture",
+      "Computer Organization & 8086 Assembly Introduction"
+     ]
     },
     {
      "id": "cs-3110-t15",
      "title": "RISC and CISC",
      "detail": [],
      "order": 15,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t16",
      "title": "Difference between Microcontroller and Microprocessor",
      "detail": [],
      "order": 16,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t17",
      "title": "IN and OUT Instructions (Parallel Port Example: MOV DX, 0378h, OUT DX, AL and IN AL, DX)",
      "detail": [],
      "order": 17,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t18",
      "title": "Instruction Types",
      "detail": [],
      "order": 18,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "Computer Organization & 8086 Assembly Introduction",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t19",
      "title": "Arrays - Exchange, Sorting, Reverse, Minimum and Maximum",
      "detail": [],
      "order": 19,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "Assembly Practice Problems",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t20",
      "title": "Signed Arithmetic",
      "detail": [],
      "order": 20,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t21",
      "title": "Pipelining",
      "detail": [],
      "order": 21,
-     "section": "Theory"
+     "section": "Theory",
+     "materialTitles": []
     },
     {
      "id": "cs-3110-t22",
      "title": "TASM and TLINK - Assembling, Linking and Executing a Program, Basic Program Structure (.MODEL SMALL, .STACK, .DATA, .CODE), Data Segment Initialization, Program Exit (AH = 4Ch) and Correcting Syntax Errors",
      "detail": [],
      "order": 22,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Computer Architecture and Assembly Language Lab Manual",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t23",
      "title": "DEBUG Utility - Tracing a Program, Register Changes, D and U Commands, Memory Dump and Disassembly",
      "detail": [],
      "order": 23,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t24",
      "title": "Data Definitions and Data Transfer - DB, DW, Variables, Constants, MOV between Registers and Memory, LEA and OFFSET, INC and DEC",
      "detail": [],
      "order": 24,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "8086 Assembly Language Programming Cheat Sheet",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t25",
      "title": "Output - Displaying a String (AH = 09h), Displaying a Single Character (AH = 02h), Newline (0Dh, 0Ah), Displaying Hello, Name, Roll No, Department and Semester",
      "detail": [],
      "order": 25,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "MS-DOS Function Calls (INT 21h)",
+      "Computer Architecture and Assembly Language Lab Manual",
+      "A Beginner's Guide to Assembly Language Using emu8086"
+     ]
     },
     {
      "id": "cs-3110-t26",
      "title": "Input - Taking a Character with Echo (AH = 01h), without Echo (AH = 07h) and Displaying the Entered Character or Digit",
      "detail": [],
      "order": 26,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "MS-DOS Function Calls (INT 21h)",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t27",
      "title": "Number Systems - Binary, Decimal and Hexadecimal Conversions, Signed and Unsigned Interpretation and Displaying Hexadecimal Constants in Decimal",
      "detail": [],
      "order": 27,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t28",
      "title": "Basic Arithmetic - Addition and Subtraction of Two and Three Numbers, Hexadecimal Addition and Subtraction, ASCII Conversion and Adjustment (AAS) and Displaying the Result",
      "detail": [],
      "order": 28,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t29",
      "title": "Multi-Byte Arithmetic - Addition using ADD and ADC, Subtraction using SUB and SBB, Carry, Borrow and Overflow Cases, 16-Bit Result and Absolute Difference using NEG",
      "detail": [],
      "order": 29,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t30",
      "title": "Multiplication and Division - MUL, DIV, Quotient and Remainder",
      "detail": [],
      "order": 30,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems",
+      "8086 Assembly Language Programming Cheat Sheet"
+     ]
     },
     {
      "id": "cs-3110-t31",
      "title": "Flags - CF, ZF, SF and OF after ADD, SUB, AND, OR, XOR and CMP, Displaying Flags using PUSHF and POP",
      "detail": [],
      "order": 31,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t32",
      "title": "Logical and Bit Manipulation - AND, OR, XOR, TEST, Masking, Setting, Clearing and Toggling Bits, Even or Odd using Logical Operation, Counting Number of 1 Bits, Power of 2 Check and Reversing Bits using Shift and Rotate",
      "detail": [],
      "order": 32,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t33",
      "title": "Conditional and Unconditional Branching - JMP, CMP with JE, JNE, JZ, JNZ, JB, JA and JNS, Greater and Smaller Number, Largest of Three Numbers, Positive, Negative or Zero",
      "detail": [],
      "order": 33,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "8086 Assembly Language Programming Cheat Sheet",
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "Assembly Practice Problems",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t34",
      "title": "Character Checking and Menu Programs - Vowel or Consonant with Input Validation and Menu-Driven Classification Programs",
      "detail": [],
      "order": 34,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Assembly Practice Problems",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t35",
      "title": "Loops - LOOP and CX, Printing A to Z and a to z, Numbers 1 to 10, Next 15 ASCII Characters, Sum of First N Numbers and Factorial",
      "detail": [],
      "order": 35,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t36",
      "title": "Procedures and Stack - CALL and RET, Addition, Subtraction and Input Procedures, PUSH and POP",
      "detail": [],
      "order": 36,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "8086 Procedures and Macros",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t37",
      "title": "Arrays and Addressing in Code - Array Indexing using SI, Immediate, Register, Direct, Register Indirect, Based, Indexed and Based-Indexed Addressing, Processing a 3x3 Matrix",
      "detail": [],
      "order": 37,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "A Beginner's Guide to Assembly Language Using emu8086",
+      "8086 Assembly Language Programming Cheat Sheet",
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t38",
      "title": "Array Operations - Largest, Smallest, Minimum, Maximum, Sum, Count Even and Odd Numbers, Exchange, Reverse and Bubble Sort",
      "detail": [],
      "order": 38,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Assembly Practice Problems",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     },
     {
      "id": "cs-3110-t39",
      "title": "String Handling - Length of a $-Terminated String, Counting Vowels and Consonants, Comparing Two Strings and First Mismatch Position, String Instructions MOVSB, CMPSB and SCASB using SI, DI and Direction Flag (CLD and STD)",
      "detail": [],
      "order": 39,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "Computer Architecture and Assembly Language Lab Manual",
+      "Assembly Practice Problems"
+     ]
     },
     {
      "id": "cs-3110-t40",
      "title": "DOS Date and Time Programs - Displaying Day of the Week using Get Date Function and Printing a String Character by Character with Delay using Get Time Function",
      "detail": [],
      "order": 40,
-     "section": "Coding (8086 Assembly)"
+     "section": "Coding (8086 Assembly)",
+     "materialTitles": [
+      "MS-DOS Function Calls (INT 21h)",
+      "Computer Architecture and Assembly Language Lab Manual"
+     ]
     }
    ],
    "questions": [
@@ -1387,7 +1638,8 @@
      "detail": [
       "Statistics, variable, data, data set, datum, random variable, population, sample, descriptive vs inferential statistics"
      ],
-     "order": 1
+     "order": 1,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t02",
@@ -1395,7 +1647,8 @@
      "detail": [
       "Qualitative, quantitative, discrete, continuous"
      ],
-     "order": 2
+     "order": 2,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t03",
@@ -1403,7 +1656,8 @@
      "detail": [
       "Random, systematic, stratified, cluster, and non-probability methods (convenience, voluntary response, purposive, snowball)"
      ],
-     "order": 3
+     "order": 3,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t04",
@@ -1411,7 +1665,8 @@
      "detail": [
       "Categorical and grouped, range, class width, class limits, class boundaries, midpoint, tally, cumulative frequency, relative frequency"
      ],
-     "order": 4
+     "order": 4,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t05",
@@ -1419,7 +1674,8 @@
      "detail": [
       "Histogram, frequency polygon, ogive, bar graph, Pareto chart, pie chart (degrees and percent)"
      ],
-     "order": 5
+     "order": 5,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t06",
@@ -1427,7 +1683,8 @@
      "detail": [
       "Mean, median, mode, modal class, midrange, for ungrouped and grouped data"
      ],
-     "order": 6
+     "order": 6,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t07",
@@ -1435,7 +1692,8 @@
      "detail": [
       "Range, variance and standard deviation for population, sample and grouped data, correct symbols s and sigma"
      ],
-     "order": 7
+     "order": 7,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t08",
@@ -1443,7 +1701,8 @@
      "detail": [
       "Sample space, outcome, event, classical, empirical and subjective probability, complement rule, union and intersection"
      ],
-     "order": 8
+     "order": 8,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t09",
@@ -1451,7 +1710,8 @@
      "detail": [
       "Mutually exclusive and not mutually exclusive events, P(A or B)"
      ],
-     "order": 9
+     "order": 9,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t10",
@@ -1459,7 +1719,8 @@
      "detail": [
       "Independent and dependent events, conditional probability P(B|A), with and without replacement, at least one, tree diagrams and the counting rule"
      ],
-     "order": 10
+     "order": 10,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t11",
@@ -1467,7 +1728,8 @@
      "detail": [
       "Permutations, combinations, factorials, repetition allowed and not allowed"
      ],
-     "order": 11
+     "order": 11,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t12",
@@ -1475,7 +1737,8 @@
      "detail": [
       "Committee, defective items and card selection problems"
      ],
-     "order": 12
+     "order": 12,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t13",
@@ -1483,13 +1746,15 @@
      "detail": [
       "Two requirements, checking a distribution, constructing a distribution"
      ],
-     "order": 13
+     "order": 13,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t14",
      "title": "Mean, variance and standard deviation of a probability distribution, table method",
      "detail": [],
-     "order": 14
+     "order": 14,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t15",
@@ -1497,7 +1762,8 @@
      "detail": [
       "Formula, n, x, p, q, exactly, at least, at most, fewer than, flipping the success"
      ],
-     "order": 15
+     "order": 15,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t16",
@@ -1505,7 +1771,11 @@
      "detail": [
       "Properties, skewed distributions, standard normal distribution, Table E areas to the left, right, between and in two tails"
      ],
-     "order": 16
+     "order": 16,
+     "materialTitles": [
+      "Cumulative Standard Normal Distribution Z-Table",
+      "Standard Normal Distribution Z Table"
+     ]
     },
     {
      "id": "ns-3012-t17",
@@ -1513,7 +1783,8 @@
      "detail": [
       "Null and alternative hypotheses, claim, Type I and Type II errors, level of significance, critical value and critical region, left, right and two tailed tests"
      ],
-     "order": 17
+     "order": 17,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t18",
@@ -1521,7 +1792,11 @@
      "detail": [
       "Five steps, test value, decision and summary wording"
      ],
-     "order": 18
+     "order": 18,
+     "materialTitles": [
+      "Cumulative Standard Normal Distribution Z-Table",
+      "Standard Normal Distribution Z Table"
+     ]
     },
     {
      "id": "ns-3012-t19",
@@ -1529,7 +1804,10 @@
      "detail": [
       "When to use it, properties of the t distribution, degrees of freedom, Table F critical values, five steps"
      ],
-     "order": 19
+     "order": 19,
+     "materialTitles": [
+      "Student t-Distribution Table"
+     ]
     },
     {
      "id": "ns-3012-t20",
@@ -1537,7 +1815,8 @@
      "detail": [
       "Scatter plot, Pearson correlation coefficient r, direction and strength, positive, negative and no linear relationship"
      ],
-     "order": 20
+     "order": 20,
+     "materialTitles": []
     },
     {
      "id": "ns-3012-t21",
@@ -1545,7 +1824,8 @@
      "detail": [
       "Regression line y' = a + bx, formulas for a and b, prediction using the line"
      ],
-     "order": 21
+     "order": 21,
+     "materialTitles": []
     }
    ],
    "questions": [
@@ -1722,7 +2002,10 @@
       "Example: all humans are mortal, Plato is a human, therefore Plato is mortal"
      ],
      "order": 1,
-     "source": "slide 5"
+     "source": "slide 5",
+     "materialTitles": [
+      "Lecture 1 - Introduction to Logic and Critical Thinking"
+     ]
     },
     {
      "id": "ss-3012-t02",
@@ -1733,7 +2016,10 @@
       "Example: ad claim that everyone is buying a product, popularity does not prove quality"
      ],
      "order": 2,
-     "source": "slide 6"
+     "source": "slide 6",
+     "materialTitles": [
+      "Lecture 1 - Introduction to Logic and Critical Thinking"
+     ]
     },
     {
      "id": "ss-3012-t03",
@@ -1744,7 +2030,10 @@
       "Example: all birds have wings, a sparrow is a bird, therefore a sparrow has wings"
      ],
      "order": 3,
-     "source": "slide 7"
+     "source": "slide 7",
+     "materialTitles": [
+      "Lecture 1 - Introduction to Logic and Critical Thinking"
+     ]
     },
     {
      "id": "ss-3012-t04",
@@ -1758,7 +2047,10 @@
       "Everyday life: decision-making and avoiding manipulation"
      ],
      "order": 4,
-     "source": "slide 8"
+     "source": "slide 8",
+     "materialTitles": [
+      "Lecture 1 - Introduction to Logic and Critical Thinking"
+     ]
     },
     {
      "id": "ss-3012-t05",
@@ -1770,7 +2062,10 @@
       "Bad reasoning example: all cats are animals, all dogs are animals, therefore cats are dogs"
      ],
      "order": 5,
-     "source": "slide 9"
+     "source": "slide 9",
+     "materialTitles": [
+      "Lecture 1 - Introduction to Logic and Critical Thinking"
+     ]
     },
     {
      "id": "ss-3012-t06",
@@ -1782,7 +2077,10 @@
       "Prior knowledge questions (slide 1): ID card conclusion, educated Ali conclusion, wet ground and rain conclusion"
      ],
      "order": 6,
-     "source": "slides 10-12"
+     "source": "slides 10-12",
+     "materialTitles": [
+      "Lecture 1 - Introduction to Logic and Critical Thinking"
+     ]
     },
     {
      "id": "ss-3012-t07",
@@ -1793,7 +2091,10 @@
       "A false sentence is still a statement, for example the Moon is made of cheese"
      ],
      "order": 7,
-     "source": "slide 3"
+     "source": "slide 3",
+     "materialTitles": [
+      "Lecture 2 - Basic Logical Concepts"
+     ]
     },
     {
      "id": "ss-3012-t08",
@@ -1803,7 +2104,10 @@
       "Two different sentences can express the same proposition, for example in English and Spanish"
      ],
      "order": 8,
-     "source": "slide 4"
+     "source": "slide 4",
+     "materialTitles": [
+      "Lecture 2 - Basic Logical Concepts"
+     ]
     },
     {
      "id": "ss-3012-t09",
@@ -1813,7 +2117,10 @@
       "Structure: premises as evidence or reasons, conclusion as the claim supported"
      ],
      "order": 9,
-     "source": "slide 5"
+     "source": "slide 5",
+     "materialTitles": [
+      "Lecture 2 - Basic Logical Concepts"
+     ]
     },
     {
      "id": "ss-3012-t10",
@@ -1825,7 +2132,10 @@
       "Examples: birds and wings, sun rising tomorrow, white swans, black cats"
      ],
      "order": 10,
-     "source": "slides 6-8"
+     "source": "slides 6-8",
+     "materialTitles": [
+      "Lecture 2 - Basic Logical Concepts"
+     ]
     },
     {
      "id": "ss-3012-t11",
@@ -1836,7 +2146,10 @@
       "Validity is about structure, not truth"
      ],
      "order": 11,
-     "source": "slide 9"
+     "source": "slide 9",
+     "materialTitles": [
+      "Lecture 2 - Basic Logical Concepts"
+     ]
     },
     {
      "id": "ss-3012-t12",
@@ -1846,7 +2159,10 @@
       "Class activity (slide 11): judge four arguments as valid, sound or neither"
      ],
      "order": 12,
-     "source": "slide 10"
+     "source": "slide 10",
+     "materialTitles": [
+      "Lecture 2 - Basic Logical Concepts"
+     ]
     },
     {
      "id": "ss-3012-t13",
@@ -1859,7 +2175,10 @@
       "Assignment (slide 15): create one deductive and one inductive argument, judge valid, sound or cogent"
      ],
      "order": 13,
-     "source": "slides 12-13"
+     "source": "slides 12-13",
+     "materialTitles": [
+      "Lecture 3 - Analyzing Arguments"
+     ]
     },
     {
      "id": "ss-3012-t14",
@@ -1875,7 +2194,10 @@
       "Examples: match canceled because of rain, ban plastic bags"
      ],
      "order": 14,
-     "source": "slides 3-6"
+     "source": "slides 3-6",
+     "materialTitles": [
+      "Lecture 3 - Analyzing Arguments"
+     ]
     },
     {
      "id": "ss-3012-t15",
@@ -1886,7 +2208,10 @@
       "Method: ask what must be assumed for the conclusion to follow, make it explicit, then evaluate"
      ],
      "order": 15,
-     "source": "slide 7"
+     "source": "slide 7",
+     "materialTitles": [
+      "Lecture 3 - Analyzing Arguments"
+     ]
     },
     {
      "id": "ss-3012-t16",
@@ -1898,7 +2223,10 @@
       "Abduction example: fever and cough, best explanation is flu infection"
      ],
      "order": 16,
-     "source": "slides 8-9"
+     "source": "slides 8-9",
+     "materialTitles": [
+      "Lecture 3 - Analyzing Arguments"
+     ]
     },
     {
      "id": "ss-3012-t17",
@@ -1912,7 +2240,10 @@
       "Conjunctive arguments: Not (A and B), A is true, therefore B is false, Lahore and Karachi example"
      ],
      "order": 17,
-     "source": "slides 10-13"
+     "source": "slides 10-13",
+     "materialTitles": [
+      "Lecture 3 - Analyzing Arguments"
+     ]
     },
     {
      "id": "ss-3012-t18",
@@ -1926,7 +2257,10 @@
       "Activity and assignment (slides 19-20): mark premises (P) and conclusion (C) in given statements"
      ],
      "order": 18,
-     "source": "slides 14-18"
+     "source": "slides 14-18",
+     "materialTitles": [
+      "Lecture 3 - Analyzing Arguments"
+     ]
     },
     {
      "id": "ss-3012-t19",
@@ -1939,7 +2273,10 @@
       "Informal fallacies are common in daily life, advertisements and political speeches"
      ],
      "order": 19,
-     "source": "slides 3, 4 and 8"
+     "source": "slides 3, 4 and 8",
+     "materialTitles": [
+      "Lecture 4 - Logical Fallacies and Errors in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t20",
@@ -1951,7 +2288,10 @@
       "Valid form for comparison: Modus Ponens, rain and wet ground"
      ],
      "order": 20,
-     "source": "slides 5-7"
+     "source": "slides 5-7",
+     "materialTitles": [
+      "Lecture 4 - Logical Fallacies and Errors in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t21",
@@ -1969,7 +2309,10 @@
       "Assignment (slide 14): one-page reflection on an advertisement or political statement using an informal fallacy"
      ],
      "order": 21,
-     "source": "slides 9-12"
+     "source": "slides 9-12",
+     "materialTitles": [
+      "Lecture 4 - Logical Fallacies and Errors in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t22",
@@ -1981,7 +2324,10 @@
       "Causes: limited attention, emotions, past experiences, social pressure, desire to be right"
      ],
      "order": 22,
-     "source": "slides 3-5"
+     "source": "slides 3-5",
+     "materialTitles": [
+      "Lecture 5 - Avoiding Cognitive Biases in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t23",
@@ -1995,7 +2341,10 @@
       "For each bias: definition, example and how to avoid it"
      ],
      "order": 23,
-     "source": "slides 6-10"
+     "source": "slides 6-10",
+     "materialTitles": [
+      "Lecture 5 - Avoiding Cognitive Biases in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t24",
@@ -2007,7 +2356,10 @@
       "Believing fake news or rumors"
      ],
      "order": 24,
-     "source": "slide 11"
+     "source": "slide 11",
+     "materialTitles": [
+      "Lecture 5 - Avoiding Cognitive Biases in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t25",
@@ -2023,7 +2375,10 @@
       "Classroom activities (slide 16): bias spotting game, think again exercise, real-life reflection"
      ],
      "order": 25,
-     "source": "slides 12-15"
+     "source": "slides 12-15",
+     "materialTitles": [
+      "Lecture 5 - Avoiding Cognitive Biases in Reasoning"
+     ]
     },
     {
      "id": "ss-3012-t26",
@@ -2035,7 +2390,10 @@
       "Real-life examples: submit soon, take medicine regularly, finish the report quickly"
      ],
      "order": 26,
-     "source": "slides 3-4"
+     "source": "slides 3-4",
+     "materialTitles": [
+      "Lecture 6 - Language and Logic"
+     ]
     },
     {
      "id": "ss-3012-t27",
@@ -2046,7 +2404,10 @@
       "Syntactic ambiguity: sentence structure creates confusion, man with the telescope example"
      ],
      "order": 27,
-     "source": "slides 5-6"
+     "source": "slides 5-6",
+     "materialTitles": [
+      "Lecture 6 - Language and Logic"
+     ]
     },
     {
      "id": "ss-3012-t28",
@@ -2057,7 +2418,10 @@
       "Difference from ambiguity: vague words have unclear boundaries, ambiguous words have multiple meanings"
      ],
      "order": 28,
-     "source": "slide 7"
+     "source": "slide 7",
+     "materialTitles": [
+      "Lecture 6 - Language and Logic"
+     ]
     },
     {
      "id": "ss-3012-t29",
@@ -2072,7 +2436,10 @@
       "Appeal to Authority: famous person used instead of real evidence, celebrity medicine example"
      ],
      "order": 29,
-     "source": "slides 8-10"
+     "source": "slides 8-10",
+     "materialTitles": [
+      "Lecture 6 - Language and Logic"
+     ]
     }
    ],
    "questions": [
@@ -2248,7 +2615,8 @@
       "The 30 values list, and choosing and ranking your top five values with reasons"
      ],
      "order": 1,
-     "source": "slides 12-15"
+     "source": "slides 12-15",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t02",
@@ -2261,7 +2629,8 @@
       "Why ethics matters professionally, ethics creates trust"
      ],
      "order": 2,
-     "source": "slides 10-11 and 16-21"
+     "source": "slides 10-11 and 16-21",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t03",
@@ -2273,7 +2642,8 @@
       "Case study: The Colleague, loyalty vs honesty"
      ],
      "order": 3,
-     "source": "slides 25-32"
+     "source": "slides 25-32",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t04",
@@ -2285,7 +2655,8 @@
       "Confidentiality case study: hospital patient data"
      ],
      "order": 4,
-     "source": "slides 33-36"
+     "source": "slides 33-36",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t05",
@@ -2299,7 +2670,8 @@
       "Quiz 1 cases: supplier gift and impartiality, manager asking to hide negative information in a report"
      ],
      "order": 5,
-     "source": "slides 23, 37-41 and 58-60"
+     "source": "slides 23, 37-41 and 58-60",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t06",
@@ -2310,7 +2682,8 @@
       "Journey through ethical thought: Plato, Aristotle, Aquinas, Kant, Bentham, Mill, Hobbes and Rawls, with each thinker's main contribution"
      ],
      "order": 6,
-     "source": "slides 43-50"
+     "source": "slides 43-50",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t07",
@@ -2320,7 +2693,8 @@
       "Reason guiding actions, becoming a good person, not only following rules"
      ],
      "order": 7,
-     "source": "slides 51-53"
+     "source": "slides 51-53",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t08",
@@ -2332,7 +2706,8 @@
       "Case study: speaking up about harm to customers, courage, honesty and wise action"
      ],
      "order": 8,
-     "source": "slides 54-57"
+     "source": "slides 54-57",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t09",
@@ -2343,7 +2718,8 @@
       "Protecting life, telling the truth and avoiding harm"
      ],
      "order": 9,
-     "source": "slides 61-63"
+     "source": "slides 61-63",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t10",
@@ -2355,7 +2731,8 @@
       "Examples: cheating in an exam, lost wallet, falsifying a report"
      ],
      "order": 10,
-     "source": "slides 64-67"
+     "source": "slides 64-67",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t11",
@@ -2366,7 +2743,8 @@
       "Example: staff lounge vs repairing dangerous laboratory equipment"
      ],
      "order": 11,
-     "source": "slides 68-70"
+     "source": "slides 68-70",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t12",
@@ -2376,7 +2754,8 @@
       "Profitable but unethical decisions"
      ],
      "order": 12,
-     "source": "slides 71-73"
+     "source": "slides 71-73",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t13",
@@ -2387,7 +2766,8 @@
       "Ethical egoism is not the same as doing whatever you want"
      ],
      "order": 13,
-     "source": "slides 74-76"
+     "source": "slides 74-76",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t14",
@@ -2398,7 +2778,8 @@
       "Fair and transparent selection, favouritism example"
      ],
      "order": 14,
-     "source": "slides 77-79"
+     "source": "slides 77-79",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t15",
@@ -2410,7 +2791,8 @@
       "Promotion to a friend case: egoism, justice and violated professional standards"
      ],
      "order": 15,
-     "source": "slides 80-85"
+     "source": "slides 80-85",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t16",
@@ -2422,7 +2804,8 @@
       "Class reflection: sharing a colleague's private conversation in a WhatsApp group"
      ],
      "order": 16,
-     "source": "slides 86-91"
+     "source": "slides 86-91",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t17",
@@ -2434,7 +2817,8 @@
       "Class reflection: sharing a customer's phone number without consent"
      ],
      "order": 17,
-     "source": "slides 92-97"
+     "source": "slides 92-97",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t18",
@@ -2446,7 +2830,8 @@
       "Class reflection: guessing a colleague's password and accessing email"
      ],
      "order": 18,
-     "source": "slides 98-103"
+     "source": "slides 98-103",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t19",
@@ -2459,7 +2844,8 @@
       "Class reflection: phishing email asking to confirm a password"
      ],
      "order": 19,
-     "source": "slides 104-109"
+     "source": "slides 104-109",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t20",
@@ -2471,7 +2857,8 @@
       "Class reflection: false travel expense claim"
      ],
      "order": 20,
-     "source": "slides 110-115"
+     "source": "slides 110-115",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t21",
@@ -2483,7 +2870,8 @@
       "Class reflection: one licensed copy installed on 20 computers"
      ],
      "order": 21,
-     "source": "slides 116-121"
+     "source": "slides 116-121",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t22",
@@ -2495,7 +2883,8 @@
       "Class reflection: product quality problem, profits vs customers"
      ],
      "order": 22,
-     "source": "slides 122-127"
+     "source": "slides 122-127",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t23",
@@ -2507,7 +2896,8 @@
       "Class reflection: false information about a competitor's product"
      ],
      "order": 23,
-     "source": "slides 128-133"
+     "source": "slides 128-133",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t24",
@@ -2519,7 +2909,8 @@
       "Class reflection: unverified corruption allegation on social media"
      ],
      "order": 24,
-     "source": "slides 134-139"
+     "source": "slides 134-139",
+     "materialTitles": []
     },
     {
      "id": "ss-3014-t25",
@@ -2532,7 +2923,8 @@
       "Final class reflection: promotion offered in exchange for confidential company information"
      ],
      "order": 25,
-     "source": "slides 140-146"
+     "source": "slides 140-146",
+     "materialTitles": []
     }
    ],
    "questions": [

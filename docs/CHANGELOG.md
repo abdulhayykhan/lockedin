@@ -38,6 +38,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Finals Prep topic material curated by hand (2026-12-19): each topic now links only the files checked for that topic, with no keyword matching. The Machine Learning Practical Lab Manual and the Complex Computing Problem file stay in the course material list but appear under no topic.
+
 - Finals Prep copy simplified (2026-12-19): the assessment line now reads "12 questions." and the Finals Prep page, dashboard card, and pack subtitle no longer call out the degree, semester, or how the pack was prepared.
 
 - Website copy is English only (2026-12-18): admin dashboard labels, helper text, empty states, and confirmations were translated from Roman Urdu to clear English, with a regression test scanning website pages and scripts.
