@@ -1,0 +1,2698 @@
+{
+ "packId": "duet-bsai-5-finals",
+ "version": 1,
+ "title": "Finals Prep",
+ "subtitle": "BSAI semester 5 finals, 28 December 2026 to 9 January 2027. Topics in order, shared material, and a short assessment for every course. Tick topics as you finish them.",
+ "uniId": "dawood-uet",
+ "degree": "BSAI",
+ "semester": 5,
+ "courses": [
+  {
+   "code": "AI-3202",
+   "title": "Machine Learning",
+   "note": "Topics in order from the class notes. ROC AUC, PCA and standalone K-Fold Cross-Validation were marked excluded from the finals in the notes.",
+   "provisional": false,
+   "topics": [
+    {
+     "id": "ai-3202-t01",
+     "title": "Types of Machine Learning",
+     "detail": [
+      "Definition of ML",
+      "Supervised, unsupervised and reinforcement learning",
+      "Algorithms and applications of each type"
+     ],
+     "order": 1,
+     "source": "p. 1"
+    },
+    {
+     "id": "ai-3202-t02",
+     "title": "Concept Learning",
+     "detail": [
+      "EnjoySport example and hypothesis representation (?, specific value, empty set)",
+      "Counting instances and hypotheses: syntactic vs semantic",
+      "General-to-specific ordering",
+      "Consistency and version space",
+      "List-Then-Eliminate algorithm",
+      "Candidate Elimination algorithm: S and G boundaries",
+      "Candidate Elimination worked example (Size, Color, Shape)",
+      "Advantages, disadvantages and applications"
+     ],
+     "order": 2,
+     "source": "pp. 2-4, worked example pp. 9-11"
+    },
+    {
+     "id": "ai-3202-t03",
+     "title": "Data Preprocessing",
+     "detail": [
+      "Why feature scaling is needed, and where it is not needed",
+      "Standardization (Standard Scaler)",
+      "Normalization (Min-Max Scaler)",
+      "Missing values in categorical data: drop row, mode, classifier prediction, clustering",
+      "Missing values in numerical data: mean, median, mode"
+     ],
+     "order": 3,
+     "source": "pp. 4-6"
+    },
+    {
+     "id": "ai-3202-t04",
+     "title": "Encoding Techniques",
+     "detail": [
+      "Nominal vs ordinal variables",
+      "One-Hot Encoding and dummy variable trap",
+      "One-Hot Encoding with many categories (top N plus Other)",
+      "Mean Encoding / Target Encoding and target leakage",
+      "Label Encoding",
+      "Target-Guided Ordinal Encoding"
+     ],
+     "order": 4,
+     "source": "pp. 6-9"
+    },
+    {
+     "id": "ai-3202-t05",
+     "title": "Linear Regression and Gradient Descent",
+     "detail": [
+      "Model form, hypothesis, intercept and slope",
+      "Error and MSE cost function",
+      "Gradient Descent update rule and partial derivatives",
+      "Convex cost function, local vs global minima",
+      "Learning rate effects",
+      "Optimizers: SGD, Momentum, RMSprop, Adam, Mini-Batch GD"
+     ],
+     "order": 5,
+     "source": "pp. 11-13"
+    },
+    {
+     "id": "ai-3202-t06",
+     "title": "Regression Metrics, Overfitting and Underfitting",
+     "detail": [
+      "R-squared and how to read it",
+      "Adjusted R-squared and its properties",
+      "House price example with irrelevant features",
+      "Overfitting vs underfitting",
+      "Bias, variance and generalized model",
+      "Train vs test accuracy comparison"
+     ],
+     "order": 6,
+     "source": "pp. 13-16"
+    },
+    {
+     "id": "ai-3202-t07",
+     "title": "Regularization: Ridge and Lasso",
+     "detail": [
+      "Why regularization is needed",
+      "Ridge Regression (L2)",
+      "Lasso Regression (L1) and feature selection",
+      "Choosing lambda with Cross-Validation and Grid Search",
+      "Effect of lambda too small vs too large"
+     ],
+     "order": 7,
+     "source": "pp. 16-18"
+    },
+    {
+     "id": "ai-3202-t08",
+     "title": "Logistic Regression",
+     "detail": [
+      "Why linear regression fails for classification",
+      "Sigmoid function",
+      "Why MSE cost is not reused",
+      "Log Loss / Cross-Entropy cost",
+      "Gradient Descent for Logistic Regression"
+     ],
+     "order": 8,
+     "source": "pp. 18-21"
+    },
+    {
+     "id": "ai-3202-t09",
+     "title": "Classification Performance Metrics",
+     "detail": [
+      "Confusion matrix: TP, TN, FP, FN",
+      "Accuracy, Precision, Recall",
+      "Imbalanced datasets and misleading accuracy",
+      "Precision vs Recall: spam vs medical diagnosis",
+      "F-score, F1, F0.5, F2"
+     ],
+     "order": 9,
+     "source": "pp. 21-23"
+    },
+    {
+     "id": "ai-3202-t10",
+     "title": "Naive Bayes Classifier",
+     "detail": [
+      "Probability basics, conditional and joint probability",
+      "Bayes Theorem derivation",
+      "Prior, likelihood, evidence, posterior",
+      "Naive independence assumption",
+      "Class scores, decision rule and normalization",
+      "Algorithm steps",
+      "Play Tennis worked example"
+     ],
+     "order": 10,
+     "source": "pp. 23-26"
+    },
+    {
+     "id": "ai-3202-t11",
+     "title": "K-Nearest Neighbours, KNN",
+     "detail": [
+      "Lazy learner, classification and regression use",
+      "Algorithm steps",
+      "Euclidean and Manhattan distance",
+      "Choosing K: small K vs large K, odd K, Grid Search CV",
+      "Time complexity and dataset size limits"
+     ],
+     "order": 11,
+     "source": "pp. 26-28"
+    },
+    {
+     "id": "ai-3202-t12",
+     "title": "Decision Tree Classifier and ID3",
+     "detail": [
+      "Tree structure: root, internal node, branch, leaf",
+      "Pure vs impure split",
+      "Entropy",
+      "Gini Index / Gini Impurity",
+      "Information Gain",
+      "ID3 algorithm steps",
+      "Play Tennis complete example",
+      "Numerical features and threshold splits",
+      "Overfitting in decision trees and its controls"
+     ],
+     "order": 12,
+     "source": "pp. 28-33, complete example pp. 37-40"
+    },
+    {
+     "id": "ai-3202-t13",
+     "title": "Decision Tree Regressor",
+     "detail": [
+      "Why entropy, Gini and Information Gain cannot be used",
+      "Variance and Variance Reduction",
+      "Salary worked example with Experience and Gap",
+      "Leaf prediction as mean value",
+      "Fully grown tree and overfitting"
+     ],
+     "order": 13,
+     "source": "pp. 33-36"
+    },
+    {
+     "id": "ai-3202-t14",
+     "title": "Pruning in Decision Trees",
+     "detail": [
+      "Why pruning is needed",
+      "Pre-pruning",
+      "Post-pruning",
+      "Choosing max_depth with Grid Search CV"
+     ],
+     "order": 14,
+     "source": "pp. 36-37"
+    },
+    {
+     "id": "ai-3202-t15",
+     "title": "Ensemble Techniques and Bagging",
+     "detail": [
+      "Bagging vs Boosting",
+      "Bootstrap sampling and aggregation",
+      "Majority vote for classification, average for regression",
+      "Why bagging reduces variance",
+      "Number of models"
+     ],
+     "order": 15,
+     "source": "pp. 41-42"
+    },
+    {
+     "id": "ai-3202-t16",
+     "title": "Random Forest",
+     "detail": [
+      "Problem with a single decision tree",
+      "Bootstrap rows plus random feature sampling",
+      "Number of trees, n_estimators",
+      "Why it reduces variance",
+      "Time complexity and parallel training",
+      "Effect of outliers: Decision Tree vs Random Forest",
+      "When Random Forest is preferred"
+     ],
+     "order": 16,
+     "source": "pp. 42-45"
+    },
+    {
+     "id": "ai-3202-t17",
+     "title": "Boosting and AdaBoost",
+     "detail": [
+      "Sequential weak learners",
+      "Decision stump",
+      "AdaBoost algorithm: sample weights, total error, performance alpha",
+      "Weight update, normalization and bins",
+      "Drawing the new dataset with random numbers",
+      "AdaBoost Classifier: weighted vote",
+      "AdaBoost Regressor",
+      "Normalization and outlier influence in AdaBoost"
+     ],
+     "order": 17,
+     "source": "pp. 45-50"
+    },
+    {
+     "id": "ai-3202-t18",
+     "title": "Support Vector Machine, SVM",
+     "detail": [
+      "Hyperplane, marginal planes, support vectors, margin",
+      "Hard margin vs soft margin",
+      "Vector magnitude, dot product, unit vector",
+      "Equation of the hyperplane",
+      "Classification rule",
+      "Margin width, 2 / ||w||",
+      "Hard-margin cost function"
+     ],
+     "order": 18,
+     "source": "pp. 50-52"
+    },
+    {
+     "id": "ai-3202-t19",
+     "title": "Soft Margin SVM, SVR and Kernels",
+     "detail": [
+      "Slack variable and soft-margin cost",
+      "Hyperparameter C: large vs small",
+      "SVM Regressor (SVR) and epsilon tube",
+      "Hard-margin and soft-margin SVR",
+      "SVM Classifier vs SVM Regressor",
+      "Why kernels are needed",
+      "Polynomial, RBF, Sigmoid and Linear kernels",
+      "Choosing a kernel"
+     ],
+     "order": 19,
+     "source": "pp. 53-55"
+    },
+    {
+     "id": "ai-3202-t20",
+     "title": "Clustering: K-Means and Hierarchical",
+     "detail": [
+      "K-Means algorithm steps",
+      "Choosing K: WCSS and elbow method",
+      "Random initialization trap and K-Means++",
+      "Hierarchical Clustering: agglomerative vs divisive",
+      "Dendrogram and cutting it into clusters",
+      "K-Means vs Hierarchical Clustering",
+      "Cosine similarity"
+     ],
+     "order": 20,
+     "source": "pp. 55-57"
+    },
+    {
+     "id": "ai-3202-t21",
+     "title": "DBSCAN and Silhouette Score",
+     "detail": [
+      "Epsilon and min_points",
+      "Core, border and noise points",
+      "How DBSCAN expands clusters",
+      "Strengths and weak points",
+      "K-Means vs Hierarchical vs DBSCAN",
+      "Silhouette Score: a(i), b(i), s(i) and interpretation"
+     ],
+     "order": 21,
+     "source": "pp. 58-60"
+    },
+    {
+     "id": "ai-3202-t22",
+     "title": "Reinforcement Learning, Markov Models and HMM",
+     "detail": [
+      "RL elements: agent, environment, action, state, reward, policy",
+      "Initial and transition probabilities",
+      "Markov property, Markov Model and Markov Chain",
+      "Weather example and sequence probability",
+      "Hidden Markov Model: hidden vs observable states",
+      "Initial, transition and emission probabilities",
+      "Ice-cream problem and joint probability P(O, Q)",
+      "Most likely hidden sequence",
+      "Viterbi algorithm",
+      "HMM applications: POS tagging and sensors"
+     ],
+     "order": 22,
+     "source": "pp. 62-66"
+    }
+   ],
+   "questions": [
+    {
+     "id": "ai-3202-q01",
+     "question": "In Candidate Elimination, what do the S and G boundaries represent?",
+     "options": [
+      "Most specific and most general consistent hypotheses",
+      "Training and test sets",
+      "Slope and intercept",
+      "Support vectors and margin"
+     ],
+     "answerIndex": 0,
+     "explanation": "S is the most specific boundary and G is the most general boundary of the version space.",
+     "topic": "Concept Learning"
+    },
+    {
+     "id": "ai-3202-q02",
+     "question": "Which scaling method transforms values to have mean 0 and standard deviation 1?",
+     "options": [
+      "Min-Max Normalization",
+      "Standardization",
+      "Label Encoding",
+      "One-Hot Encoding"
+     ],
+     "answerIndex": 1,
+     "explanation": "Standardization, or Standard Scaler, centers data at mean 0 with unit variance.",
+     "topic": "Data Preprocessing"
+    },
+    {
+     "id": "ai-3202-q03",
+     "question": "What problem can One-Hot Encoding create when all dummy columns are kept?",
+     "options": [
+      "Target leakage",
+      "Vanishing gradient",
+      "Dummy variable trap",
+      "Overfitting only"
+     ],
+     "answerIndex": 2,
+     "explanation": "Keeping all dummies creates perfect collinearity, called the dummy variable trap.",
+     "topic": "Encoding Techniques"
+    },
+    {
+     "id": "ai-3202-q04",
+     "question": "In linear regression, what does a very large learning rate in gradient descent typically cause?",
+     "options": [
+      "Faster guaranteed convergence",
+      "No change in weights",
+      "Zero cost instantly",
+      "Overshooting and possible divergence"
+     ],
+     "answerIndex": 3,
+     "explanation": "Too large a step overshoots the minimum and can diverge.",
+     "topic": "Linear Regression and Gradient Descent"
+    },
+    {
+     "id": "ai-3202-q05",
+     "question": "Adjusted R-squared differs from R-squared because it:",
+     "options": [
+      "Always increases with any feature",
+      "Penalizes adding irrelevant features",
+      "Measures classification accuracy",
+      "Ignores number of features"
+     ],
+     "answerIndex": 1,
+     "explanation": "Adjusted R-squared penalizes extra features that do not improve the model.",
+     "topic": "Regression Metrics, Overfitting and Underfitting"
+    },
+    {
+     "id": "ai-3202-q06",
+     "question": "Which regularization can drive some coefficients exactly to zero, doing feature selection?",
+     "options": [
+      "Ridge (L2)",
+      "Dropout",
+      "Bagging",
+      "Lasso (L1)"
+     ],
+     "answerIndex": 3,
+     "explanation": "Lasso uses L1 penalty and can set coefficients to zero.",
+     "topic": "Regularization: Ridge and Lasso"
+    },
+    {
+     "id": "ai-3202-q07",
+     "question": "Why is log loss preferred over MSE for logistic regression?",
+     "options": [
+      "MSE gives a non-convex cost with sigmoid",
+      "MSE is too fast",
+      "Log loss ignores probabilities",
+      "Sigmoid output is unbounded"
+     ],
+     "answerIndex": 0,
+     "explanation": "MSE with sigmoid is non-convex, while log loss is convex for logistic regression.",
+     "topic": "Logistic Regression"
+    },
+    {
+     "id": "ai-3202-q08",
+     "question": "For medical diagnosis where missing a disease is costly, which metric should be prioritized?",
+     "options": [
+      "Precision",
+      "Accuracy only",
+      "Recall",
+      "Specificity only"
+     ],
+     "answerIndex": 2,
+     "explanation": "Recall reduces false negatives, which matter most when missing disease is costly.",
+     "topic": "Classification Performance Metrics"
+    },
+    {
+     "id": "ai-3202-q09",
+     "question": "The naive assumption in Naive Bayes is that features are:",
+     "options": [
+      "Perfectly correlated",
+      "Always numerical",
+      "Identically distributed",
+      "Conditionally independent given the class"
+     ],
+     "answerIndex": 3,
+     "explanation": "Naive Bayes assumes conditional independence of features given the class.",
+     "topic": "Naive Bayes Classifier"
+    },
+    {
+     "id": "ai-3202-q10",
+     "question": "In ID3, the attribute chosen for a split is the one with:",
+     "options": [
+      "Highest Information Gain",
+      "Lowest entropy of the whole dataset",
+      "Largest number of values always",
+      "Smallest Gini of leaves only"
+     ],
+     "answerIndex": 0,
+     "explanation": "ID3 selects the attribute with maximum Information Gain.",
+     "topic": "Decision Tree Classifier and ID3"
+    },
+    {
+     "id": "ai-3202-q11",
+     "question": "Random Forest reduces variance mainly by:",
+     "options": [
+      "Using one deep tree",
+      "Sequentially reweighting errors",
+      "Bootstrap rows plus random feature sampling across many trees",
+      "Maximizing margin"
+     ],
+     "answerIndex": 2,
+     "explanation": "Bagging plus random features decorrelates trees and reduces variance.",
+     "topic": "Random Forest"
+    },
+    {
+     "id": "ai-3202-q12",
+     "question": "In soft margin SVM, a very large C means:",
+     "options": [
+      "More margin violations allowed",
+      "Strong penalty for violations, narrower margin focus",
+      "Less penalty for violations",
+      "Kernel is removed"
+     ],
+     "answerIndex": 1,
+     "explanation": "Large C heavily penalizes slack violations.",
+     "topic": "Soft Margin SVM, SVR and Kernels"
+    }
+   ]
+  },
+  {
+   "code": "AI-3203",
+   "title": "Artificial Neural Networks and Deep Learning",
+   "note": "Topics in order from the class notes.",
+   "provisional": false,
+   "topics": [
+    {
+     "id": "ai-3203-t01",
+     "title": "Basics of ANN",
+     "detail": [
+      "Four main components: neurons, layers, connections/links, activation functions",
+      "Single neuron computation: weighted sum plus bias, then activation",
+      "Student result example: hours studied vs attendance, weight importance",
+      "Network structure diagram: input, hidden and output layers",
+      "Fully connected network",
+      "Training parameters: weights and biases, one bias per neuron",
+      "Error, single output form"
+     ],
+     "order": 1,
+     "source": "p. 1"
+    },
+    {
+     "id": "ai-3203-t02",
+     "title": "Activation Functions",
+     "detail": [
+      "Linear / Identity: no non-linearity, layers collapse to one linear function",
+      "Binary Step Function: hard limit, derivative zero, unusable for gradient based learning",
+      "Sigmoid (Logistic / Log-Sigmoid): formula, range (0,1), vanishing gradient problem",
+      "Tanh (Bipolar Sigmoid): formula, range (-1,1), zero centered, vanishing gradient at extremes",
+      "ReLU: formula, cheap derivative, dying ReLU problem",
+      "Leaky ReLU: small slope for negative inputs, fixes dying ReLU",
+      "Softmax: output layer, multi-class classification, probability distribution summing to 1",
+      "Worked examples: Sigmoid for [-1, 0, 1], ReLU for [-2, 0, 2], Softmax for [1, 2, 3]"
+     ],
+     "order": 2,
+     "source": "pp. 2-4"
+    },
+    {
+     "id": "ai-3203-t03",
+     "title": "Loss Functions",
+     "detail": [
+      "Purpose of a loss function, desired output d vs predicted output o",
+      "General loss function, per sample with N outputs",
+      "Regression losses: MAE / L1 Loss, robust to outliers",
+      "MSE / L2 Loss, sensitive to large errors and outliers",
+      "Huber Loss: MSE for small errors, MAE for large errors, threshold delta",
+      "Worked example: MSE and MAE for actual [10, 20, 30], predicted [12, 18, 33]",
+      "Binary Cross Entropy Loss (Log Loss): binary classification, probability output",
+      "Categorical Cross Entropy Loss: multi-class, softmax output, one-hot target",
+      "Hinge Loss: SVMs, margin, labels -1 and +1, raw output not probability",
+      "Kullback-Leibler (KL) Divergence: comparing two probability distributions, use in VAEs"
+     ],
+     "order": 3,
+     "source": "pp. 4-5 and pp. 9-10"
+    },
+    {
+     "id": "ai-3203-t04",
+     "title": "McCulloch-Pitts Neuron, Perceptron, SLP and MLP",
+     "detail": [
+      "McCulloch-Pitts Neuron (1943): binary inputs, threshold, firing condition",
+      "Threshold value definition",
+      "Limitation of M-P neuron: fixed weights, no learning",
+      "Example network structure: net input of each hidden neuron",
+      "Perceptron (Rosenblatt): improvement over M-P neuron, weight update, error correction rule",
+      "Perceptron as linear classifier: decision boundary, hyperplane",
+      "Perceptron Training Algorithm: initialize, feed input, activation, error, update weights and bias",
+      "Learning rate eta and epoch",
+      "Worked example: perceptron weight update, one update makes prediction correct",
+      "Worked example: perceptron learning the AND gate, all 4 input patterns",
+      "Logic gates and linear separability: AND, OR, NAND solvable by SLP, XOR needs MLP",
+      "Single-Layer Perceptron (SLP): no hidden layers, step activation, linearly separable only",
+      "Multi-Layer Perceptron (MLP): hidden layers, non-linear activations, solves XOR, trained with backpropagation"
+     ],
+     "order": 4,
+     "source": "pp. 5-9 and pp. 10-12"
+    },
+    {
+     "id": "ai-3203-t05",
+     "title": "Backpropagation and Forward Pass",
+     "detail": [
+      "Definition: supervised learning algorithm, error propagated backward to update weights",
+      "Basic cycle: forward pass, error, backward pass, weight update",
+      "Forward pass formulas: weighted sum net, neuron output, sigmoid output",
+      "Error calculation formula at the output layer only, E = 1/2 (t - y) squared",
+      "Weight and bias update formulas with learning rate and local error term delta",
+      "Delta different at output vs hidden layers",
+      "Worked example: forward pass through a 2-2-1 network, hidden outputs, final output and error"
+     ],
+     "order": 5,
+     "source": "pp. 12-14"
+    },
+    {
+     "id": "ai-3203-t06",
+     "title": "Types of Learning",
+     "detail": [
+      "Three paradigms: supervised, unsupervised, reinforcement",
+      "Supervised learning: labelled data, input-output pairs, classification and regression tasks",
+      "Classification and regression under supervised learning, algorithms and applications",
+      "Limitations of supervised learning: labelled data, training time, memory, complexity",
+      "Unsupervised learning: unlabelled data, clustering and association tasks",
+      "Clustering: partitional, hierarchical, overlapping/soft clustering, K-means, EM, HCA",
+      "Association: market basket analysis",
+      "Self-organizing learning: no teacher, Kohonen self-organizing maps, not the same as RL",
+      "Reinforcement Learning (RL): agent, environment, trial and error, rewards and punishments",
+      "RL goal: policy maximizing total cumulative reward, Markov Decision Process (MDP)",
+      "RL loop and applications"
+     ],
+     "order": 6,
+     "source": "pp. 14-17"
+    },
+    {
+     "id": "ai-3203-t07",
+     "title": "Regularization",
+     "detail": [
+      "Core problem in deep learning: perform well on training and test data",
+      "Overfitting, underfitting and good fit",
+      "Regularization definition: reduces overfitting, improves generalization",
+      "Dropout: randomly deactivates nodes in training, co-dependence, test time scaling, inverted dropout",
+      "Dataset Augmentation: synthetic data, rotate, flip, crop, scale, add noise",
+      "Early Stopping: stop where validation error is lowest",
+      "Weight Penalties L1 and L2: formulas, lambda, L2 shrinks weights, L1 drives weights to zero"
+     ],
+     "order": 7,
+     "source": "pp. 17-18"
+    },
+    {
+     "id": "ai-3203-t08",
+     "title": "Prediction: Regression and Classification",
+     "detail": [
+      "Prediction definition, regression vs classification under supervised learning",
+      "Regression workflow: historical data, cleaning, feature selection, model, prediction, evaluation",
+      "Types of regression: linear (simple and multiple), polynomial, Ridge, Lasso",
+      "Decision tree regression, random forest regression, Support Vector Regression (SVR) and epsilon tube",
+      "Types of classification: binary, multiclass, multi-label",
+      "Classification workflow: training dataset, feature extraction, algorithm, training, prediction, evaluation"
+     ],
+     "order": 8,
+     "source": "pp. 18-19"
+    },
+    {
+     "id": "ai-3203-t09",
+     "title": "Evaluation Metrics",
+     "detail": [
+      "Difference between loss functions and evaluation metrics",
+      "Regression metrics list and classification metrics list, notation",
+      "MAE, MSE and RMSE: formulas, units, outlier sensitivity",
+      "R-squared: coefficient of determination, formula, reading 1, 0 and negative values",
+      "Confusion matrix: TP, TN, FP, FN",
+      "Accuracy, Precision, Recall and F1-Score formulas",
+      "Accuracy misleading on imbalanced data",
+      "Precision vs recall: spam filter vs disease detection"
+     ],
+     "order": 9,
+     "source": "pp. 20-21"
+    },
+    {
+     "id": "ai-3203-t10",
+     "title": "Feature Scaling",
+     "detail": [
+      "Definition and why it is needed: performance, faster convergence, dominance, distance, optimization",
+      "When it is done: distance based, gradient descent based and regularized models",
+      "Not needed for tree based algorithms: decision trees, random forest, XGBoost",
+      "Techniques list: Min-Max Normalization, Standardization, Robust Scaling, Maximum Absolute Scaling",
+      "Min-Max Normalization: formula, range [0,1], custom range [a,b], marks example",
+      "Min-Max advantages and disadvantages: outlier sensitivity",
+      "Standardization (Z-Score): mean 0, standard deviation 1, formula, marks example",
+      "Standardization advantages and disadvantages"
+     ],
+     "order": 10,
+     "source": "pp. 21-23"
+    },
+    {
+     "id": "ai-3203-t11",
+     "title": "Feature Selection, Dimensionality Reduction and PCA",
+     "detail": [
+      "Feature Selection definition, benefits, and when it is important",
+      "Dimensionality Reduction definition and why reduce dimensions",
+      "Curse of dimensionality, overfitting, training time, storage, redundant features, visualization",
+      "Student features example: best subset depends on the task",
+      "Feature Selection vs Feature Extraction comparison",
+      "Feature Selection methods: Filter, Wrapper and Embedded, with examples of each",
+      "Feature Extraction: new smaller feature set, BMI example",
+      "Extraction methods: PCA, LDA, t-SNE, autoencoders",
+      "Principal Component Analysis (PCA): principal components, maximum variance, PC1 and PC2",
+      "PCA steps: standardize, covariance matrix, eigenvalues and eigenvectors, sort, select top k, project",
+      "Variance explained formula and worked example: eigenvalues 6, 3, 1, keeping 90 percent variance",
+      "Choosing k: cumulative variance 90-95 percent, scree plot elbow",
+      "Limitations of PCA"
+     ],
+     "order": 11,
+     "source": "pp. 23-24 and pp. 32-35"
+    },
+    {
+     "id": "ai-3203-t12",
+     "title": "Edge Detection and Kernel Operation",
+     "detail": [
+      "Edge detection definition: sharp changes in pixel intensity, shape and structure",
+      "Types of edges by direction: vertical, horizontal, diagonal, Gx and Gy kernels",
+      "Kernel operation: place 3x3 kernel, multiply element by element, sum, slide with stride 1",
+      "Output size with no padding, padding keeps original size",
+      "Edge detection operators: Sobel, Prewitt, Laplacian",
+      "Sobel operator: Gx and Gy kernels, center weight 2, noise smoothing",
+      "Gradient magnitude and direction formulas, edge pixel threshold",
+      "Sobel process steps",
+      "Prewitt operator: equal weights, less noise suppression",
+      "Laplacian operator: second derivative, one kernel, no direction, noise sensitivity, Gaussian blur",
+      "Worked example on the same image patch with Sobel, Prewitt and Laplacian",
+      "Link to deep learning: CNN kernels are learned weights, early layers learn edge like kernels"
+     ],
+     "order": 12,
+     "source": "pp. 24-27"
+    },
+    {
+     "id": "ai-3203-t13",
+     "title": "Convolutional Neural Network, CNN",
+     "detail": [
+      "What is CNN: image processing, classification, object detection, computer vision",
+      "Multiple layers, no fixed number of layers, learned filters vs manually designed edge filters",
+      "Why CNN instead of a plain fully connected network for images: parameter count example",
+      "Local connectivity and parameter sharing",
+      "Traditional Edge Detection vs CNN comparison",
+      "Important CNN kernel concepts: kernel, stride, padding, feature map, filters, activation",
+      "How a kernel works (convolution), cross-correlation with no kernel flip",
+      "Output size formulas for convolution and pooling",
+      "Same padding vs valid padding, stride effect on output size",
+      "Kernel numerical example: Prewitt X kernel output 80, Sobel output 120 on the same patch",
+      "Multi-channel input: RGB kernel depth, one feature map per filter, K filters",
+      "Parameters in a conv layer formula and example: 448 parameters",
+      "Main layers of a CNN in order",
+      "Job of each layer: input, convolutional, ReLU, pooling, flatten, fully connected, output",
+      "Worked example: full CNN pipeline on a tiny 4x4 image, convolution, ReLU, max pool, flatten, fully connected parameters"
+     ],
+     "order": 13,
+     "source": "pp. 27-30"
+    },
+    {
+     "id": "ai-3203-t14",
+     "title": "Pooling",
+     "detail": [
+      "Pooling window and output size formula, stride 1 vs stride 2",
+      "Max pooling worked example, stride 2 and stride 1 with overlapping windows",
+      "Average pooling worked example, stride 2",
+      "Max pooling vs average pooling comparison"
+     ],
+     "order": 14,
+     "source": "pp. 30-32"
+    },
+    {
+     "id": "ai-3203-t15",
+     "title": "Fully Connected (FC) Layers",
+     "detail": [
+      "Roles of the three CNN parts: convolutional, pooling and fully connected layers",
+      "FC layer computation: z = Wx + b, output = f(z)",
+      "ReLU in hidden FC layers, softmax in the last layer",
+      "Parameters of an FC layer formula",
+      "Worked example with ReLU output"
+     ],
+     "order": 15,
+     "source": "p. 32"
+    },
+    {
+     "id": "ai-3203-t16",
+     "title": "Recurrent Neural Networks, RNN",
+     "detail": [
+      "What is an RNN: sequential data, order matters, memory through hidden state",
+      "Feedforward network vs RNN, parameter sharing across time steps",
+      "Representation: folded vs unrolled through time",
+      "Notation: input, hidden state, output, Whx, Whh and Why weights",
+      "RNN equations for hidden state and output, tanh and output activation choices",
+      "Scalar worked example over two time steps, memory of the first input",
+      "Parameter count formula and example: 42 parameters, independent of sequence length",
+      "Types of RNN by input/output: one-to-one, one-to-many, many-to-one, many-to-many same and different length, with examples",
+      "Training with Backpropagation Through Time (BPTT)",
+      "Vanishing gradient and exploding gradient problems",
+      "Gradient clipping and truncated BPTT",
+      "Limitations: weak long-range memory, sequential processing, slow training",
+      "LSTM: cell state with forget, input and output gates",
+      "GRU: update and reset gates, faster than LSTM",
+      "Bidirectional RNN, and Transformers replacing RNNs for many language tasks"
+     ],
+     "order": 16,
+     "source": "pp. 35-38"
+    }
+   ],
+   "questions": [
+    {
+     "id": "ai-3203-q01",
+     "question": "What is the output range of the sigmoid activation function?",
+     "options": [
+      "[0, 1] exclusive ends (0,1)",
+      "(-1, 1)",
+      "(-infinity, infinity)",
+      "[0, infinity)"
+     ],
+     "answerIndex": 0,
+     "explanation": "Sigmoid maps inputs to values between 0 and 1.",
+     "topic": "Activation Functions"
+    },
+    {
+     "id": "ai-3203-q02",
+     "question": "Which activation suffers from the dying ReLU problem?",
+     "options": [
+      "Tanh",
+      "ReLU",
+      "Softmax",
+      "Sigmoid"
+     ],
+     "answerIndex": 1,
+     "explanation": "ReLU units can become inactive for negative inputs and stop learning.",
+     "topic": "Activation Functions"
+    },
+    {
+     "id": "ai-3203-q03",
+     "question": "Which loss is robust to outliers because it grows linearly for large errors?",
+     "options": [
+      "MSE",
+      "Binary Cross Entropy",
+      "MAE",
+      "Hinge Loss"
+     ],
+     "answerIndex": 2,
+     "explanation": "MAE penalizes large errors linearly, so it is less sensitive to outliers than MSE.",
+     "topic": "Loss Functions"
+    },
+    {
+     "id": "ai-3203-q04",
+     "question": "Why can a single-layer perceptron not solve XOR?",
+     "options": [
+      "XOR has too many inputs",
+      "Perceptron has no bias",
+      "XOR needs regression",
+      "XOR is not linearly separable"
+     ],
+     "answerIndex": 3,
+     "explanation": "XOR cannot be separated by a single straight decision boundary.",
+     "topic": "McCulloch-Pitts Neuron, Perceptron, SLP and MLP"
+    },
+    {
+     "id": "ai-3203-q05",
+     "question": "In backpropagation, the error is propagated backward to:",
+     "options": [
+      "Change the input data",
+      "Update weights and biases",
+      "Remove hidden layers",
+      "Increase the learning rate"
+     ],
+     "answerIndex": 1,
+     "explanation": "Backpropagation computes gradients to update weights and biases.",
+     "topic": "Backpropagation and Forward Pass"
+    },
+    {
+     "id": "ai-3203-q06",
+     "question": "Dropout helps regularization by:",
+     "options": [
+      "Adding more layers",
+      "Increasing learning rate",
+      "Removing the loss function",
+      "Randomly deactivating nodes during training"
+     ],
+     "answerIndex": 3,
+     "explanation": "Dropout prevents co-dependence by randomly deactivating nodes in training.",
+     "topic": "Regularization"
+    },
+    {
+     "id": "ai-3203-q07",
+     "question": "Feature scaling is generally not needed for:",
+     "options": [
+      "Decision trees and random forest",
+      "KNN",
+      "Gradient descent models",
+      "Regularized models"
+     ],
+     "answerIndex": 0,
+     "explanation": "Tree based models split on thresholds and do not need scaling.",
+     "topic": "Feature Scaling"
+    },
+    {
+     "id": "ai-3203-q08",
+     "question": "In PCA, principal components are ordered by:",
+     "options": [
+      "Alphabetical order",
+      "Smallest eigenvalue first",
+      "Maximum variance explained",
+      "Number of features"
+     ],
+     "answerIndex": 2,
+     "explanation": "PC1 captures maximum variance, followed by PC2 and so on.",
+     "topic": "Feature Selection, Dimensionality Reduction and PCA"
+    },
+    {
+     "id": "ai-3203-q09",
+     "question": "What does a CNN kernel do during convolution?",
+     "options": [
+      "Sorts pixels",
+      "Removes channels",
+      "Applies softmax",
+      "Slides over input, multiplies element by element and sums"
+     ],
+     "answerIndex": 3,
+     "explanation": "Convolution is element-wise multiplication and summation as the kernel slides.",
+     "topic": "Convolutional Neural Network, CNN"
+    },
+    {
+     "id": "ai-3203-q10",
+     "question": "Max pooling over a window returns:",
+     "options": [
+      "The maximum value",
+      "The average value",
+      "The sum",
+      "The minimum value"
+     ],
+     "answerIndex": 0,
+     "explanation": "Max pooling keeps the largest value in each window.",
+     "topic": "Pooling"
+    },
+    {
+     "id": "ai-3203-q11",
+     "question": "In an RNN, memory of previous inputs is carried by:",
+     "options": [
+      "The output layer only",
+      "The loss function",
+      "The hidden state",
+      "Padding"
+     ],
+     "answerIndex": 2,
+     "explanation": "The hidden state carries information across time steps.",
+     "topic": "Recurrent Neural Networks, RNN"
+    },
+    {
+     "id": "ai-3203-q12",
+     "question": "Which RNN variant uses forget, input and output gates with a cell state?",
+     "options": [
+      "GRU",
+      "LSTM",
+      "Perceptron",
+      "CNN"
+     ],
+     "answerIndex": 1,
+     "explanation": "LSTM uses a cell state controlled by forget, input and output gates.",
+     "topic": "Recurrent Neural Networks, RNN"
+    }
+   ]
+  },
+  {
+   "code": "CS-3110",
+   "title": "Computer Organization and Assembly Language",
+   "note": "Theory topics first, then 8086 assembly coding topics in basics to advanced order. For coding topics, write the program once instead of only reading it.",
+   "provisional": false,
+   "topics": [
+    {
+     "id": "cs-3110-t01",
+     "title": "Buses - Advantages and Disadvantages",
+     "detail": [],
+     "order": 1,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t02",
+     "title": "Types of Buses",
+     "detail": [],
+     "order": 2,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t03",
+     "title": "Addressing Modes with Examples",
+     "detail": [],
+     "order": 3,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t04",
+     "title": "Base Plus Index Addressing",
+     "detail": [],
+     "order": 4,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t05",
+     "title": "Base Plus Index Plus Relative (Displacement) Addressing",
+     "detail": [],
+     "order": 5,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t06",
+     "title": "Virtual Memory with Diagram",
+     "detail": [],
+     "order": 6,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t07",
+     "title": "Get Time Function (INT 21h, AH = 2Ch)",
+     "detail": [],
+     "order": 7,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t08",
+     "title": "Get Date Function (INT 21h, AH = 2Ah)",
+     "detail": [],
+     "order": 8,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t09",
+     "title": "Array Indexing",
+     "detail": [],
+     "order": 9,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t10",
+     "title": "Conditional (Branch) Instructions",
+     "detail": [],
+     "order": 10,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t11",
+     "title": "Macros and Procedures with Examples",
+     "detail": [],
+     "order": 11,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t12",
+     "title": "ALU (Arithmetic Logic Unit)",
+     "detail": [],
+     "order": 12,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t13",
+     "title": "ISA and Microarchitecture",
+     "detail": [],
+     "order": 13,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t14",
+     "title": "Primary and Secondary Memory",
+     "detail": [],
+     "order": 14,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t15",
+     "title": "RISC and CISC",
+     "detail": [],
+     "order": 15,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t16",
+     "title": "Difference between Microcontroller and Microprocessor",
+     "detail": [],
+     "order": 16,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t17",
+     "title": "IN and OUT Instructions (Parallel Port Example: MOV DX, 0378h, OUT DX, AL and IN AL, DX)",
+     "detail": [],
+     "order": 17,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t18",
+     "title": "Instruction Types",
+     "detail": [],
+     "order": 18,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t19",
+     "title": "Arrays - Exchange, Sorting, Reverse, Minimum and Maximum",
+     "detail": [],
+     "order": 19,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t20",
+     "title": "Signed Arithmetic",
+     "detail": [],
+     "order": 20,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t21",
+     "title": "Pipelining",
+     "detail": [],
+     "order": 21,
+     "section": "Theory"
+    },
+    {
+     "id": "cs-3110-t22",
+     "title": "TASM and TLINK - Assembling, Linking and Executing a Program, Basic Program Structure (.MODEL SMALL, .STACK, .DATA, .CODE), Data Segment Initialization, Program Exit (AH = 4Ch) and Correcting Syntax Errors",
+     "detail": [],
+     "order": 22,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t23",
+     "title": "DEBUG Utility - Tracing a Program, Register Changes, D and U Commands, Memory Dump and Disassembly",
+     "detail": [],
+     "order": 23,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t24",
+     "title": "Data Definitions and Data Transfer - DB, DW, Variables, Constants, MOV between Registers and Memory, LEA and OFFSET, INC and DEC",
+     "detail": [],
+     "order": 24,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t25",
+     "title": "Output - Displaying a String (AH = 09h), Displaying a Single Character (AH = 02h), Newline (0Dh, 0Ah), Displaying Hello, Name, Roll No, Department and Semester",
+     "detail": [],
+     "order": 25,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t26",
+     "title": "Input - Taking a Character with Echo (AH = 01h), without Echo (AH = 07h) and Displaying the Entered Character or Digit",
+     "detail": [],
+     "order": 26,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t27",
+     "title": "Number Systems - Binary, Decimal and Hexadecimal Conversions, Signed and Unsigned Interpretation and Displaying Hexadecimal Constants in Decimal",
+     "detail": [],
+     "order": 27,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t28",
+     "title": "Basic Arithmetic - Addition and Subtraction of Two and Three Numbers, Hexadecimal Addition and Subtraction, ASCII Conversion and Adjustment (AAS) and Displaying the Result",
+     "detail": [],
+     "order": 28,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t29",
+     "title": "Multi-Byte Arithmetic - Addition using ADD and ADC, Subtraction using SUB and SBB, Carry, Borrow and Overflow Cases, 16-Bit Result and Absolute Difference using NEG",
+     "detail": [],
+     "order": 29,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t30",
+     "title": "Multiplication and Division - MUL, DIV, Quotient and Remainder",
+     "detail": [],
+     "order": 30,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t31",
+     "title": "Flags - CF, ZF, SF and OF after ADD, SUB, AND, OR, XOR and CMP, Displaying Flags using PUSHF and POP",
+     "detail": [],
+     "order": 31,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t32",
+     "title": "Logical and Bit Manipulation - AND, OR, XOR, TEST, Masking, Setting, Clearing and Toggling Bits, Even or Odd using Logical Operation, Counting Number of 1 Bits, Power of 2 Check and Reversing Bits using Shift and Rotate",
+     "detail": [],
+     "order": 32,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t33",
+     "title": "Conditional and Unconditional Branching - JMP, CMP with JE, JNE, JZ, JNZ, JB, JA and JNS, Greater and Smaller Number, Largest of Three Numbers, Positive, Negative or Zero",
+     "detail": [],
+     "order": 33,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t34",
+     "title": "Character Checking and Menu Programs - Vowel or Consonant with Input Validation and Menu-Driven Classification Programs",
+     "detail": [],
+     "order": 34,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t35",
+     "title": "Loops - LOOP and CX, Printing A to Z and a to z, Numbers 1 to 10, Next 15 ASCII Characters, Sum of First N Numbers and Factorial",
+     "detail": [],
+     "order": 35,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t36",
+     "title": "Procedures and Stack - CALL and RET, Addition, Subtraction and Input Procedures, PUSH and POP",
+     "detail": [],
+     "order": 36,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t37",
+     "title": "Arrays and Addressing in Code - Array Indexing using SI, Immediate, Register, Direct, Register Indirect, Based, Indexed and Based-Indexed Addressing, Processing a 3x3 Matrix",
+     "detail": [],
+     "order": 37,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t38",
+     "title": "Array Operations - Largest, Smallest, Minimum, Maximum, Sum, Count Even and Odd Numbers, Exchange, Reverse and Bubble Sort",
+     "detail": [],
+     "order": 38,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t39",
+     "title": "String Handling - Length of a $-Terminated String, Counting Vowels and Consonants, Comparing Two Strings and First Mismatch Position, String Instructions MOVSB, CMPSB and SCASB using SI, DI and Direction Flag (CLD and STD)",
+     "detail": [],
+     "order": 39,
+     "section": "Coding (8086 Assembly)"
+    },
+    {
+     "id": "cs-3110-t40",
+     "title": "DOS Date and Time Programs - Displaying Day of the Week using Get Date Function and Printing a String Character by Character with Delay using Get Time Function",
+     "detail": [],
+     "order": 40,
+     "section": "Coding (8086 Assembly)"
+    }
+   ],
+   "questions": [
+    {
+     "id": "cs-3110-q01",
+     "question": "Which DOS function gets the system time in 8086 assembly?",
+     "options": [
+      "INT 21h, AH = 2Ch",
+      "INT 21h, AH = 2Ah",
+      "INT 21h, AH = 09h",
+      "INT 21h, AH = 4Ch"
+     ],
+     "answerIndex": 0,
+     "explanation": "AH = 2Ch with INT 21h returns the system time.",
+     "topic": "Get Time Function (INT 21h, AH = 2Ch)"
+    },
+    {
+     "id": "cs-3110-q02",
+     "question": "Which DOS function gets the system date?",
+     "options": [
+      "AH = 2Ch",
+      "AH = 2Ah",
+      "AH = 01h",
+      "AH = 02h"
+     ],
+     "answerIndex": 1,
+     "explanation": "AH = 2Ah with INT 21h returns the system date.",
+     "topic": "Get Date Function (INT 21h, AH = 2Ah)"
+    },
+    {
+     "id": "cs-3110-q03",
+     "question": "RISC architectures are generally characterized by:",
+     "options": [
+      "Complex variable length instructions",
+      "No registers",
+      "Simple instructions, often fixed length",
+      "Microcode for every instruction"
+     ],
+     "answerIndex": 2,
+     "explanation": "RISC uses a small set of simple instructions.",
+     "topic": "RISC and CISC"
+    },
+    {
+     "id": "cs-3110-q04",
+     "question": "Which instruction displays a $-terminated string in DOS?",
+     "options": [
+      "AH = 02h",
+      "AH = 01h",
+      "AH = 07h",
+      "AH = 09h"
+     ],
+     "answerIndex": 3,
+     "explanation": "AH = 09h displays a string ending with $.",
+     "topic": "Output - Displaying a String (AH = 09h)"
+    },
+    {
+     "id": "cs-3110-q05",
+     "question": "AH = 01h in INT 21h does what?",
+     "options": [
+      "Exits program",
+      "Reads a character with echo",
+      "Displays a character",
+      "Gets date"
+     ],
+     "answerIndex": 1,
+     "explanation": "AH = 01h reads a character and echoes it.",
+     "topic": "Input - Taking a Character with Echo (AH = 01h)"
+    },
+    {
+     "id": "cs-3110-q06",
+     "question": "ADC is used in multi-byte addition to:",
+     "options": [
+      "Ignore carry",
+      "Subtract with borrow",
+      "Multiply bytes",
+      "Add with carry from previous byte"
+     ],
+     "answerIndex": 3,
+     "explanation": "ADC adds the carry flag into the next byte addition.",
+     "topic": "Multi-Byte Arithmetic - Addition using ADD and ADC"
+    },
+    {
+     "id": "cs-3110-q07",
+     "question": "After CMP, JE jumps when:",
+     "options": [
+      "ZF = 1, operands equal",
+      "CF = 1",
+      "SF = 1",
+      "OF = 1"
+     ],
+     "answerIndex": 0,
+     "explanation": "JE is jump if equal, taken when ZF = 1.",
+     "topic": "Conditional and Unconditional Branching"
+    },
+    {
+     "id": "cs-3110-q08",
+     "question": "The LOOP instruction decrements and checks which register?",
+     "options": [
+      "AX",
+      "BX",
+      "CX",
+      "DX"
+     ],
+     "answerIndex": 2,
+     "explanation": "LOOP decrements CX and jumps while CX is not zero.",
+     "topic": "Loops - LOOP and CX"
+    },
+    {
+     "id": "cs-3110-q09",
+     "question": "CALL and RET work together using:",
+     "options": [
+      "The data segment only",
+      "Interrupt vector",
+      "Flags only",
+      "The stack to save return address"
+     ],
+     "answerIndex": 3,
+     "explanation": "CALL pushes return address on stack, RET pops it.",
+     "topic": "Procedures and Stack - CALL and RET"
+    },
+    {
+     "id": "cs-3110-q10",
+     "question": "LEA is used to:",
+     "options": [
+      "Load effective address of a variable",
+      "Add two numbers",
+      "Compare strings",
+      "Exit program"
+     ],
+     "answerIndex": 0,
+     "explanation": "LEA loads the offset address into a register.",
+     "topic": "Data Definitions and Data Transfer - LEA and OFFSET"
+    },
+    {
+     "id": "cs-3110-q11",
+     "question": "TEST instruction is commonly used for:",
+     "options": [
+      "Division",
+      "String copy",
+      "Masking and checking bits without changing operand",
+      "Pushing flags"
+     ],
+     "answerIndex": 2,
+     "explanation": "TEST does AND for flags without storing result, useful for masking.",
+     "topic": "Logical and Bit Manipulation - TEST, Masking"
+    },
+    {
+     "id": "cs-3110-q12",
+     "question": "Pipelining improves performance by:",
+     "options": [
+      "Executing one instruction fully before fetching next",
+      "Overlapping fetch, decode and execute stages",
+      "Removing ALU",
+      "Increasing memory size only"
+     ],
+     "answerIndex": 1,
+     "explanation": "Pipelining overlaps stages of different instructions.",
+     "topic": "Pipelining"
+    }
+   ]
+  },
+  {
+   "code": "NS-3012",
+   "title": "Probability and Statistics",
+   "note": "Topics in order from the class notes, chapters 1, 2, 3, 4, 5, 6, 8 and 10.",
+   "provisional": false,
+   "topics": [
+    {
+     "id": "ns-3012-t01",
+     "title": "Basic concepts",
+     "detail": [
+      "Statistics, variable, data, data set, datum, random variable, population, sample, descriptive vs inferential statistics"
+     ],
+     "order": 1
+    },
+    {
+     "id": "ns-3012-t02",
+     "title": "Classification of variables and data",
+     "detail": [
+      "Qualitative, quantitative, discrete, continuous"
+     ],
+     "order": 2
+    },
+    {
+     "id": "ns-3012-t03",
+     "title": "Sampling methods",
+     "detail": [
+      "Random, systematic, stratified, cluster, and non-probability methods (convenience, voluntary response, purposive, snowball)"
+     ],
+     "order": 3
+    },
+    {
+     "id": "ns-3012-t04",
+     "title": "Frequency distributions",
+     "detail": [
+      "Categorical and grouped, range, class width, class limits, class boundaries, midpoint, tally, cumulative frequency, relative frequency"
+     ],
+     "order": 4
+    },
+    {
+     "id": "ns-3012-t05",
+     "title": "Graphs",
+     "detail": [
+      "Histogram, frequency polygon, ogive, bar graph, Pareto chart, pie chart (degrees and percent)"
+     ],
+     "order": 5
+    },
+    {
+     "id": "ns-3012-t06",
+     "title": "Measures of central tendency",
+     "detail": [
+      "Mean, median, mode, modal class, midrange, for ungrouped and grouped data"
+     ],
+     "order": 6
+    },
+    {
+     "id": "ns-3012-t07",
+     "title": "Measures of variation",
+     "detail": [
+      "Range, variance and standard deviation for population, sample and grouped data, correct symbols s and sigma"
+     ],
+     "order": 7
+    },
+    {
+     "id": "ns-3012-t08",
+     "title": "Probability basics",
+     "detail": [
+      "Sample space, outcome, event, classical, empirical and subjective probability, complement rule, union and intersection"
+     ],
+     "order": 8
+    },
+    {
+     "id": "ns-3012-t09",
+     "title": "Addition rules",
+     "detail": [
+      "Mutually exclusive and not mutually exclusive events, P(A or B)"
+     ],
+     "order": 9
+    },
+    {
+     "id": "ns-3012-t10",
+     "title": "Multiplication rules",
+     "detail": [
+      "Independent and dependent events, conditional probability P(B|A), with and without replacement, at least one, tree diagrams and the counting rule"
+     ],
+     "order": 10
+    },
+    {
+     "id": "ns-3012-t11",
+     "title": "Counting rules",
+     "detail": [
+      "Permutations, combinations, factorials, repetition allowed and not allowed"
+     ],
+     "order": 11
+    },
+    {
+     "id": "ns-3012-t12",
+     "title": "Probability using combinations",
+     "detail": [
+      "Committee, defective items and card selection problems"
+     ],
+     "order": 12
+    },
+    {
+     "id": "ns-3012-t13",
+     "title": "Discrete probability distributions",
+     "detail": [
+      "Two requirements, checking a distribution, constructing a distribution"
+     ],
+     "order": 13
+    },
+    {
+     "id": "ns-3012-t14",
+     "title": "Mean, variance and standard deviation of a probability distribution, table method",
+     "detail": [],
+     "order": 14
+    },
+    {
+     "id": "ns-3012-t15",
+     "title": "Binomial distribution",
+     "detail": [
+      "Formula, n, x, p, q, exactly, at least, at most, fewer than, flipping the success"
+     ],
+     "order": 15
+    },
+    {
+     "id": "ns-3012-t16",
+     "title": "Normal distribution",
+     "detail": [
+      "Properties, skewed distributions, standard normal distribution, Table E areas to the left, right, between and in two tails"
+     ],
+     "order": 16
+    },
+    {
+     "id": "ns-3012-t17",
+     "title": "Hypothesis testing basics",
+     "detail": [
+      "Null and alternative hypotheses, claim, Type I and Type II errors, level of significance, critical value and critical region, left, right and two tailed tests"
+     ],
+     "order": 17
+    },
+    {
+     "id": "ns-3012-t18",
+     "title": "z test for a mean",
+     "detail": [
+      "Five steps, test value, decision and summary wording"
+     ],
+     "order": 18
+    },
+    {
+     "id": "ns-3012-t19",
+     "title": "t test for a mean",
+     "detail": [
+      "When to use it, properties of the t distribution, degrees of freedom, Table F critical values, five steps"
+     ],
+     "order": 19
+    },
+    {
+     "id": "ns-3012-t20",
+     "title": "Correlation",
+     "detail": [
+      "Scatter plot, Pearson correlation coefficient r, direction and strength, positive, negative and no linear relationship"
+     ],
+     "order": 20
+    },
+    {
+     "id": "ns-3012-t21",
+     "title": "Regression",
+     "detail": [
+      "Regression line y' = a + bx, formulas for a and b, prediction using the line"
+     ],
+     "order": 21
+    }
+   ],
+   "questions": [
+    {
+     "id": "ns-3012-q01",
+     "question": "A sample is best defined as:",
+     "options": [
+      "A subset of the population",
+      "The entire population",
+      "A single datum only",
+      "A qualitative variable"
+     ],
+     "answerIndex": 0,
+     "explanation": "A sample is a subset selected from the population.",
+     "topic": "Basic concepts"
+    },
+    {
+     "id": "ns-3012-q02",
+     "question": "Height measured in centimeters is which type of variable?",
+     "options": [
+      "Qualitative nominal",
+      "Quantitative continuous",
+      "Quantitative discrete",
+      "Categorical"
+     ],
+     "answerIndex": 1,
+     "explanation": "Height can take any value in a range, so it is continuous.",
+     "topic": "Classification of variables and data"
+    },
+    {
+     "id": "ns-3012-q03",
+     "question": "In stratified sampling, the population is first divided into:",
+     "options": [
+      "Clusters only",
+      "Convenience groups",
+      "Strata, then samples taken from each",
+      "Ordered lists only"
+     ],
+     "answerIndex": 2,
+     "explanation": "Stratified sampling divides into strata and samples from each.",
+     "topic": "Sampling methods"
+    },
+    {
+     "id": "ns-3012-q04",
+     "question": "The median is the value that:",
+     "options": [
+      "Occurs most often",
+      "Is the average of extremes",
+      "Is sum divided by count",
+      "Splits ordered data into two equal halves"
+     ],
+     "answerIndex": 3,
+     "explanation": "Median is the middle value of ordered data.",
+     "topic": "Measures of central tendency"
+    },
+    {
+     "id": "ns-3012-q05",
+     "question": "If P(A) = 0.3, then P(not A) by complement rule is:",
+     "options": [
+      "0.3",
+      "0.7",
+      "1.3",
+      "0"
+     ],
+     "answerIndex": 1,
+     "explanation": "Complement probability is 1 minus 0.3, which is 0.7.",
+     "topic": "Probability basics"
+    },
+    {
+     "id": "ns-3012-q06",
+     "question": "Events are mutually exclusive if they:",
+     "options": [
+      "Always occur together",
+      "Are independent",
+      "Have same probability",
+      "Cannot occur at the same time"
+     ],
+     "answerIndex": 3,
+     "explanation": "Mutually exclusive events cannot happen together.",
+     "topic": "Addition rules"
+    },
+    {
+     "id": "ns-3012-q07",
+     "question": "How many permutations are there of 5 items taken 2 at a time, order matters?",
+     "options": [
+      "20",
+      "10",
+      "25",
+      "120"
+     ],
+     "answerIndex": 0,
+     "explanation": "P(5,2) = 5 x 4 = 20.",
+     "topic": "Counting rules: permutations, combinations"
+    },
+    {
+     "id": "ns-3012-q08",
+     "question": "A discrete probability distribution must satisfy that probabilities sum to:",
+     "options": [
+      "0",
+      "0.5",
+      "1",
+      "n"
+     ],
+     "answerIndex": 2,
+     "explanation": "All probabilities in a distribution sum to 1.",
+     "topic": "Discrete probability distributions"
+    },
+    {
+     "id": "ns-3012-q09",
+     "question": "In binomial distribution, q equals:",
+     "options": [
+      "p",
+      "n - p",
+      "x",
+      "1 - p"
+     ],
+     "answerIndex": 3,
+     "explanation": "q is probability of failure, equal to 1 - p.",
+     "topic": "Binomial distribution"
+    },
+    {
+     "id": "ns-3012-q10",
+     "question": "The standard normal distribution has mean and standard deviation:",
+     "options": [
+      "Mean 0, SD 1",
+      "Mean 1, SD 0",
+      "Mean 0, SD 0",
+      "Mean 100, SD 15"
+     ],
+     "answerIndex": 0,
+     "explanation": "Standard normal has mean 0 and standard deviation 1.",
+     "topic": "Normal distribution"
+    },
+    {
+     "id": "ns-3012-q11",
+     "question": "A Type I error occurs when we:",
+     "options": [
+      "Fail to reject a false null",
+      "Accept alternative always",
+      "Reject a true null hypothesis",
+      "Use wrong table"
+     ],
+     "answerIndex": 2,
+     "explanation": "Type I error is rejecting a true null hypothesis.",
+     "topic": "Hypothesis testing basics"
+    },
+    {
+     "id": "ns-3012-q12",
+     "question": "A Pearson r close to -0.9 indicates:",
+     "options": [
+      "Strong positive linear relationship",
+      "Strong negative linear relationship",
+      "No relationship",
+      "Weak positive relationship"
+     ],
+     "answerIndex": 1,
+     "explanation": "r near -1 means strong negative linear relationship.",
+     "topic": "Correlation"
+    }
+   ]
+  },
+  {
+   "code": "SS-3012",
+   "title": "Logical and Critical Thinking",
+   "note": "Topics in lecture order, Lecture 1 to Lecture 6.",
+   "provisional": false,
+   "topics": [
+    {
+     "id": "ss-3012-t01",
+     "title": "Logic",
+     "detail": [
+      "Definition: systematic study of correct reasoning",
+      "Rules to distinguish good arguments from bad arguments, reaching valid conclusions",
+      "Example: all humans are mortal, Plato is a human, therefore Plato is mortal"
+     ],
+     "order": 1,
+     "source": "slide 5"
+    },
+    {
+     "id": "ss-3012-t02",
+     "title": "Critical Thinking",
+     "detail": [
+      "Definition: disciplined process of analyzing, evaluating and synthesizing information",
+      "Goes beyond memorization, questions assumptions and tests evidence",
+      "Example: ad claim that everyone is buying a product, popularity does not prove quality"
+     ],
+     "order": 2,
+     "source": "slide 6"
+    },
+    {
+     "id": "ss-3012-t03",
+     "title": "Premise",
+     "detail": [
+      "Definition: a statement or reason that provides support for a conclusion",
+      "Every logical argument is built from premises",
+      "Example: all birds have wings, a sparrow is a bird, therefore a sparrow has wings"
+     ],
+     "order": 3,
+     "source": "slide 7"
+    },
+    {
+     "id": "ss-3012-t04",
+     "title": "Scope of Logic",
+     "detail": [
+      "Philosophy: analyzing arguments",
+      "Mathematics: proofs",
+      "Computer Science: algorithms and AI",
+      "Law: legal reasoning",
+      "Science: testing hypotheses",
+      "Everyday life: decision-making and avoiding manipulation"
+     ],
+     "order": 4,
+     "source": "slide 8"
+    },
+    {
+     "id": "ss-3012-t05",
+     "title": "Importance of Logic and Critical Thinking",
+     "detail": [
+      "Clear thinking, better decision-making, problem-solving",
+      "Resisting manipulation from media and propaganda",
+      "Growth in writing, research and communication",
+      "Bad reasoning example: all cats are animals, all dogs are animals, therefore cats are dogs"
+     ],
+     "order": 5,
+     "source": "slide 9"
+    },
+    {
+     "id": "ss-3012-t06",
+     "title": "Logical Reasoning vs Intuition",
+     "detail": [
+      "Logical reasoning: evidence-based, step-by-step, can be explained, reliable if premises are true",
+      "Intuition: based on feelings and experience, immediate, cannot always be explained, sometimes correct",
+      "Comparison table: basis, process, reliability and example",
+      "Prior knowledge questions (slide 1): ID card conclusion, educated Ali conclusion, wet ground and rain conclusion"
+     ],
+     "order": 6,
+     "source": "slides 10-12"
+    },
+    {
+     "id": "ss-3012-t07",
+     "title": "Statements",
+     "detail": [
+      "Definition: a declarative sentence that is either true or false, not both",
+      "Not statements: questions, commands and exclamations",
+      "A false sentence is still a statement, for example the Moon is made of cheese"
+     ],
+     "order": 7,
+     "source": "slide 3"
+    },
+    {
+     "id": "ss-3012-t08",
+     "title": "Propositions",
+     "detail": [
+      "Definition: the content or meaning of a statement, regardless of wording",
+      "Two different sentences can express the same proposition, for example in English and Spanish"
+     ],
+     "order": 8,
+     "source": "slide 4"
+    },
+    {
+     "id": "ss-3012-t09",
+     "title": "Arguments",
+     "detail": [
+      "Definition: a set of statements (premises) given to support another statement (the conclusion)",
+      "Structure: premises as evidence or reasons, conclusion as the claim supported"
+     ],
+     "order": 9,
+     "source": "slide 5"
+    },
+    {
+     "id": "ss-3012-t10",
+     "title": "Deductive vs Inductive Reasoning",
+     "detail": [
+      "Deduction: general to specific, true premises guarantee a true conclusion",
+      "Induction: specific observations to a general conclusion, conclusion is probable, not guaranteed",
+      "Comparison table: direction, certainty and example",
+      "Examples: birds and wings, sun rising tomorrow, white swans, black cats"
+     ],
+     "order": 10,
+     "source": "slides 6-8"
+    },
+    {
+     "id": "ss-3012-t11",
+     "title": "Validity",
+     "detail": [
+      "Definition: the conclusion logically follows from the premises, whether the premises are true or false",
+      "Valid structure with false premises: all fish can fly, salmon is a fish, therefore salmon can fly",
+      "Validity is about structure, not truth"
+     ],
+     "order": 11,
+     "source": "slide 9"
+    },
+    {
+     "id": "ss-3012-t12",
+     "title": "Soundness",
+     "detail": [
+      "Definition: valid structure plus actually true premises",
+      "Class activity (slide 11): judge four arguments as valid, sound or neither"
+     ],
+     "order": 12,
+     "source": "slide 10"
+    },
+    {
+     "id": "ss-3012-t13",
+     "title": "Cogency",
+     "detail": [
+      "Definition: an inductive argument is cogent if it is strong and its premises are true",
+      "Strong means the premises make the conclusion highly probable",
+      "Not cogent example: smoking for 50 years and living to 100 does not prove smoking is harmless",
+      "Class activity: judge four arguments as strong, cogent or neither",
+      "Assignment (slide 15): create one deductive and one inductive argument, judge valid, sound or cogent"
+     ],
+     "order": 13,
+     "source": "slides 12-13"
+    },
+    {
+     "id": "ss-3012-t14",
+     "title": "Identifying Premises and Conclusions",
+     "detail": [
+      "Purpose of analysis: find the conclusion, find the reasons, uncover hidden assumptions, judge strength or validity",
+      "Premise indicators: because, since, for, given that, as, seeing that",
+      "Conclusion indicators: therefore, thus, hence, so, consequently, it follows that, we should conclude that",
+      "Method: read the whole passage, ask what the author is trying to prove, underline candidate premises",
+      "Reconstruct the argument in standard form: premises to conclusion",
+      "Distinguish evidence and background information from premises",
+      "Test: if a sentence is removed and the main claim still stands, it may be background information",
+      "Examples: match canceled because of rain, ban plastic bags"
+     ],
+     "order": 14,
+     "source": "slides 3-6"
+    },
+    {
+     "id": "ss-3012-t15",
+     "title": "Enthymemes and Hidden Premises",
+     "detail": [
+      "Definition: an argument with an implicit (unstated) premise",
+      "Example: he is a citizen, so he can vote, hidden premise is all citizens can vote",
+      "Method: ask what must be assumed for the conclusion to follow, make it explicit, then evaluate"
+     ],
+     "order": 15,
+     "source": "slide 7"
+    },
+    {
+     "id": "ss-3012-t16",
+     "title": "Types of Arguments by Logic-Direction",
+     "detail": [
+      "Deductive arguments: general to specific, conclusion must be true if premises are true",
+      "Inductive arguments: specific observations to a general, probable conclusion, white swans example",
+      "Abductive arguments: inference to the best explanation, reasonable hypothesis without guaranteed truth",
+      "Abduction example: fever and cough, best explanation is flu infection"
+     ],
+     "order": 16,
+     "source": "slides 8-9"
+    },
+    {
+     "id": "ss-3012-t17",
+     "title": "Types of Arguments by Structure or Form",
+     "detail": [
+      "Categorical syllogism: All, Some and None statements relating categories, all cats are mammals example",
+      "Hypothetical or conditional arguments: If P then Q",
+      "Modus Ponens: If P then Q, P, therefore Q",
+      "Modus Tollens: If P then Q, not Q, therefore not P",
+      "Disjunctive arguments: Either A or B, not A, therefore B",
+      "Conjunctive arguments: Not (A and B), A is true, therefore B is false, Lahore and Karachi example"
+     ],
+     "order": 17,
+     "source": "slides 10-13"
+    },
+    {
+     "id": "ss-3012-t18",
+     "title": "Types of Arguments by Content or Aim",
+     "detail": [
+      "Causal arguments: one thing causes another, smoking causes lung cancer",
+      "Analogical arguments: arguing by similarity, car fuel and body food example",
+      "Statistical or probabilistic arguments: numbers, percentages and data, 80 percent of daily readers pass",
+      "Moral or normative arguments: right and wrong, factual premise plus moral premise, should and ought claims",
+      "Legal or precedent arguments: laws, rules and past court decisions",
+      "Activity and assignment (slides 19-20): mark premises (P) and conclusion (C) in given statements"
+     ],
+     "order": 18,
+     "source": "slides 14-18"
+    },
+    {
+     "id": "ss-3012-t19",
+     "title": "Introduction to Logical Fallacies, Formal vs Informal",
+     "detail": [
+      "Definition: an error in reasoning that makes an argument invalid or weak",
+      "Fallacies can sound convincing but fail to logically support their conclusions",
+      "Formal fallacies: errors in the structure or form of an argument, violating rules of valid inference",
+      "Informal fallacies: errors of content, context or language, unclear meanings, emotional manipulation or irrelevant information",
+      "Informal fallacies are common in daily life, advertisements and political speeches"
+     ],
+     "order": 19,
+     "source": "slides 3, 4 and 8"
+    },
+    {
+     "id": "ss-3012-t20",
+     "title": "Types of Formal Fallacies",
+     "detail": [
+      "Affirming the Consequent: If A then B, B is true, so A must be true, invalid, degree and teacher example",
+      "Denying the Antecedent: If A then B, A is false, so B is false, invalid, study and pass example",
+      "Fallacy of the Undistributed Middle: All A are C, All B are C, therefore A equals B, invalid, cats and dogs example",
+      "Valid form for comparison: Modus Ponens, rain and wet ground"
+     ],
+     "order": 20,
+     "source": "slides 5-7"
+    },
+    {
+     "id": "ss-3012-t21",
+     "title": "Types of Informal Fallacies",
+     "detail": [
+      "Ad Hominem (personal attack): attacking the person instead of the argument",
+      "Appeal to Popularity (Bandwagon): true because many people believe it, everyone cheats example",
+      "Appeal to Authority: authority figure used as proof, famous actor and medicine example",
+      "False Cause (Post Hoc): after this, therefore because of this, lucky shirt example",
+      "Straw Man: misrepresenting an argument to make it easier to attack, military spending example",
+      "Hasty Generalization: conclusion from too few examples, two cheating students example",
+      "Either-Or (False Dilemma): only two options presented when more exist",
+      "Slippery Slope: one small step claimed to lead to disastrous chain, calculators and math example",
+      "Class activity (slide 13): identify the fallacy in five given statements",
+      "Assignment (slide 14): one-page reflection on an advertisement or political statement using an informal fallacy"
+     ],
+     "order": 21,
+     "source": "slides 9-12"
+    },
+    {
+     "id": "ss-3012-t22",
+     "title": "What Cognitive Biases Are and Why They Occur",
+     "detail": [
+      "Definition: natural errors in thinking causing unreasonable or unfair judgments",
+      "Brain uses mental shortcuts to save time, which can cause poor reasoning and wrong conclusions",
+      "Example: confident speaker assumed to be smart, confidence does not equal intelligence",
+      "Causes: limited attention, emotions, past experiences, social pressure, desire to be right"
+     ],
+     "order": 22,
+     "source": "slides 3-5"
+    },
+    {
+     "id": "ss-3012-t23",
+     "title": "Common Cognitive Biases",
+     "detail": [
+      "Confirmation Bias: seeking and remembering only information that supports existing beliefs, avoid by seeking opposing evidence",
+      "Anchoring Bias: first information heavily influences later decisions, jacket price example, avoid by comparing sources",
+      "Availability Heuristic: judging likelihood by how easy examples are to remember, plane crash example, avoid by using data",
+      "Overconfidence Bias: overestimating own knowledge and accuracy, avoid by testing ideas and asking for feedback",
+      "Bandwagon Effect: believing or doing something because many people do it, avoid by thinking independently",
+      "For each bias: definition, example and how to avoid it"
+     ],
+     "order": 23,
+     "source": "slides 6-10"
+    },
+    {
+     "id": "ss-3012-t24",
+     "title": "How Cognitive Biases Affect Reasoning",
+     "detail": [
+      "Jumping to conclusions without enough evidence",
+      "Rejecting valid arguments because they do not feel right",
+      "Misjudging people or situations unfairly",
+      "Believing fake news or rumors"
+     ],
+     "order": 24,
+     "source": "slide 11"
+    },
+    {
+     "id": "ss-3012-t25",
+     "title": "Strategies to Avoid or Reduce Biases",
+     "detail": [
+      "Slow down your thinking, ask what the facts are and whether you are reacting emotionally",
+      "Ask for evidence: where is the data, what is the source, can it be verified",
+      "Challenge your own beliefs, ask could I be wrong",
+      "Listen to opposing views",
+      "Keep emotions in check, pause and breathe before deciding",
+      "Use data and statistics instead of personal stories and feelings",
+      "Practice reflection after debates and discussions",
+      "Classroom activities (slide 16): bias spotting game, think again exercise, real-life reflection"
+     ],
+     "order": 25,
+     "source": "slides 12-15"
+    },
+    {
+     "id": "ss-3012-t26",
+     "title": "The Role of Language in Reasoning",
+     "detail": [
+      "Language expresses thoughts, arguments, claims and explanations",
+      "Clear and precise language supports correct reasoning, unclear language causes faulty conclusions",
+      "Even a valid argument loses meaning if its language is unclear",
+      "Real-life examples: submit soon, take medicine regularly, finish the report quickly"
+     ],
+     "order": 26,
+     "source": "slides 3-4"
+    },
+    {
+     "id": "ss-3012-t27",
+     "title": "Ambiguity",
+     "detail": [
+      "Definition: a word, phrase or sentence has more than one meaning",
+      "Lexical ambiguity: one word with multiple meanings, bank, light and leaves examples",
+      "Syntactic ambiguity: sentence structure creates confusion, man with the telescope example"
+     ],
+     "order": 27,
+     "source": "slides 5-6"
+    },
+    {
+     "id": "ss-3012-t28",
+     "title": "Vagueness",
+     "detail": [
+      "Definition: a statement lacks clear boundaries or precise meaning",
+      "Examples: study properly, I will come later, this product is healthy, he is rich",
+      "Difference from ambiguity: vague words have unclear boundaries, ambiguous words have multiple meanings"
+     ],
+     "order": 28,
+     "source": "slide 7"
+    },
+    {
+     "id": "ss-3012-t29",
+     "title": "Rhetoric and Persuasion",
+     "detail": [
+      "Definition: the art of using language to persuade, influence or motivate others",
+      "Rhetoric can make weak arguments sound strong and manipulate emotions",
+      "Emotional Appeal (Pathos): fear, pride, anger or pity, love your country vote example",
+      "Repetition: repeating a phrase to make it feel true, best quality advertisement example",
+      "Loaded Language: words with strong positive or negative emotional meanings, tax as robbery vs contribution",
+      "Appeal to Popularity: everyone buys this brand, you should too",
+      "Appeal to Authority: famous person used instead of real evidence, celebrity medicine example"
+     ],
+     "order": 29,
+     "source": "slides 8-10"
+    }
+   ],
+   "questions": [
+    {
+     "id": "ss-3012-q01",
+     "question": "A premise is:",
+     "options": [
+      "A statement providing support for a conclusion",
+      "The conclusion of an argument",
+      "A question",
+      "An exclamation"
+     ],
+     "answerIndex": 0,
+     "explanation": "Premises are reasons given to support the conclusion.",
+     "topic": "Premise"
+    },
+    {
+     "id": "ss-3012-q02",
+     "question": "Which sentence is a statement?",
+     "options": [
+      "Close the door",
+      "The Moon is made of cheese",
+      "What time is it?",
+      "Wow!"
+     ],
+     "answerIndex": 1,
+     "explanation": "It is declarative and either true or false, even though false.",
+     "topic": "Statements"
+    },
+    {
+     "id": "ss-3012-q03",
+     "question": "Deductive reasoning moves from:",
+     "options": [
+      "Specific to general, probable conclusion",
+      "Feelings to conclusion",
+      "General to specific, guaranteed conclusion if premises true",
+      "Example to analogy only"
+     ],
+     "answerIndex": 2,
+     "explanation": "Deduction goes general to specific with guaranteed truth if premises are true.",
+     "topic": "Deductive vs Inductive Reasoning"
+    },
+    {
+     "id": "ss-3012-q04",
+     "question": "An argument is valid when:",
+     "options": [
+      "Premises are actually true",
+      "Conclusion is popular",
+      "Premises are emotional",
+      "Conclusion logically follows from premises"
+     ],
+     "answerIndex": 3,
+     "explanation": "Validity is about structure, conclusion following from premises.",
+     "topic": "Validity"
+    },
+    {
+     "id": "ss-3012-q05",
+     "question": "A sound argument is one that is:",
+     "options": [
+      "Inductive and strong",
+      "Valid with actually true premises",
+      "Valid with false premises",
+      "Cogent"
+     ],
+     "answerIndex": 1,
+     "explanation": "Soundness requires validity plus true premises.",
+     "topic": "Soundness"
+    },
+    {
+     "id": "ss-3012-q06",
+     "question": "Which word is a conclusion indicator?",
+     "options": [
+      "Because",
+      "Since",
+      "Given that",
+      "Therefore"
+     ],
+     "answerIndex": 3,
+     "explanation": "Therefore signals the conclusion.",
+     "topic": "Identifying Premises and Conclusions"
+    },
+    {
+     "id": "ss-3012-q07",
+     "question": "An enthymeme is an argument with:",
+     "options": [
+      "An implicit unstated premise",
+      "No conclusion",
+      "Only questions",
+      "False dilemma"
+     ],
+     "answerIndex": 0,
+     "explanation": "Enthymemes leave a premise unstated.",
+     "topic": "Enthymemes and Hidden Premises"
+    },
+    {
+     "id": "ss-3012-q08",
+     "question": "Modus Tollens has the form:",
+     "options": [
+      "If P then Q, P, therefore Q",
+      "Either A or B, not A, therefore B",
+      "If P then Q, not Q, therefore not P",
+      "All A are C, all B are C, therefore A is B"
+     ],
+     "answerIndex": 2,
+     "explanation": "Modus Tollens denies the consequent to deny the antecedent.",
+     "topic": "Types of Arguments by Structure or Form"
+    },
+    {
+     "id": "ss-3012-q09",
+     "question": "Affirming the Consequent is:",
+     "options": [
+      "A valid form",
+      "An informal fallacy about popularity",
+      "Same as Modus Ponens",
+      "A formal fallacy: If A then B, B, so A"
+     ],
+     "answerIndex": 3,
+     "explanation": "Inferring A from B in If A then B is invalid.",
+     "topic": "Types of Formal Fallacies"
+    },
+    {
+     "id": "ss-3012-q10",
+     "question": "Attacking the person instead of the argument is:",
+     "options": [
+      "Ad Hominem",
+      "Straw Man",
+      "False Cause",
+      "Hasty Generalization"
+     ],
+     "answerIndex": 0,
+     "explanation": "Ad Hominem attacks the person, not the argument.",
+     "topic": "Types of Informal Fallacies"
+    },
+    {
+     "id": "ss-3012-q11",
+     "question": "Seeking only information that supports existing beliefs is:",
+     "options": [
+      "Anchoring Bias",
+      "Availability Heuristic",
+      "Confirmation Bias",
+      "Overconfidence Bias"
+     ],
+     "answerIndex": 2,
+     "explanation": "Confirmation bias favors supporting evidence and ignores opposing evidence.",
+     "topic": "Common Cognitive Biases"
+    },
+    {
+     "id": "ss-3012-q12",
+     "question": "Lexical ambiguity occurs when:",
+     "options": [
+      "A statement lacks clear boundaries",
+      "A word has multiple meanings, such as bank",
+      "Language is persuasive",
+      "A phrase is repeated"
+     ],
+     "answerIndex": 1,
+     "explanation": "Lexical ambiguity is one word with multiple meanings.",
+     "topic": "Ambiguity"
+    }
+   ]
+  },
+  {
+   "code": "SS-3014",
+   "title": "Professional Ethics",
+   "note": "Provisional list from the available slides, ending at Ethics in a Globalised World. Later outline topics are not included until they are confirmed, so this list may grow.",
+   "provisional": true,
+   "topics": [
+    {
+     "id": "ss-3014-t01",
+     "title": "Basic Concepts",
+     "detail": [
+      "Values, Attitude, Ethics and Professional Responsibility, meaning of each",
+      "The 30 values list, and choosing and ranking your top five values with reasons"
+     ],
+     "order": 1,
+     "source": "slides 12-15"
+    },
+    {
+     "id": "ss-3014-t02",
+     "title": "What is Ethics",
+     "detail": [
+      "Legal vs ethical, with the minimum wage, qualified relative, customer data and exam loophole examples",
+      "Ethics and morality, definitions",
+      "Moral standards vs nonmoral standards, with examples",
+      "Ethics as principles, choices and consequences",
+      "Why ethics matters professionally, ethics creates trust"
+     ],
+     "order": 2,
+     "source": "slides 10-11 and 16-21"
+    },
+    {
+     "id": "ss-3014-t03",
+     "title": "Examining Values, Attitudes and Values in Conflict",
+     "detail": [
+      "How values affect priorities, judgement, choices and treatment of others",
+      "What stops people from doing the right thing: fear, pressure, money, relationships, career, loyalty, organisational culture, personal interests",
+      "Values in conflict: loyalty vs honesty, compassion vs accountability, confidentiality vs transparency, profit vs customer welfare, organisational loyalty vs public interest",
+      "Case study: The Colleague, loyalty vs honesty"
+     ],
+     "order": 3,
+     "source": "slides 25-32"
+    },
+    {
+     "id": "ss-3014-t04",
+     "title": "Moral Reasoning",
+     "detail": [
+      "Moral reasoning definition, opinion vs moral reasoning",
+      "Facts, values, responsibility, ethical principle, stakeholders and consequences",
+      "Moral reasoning checklist",
+      "Confidentiality case study: hospital patient data"
+     ],
+     "order": 4,
+     "source": "slides 33-36"
+    },
+    {
+     "id": "ss-3014-t05",
+     "title": "Ethical Decision-Making",
+     "detail": [
+      "Ethical decision-making definition",
+      "Six-step decision-making process: identify the issue, gather facts, identify stakeholders, identify values and responsibilities, consider options, decide, act and reflect",
+      "Case: The Qualified Relative, hiring and conflict of interest",
+      "Uber case study: personal data, security, transparency and accountability",
+      "Responsible AI Recruitment case: bias in AI screening",
+      "Quiz 1 cases: supplier gift and impartiality, manager asking to hide negative information in a report"
+     ],
+     "order": 5,
+     "source": "slides 23, 37-41 and 58-60"
+    },
+    {
+     "id": "ss-3014-t06",
+     "title": "Introduction to Ethical Theories",
+     "detail": [
+      "Why ethical theories are needed, different lenses for the same problem",
+      "Virtue, duty, consequences and justice questions",
+      "Journey through ethical thought: Plato, Aristotle, Aquinas, Kant, Bentham, Mill, Hobbes and Rawls, with each thinker's main contribution"
+     ],
+     "order": 6,
+     "source": "slides 43-50"
+    },
+    {
+     "id": "ss-3014-t07",
+     "title": "Plato",
+     "detail": [
+      "Virtue, justice and the good life",
+      "Reason guiding actions, becoming a good person, not only following rules"
+     ],
+     "order": 7,
+     "source": "slides 51-53"
+    },
+    {
+     "id": "ss-3014-t08",
+     "title": "Aristotle and Virtue Ethics",
+     "detail": [
+      "Virtue ethics, character, habits and human flourishing",
+      "Virtue developed through practice: habit and character",
+      "The Golden Mean: cowardice, courage and recklessness",
+      "Case study: speaking up about harm to customers, courage, honesty and wise action"
+     ],
+     "order": 8,
+     "source": "slides 54-57"
+    },
+    {
+     "id": "ss-3014-t09",
+     "title": "Thomas Aquinas and Natural Law",
+     "detail": [
+      "Natural Law, using reason to understand right and wrong",
+      "Reason, human well-being and moral principles",
+      "Protecting life, telling the truth and avoiding harm"
+     ],
+     "order": 9,
+     "source": "slides 61-63"
+    },
+    {
+     "id": "ss-3014-t10",
+     "title": "Immanuel Kant and Duty Ethics",
+     "detail": [
+      "Moral duty, doing the right thing because it is your duty",
+      "Universal principles, would the rule be acceptable if everyone followed it",
+      "Respect for people, dignity, not using people only as a means",
+      "Examples: cheating in an exam, lost wallet, falsifying a report"
+     ],
+     "order": 10,
+     "source": "slides 64-67"
+    },
+    {
+     "id": "ss-3014-t11",
+     "title": "Utilitarianism",
+     "detail": [
+      "Bentham and Mill, greatest overall happiness and least overall harm",
+      "Consequences, impartiality and considering everyone affected",
+      "Example: staff lounge vs repairing dangerous laboratory equipment"
+     ],
+     "order": 11,
+     "source": "slides 68-70"
+    },
+    {
+     "id": "ss-3014-t12",
+     "title": "Comparing Ethical Theories",
+     "detail": [
+      "Same decision through Utilitarianism, Kant's Duty Ethics and Aquinas's Natural Law",
+      "Profitable but unethical decisions"
+     ],
+     "order": 12,
+     "source": "slides 71-73"
+    },
+    {
+     "id": "ss-3014-t13",
+     "title": "Ethical Egoism",
+     "detail": [
+      "Acting in your own interest, especially long-term interest",
+      "Self-interest, personal benefit, long-term thinking and personal responsibility",
+      "Ethical egoism is not the same as doing whatever you want"
+     ],
+     "order": 13,
+     "source": "slides 74-76"
+    },
+    {
+     "id": "ss-3014-t14",
+     "title": "Theories of Justice",
+     "detail": [
+      "Justice, fairness, equal rights and fair opportunities",
+      "Equality vs equity vs justice",
+      "Fair and transparent selection, favouritism example"
+     ],
+     "order": 14,
+     "source": "slides 77-79"
+    },
+    {
+     "id": "ss-3014-t15",
+     "title": "Codes of Ethics",
+     "detail": [
+      "Code of Ethics definition and purpose",
+      "Professional responsibilities towards employers, colleagues, customers and society",
+      "Conflict of interest, disclosure and following proper procedure",
+      "Promotion to a friend case: egoism, justice and violated professional standards"
+     ],
+     "order": 15,
+     "source": "slides 80-85"
+    },
+    {
+     "id": "ss-3014-t16",
+     "title": "Cyber Ethics",
+     "detail": [
+      "Responsible behaviour online, honesty, respect, responsibility and fairness",
+      "Pakistan case: 73,000+ cybercrime complaints to FIA in 2024, only 1,604 formal cases, financial fraud",
+      "International case: 46 percent of US teens experienced cyberbullying",
+      "Class reflection: sharing a colleague's private conversation in a WhatsApp group"
+     ],
+     "order": 16,
+     "source": "slides 86-91"
+    },
+    {
+     "id": "ss-3014-t17",
+     "title": "Privacy",
+     "detail": [
+      "Privacy, personal information, consent, confidentiality and responsible use",
+      "Pakistan case: 2.7 million citizens' records stolen from NADRA, 2019-2023",
+      "International case: 1.2 billion euro GDPR fine on Meta",
+      "Class reflection: sharing a customer's phone number without consent"
+     ],
+     "order": 17,
+     "source": "slides 92-97"
+    },
+    {
+     "id": "ss-3014-t18",
+     "title": "Hacking",
+     "detail": [
+      "Authorised vs unauthorised access, data protection and ethical responsibility",
+      "Pakistan case: NetWalker ransomware attack on K-Electric, 3.85 million dollar demand",
+      "International case: Equifax breach, 147 million consumers exposed",
+      "Class reflection: guessing a colleague's password and accessing email"
+     ],
+     "order": 18,
+     "source": "slides 98-103"
+    },
+    {
+     "id": "ss-3014-t19",
+     "title": "Cybersecurity",
+     "detail": [
+      "Strong passwords, data protection, phishing awareness and reporting incidents",
+      "Cybersecurity as a shared responsibility",
+      "Pakistan case: BankIslami debit card cyberattack, Rs2.6 million confirmed loss",
+      "International case: average global data breach cost 4.88 million dollars, IBM 2024",
+      "Class reflection: phishing email asking to confirm a password"
+     ],
+     "order": 19,
+     "source": "slides 104-109"
+    },
+    {
+     "id": "ss-3014-t20",
+     "title": "Fraud",
+     "detail": [
+      "False information, financial dishonesty, forgery and misrepresentation",
+      "Pakistan-linked case: Abraaj Group collapse, 385 million dollars allegedly taken",
+      "Research case: typical organisation loses 5 percent of annual revenue to fraud, ACFE 2024",
+      "Class reflection: false travel expense claim"
+     ],
+     "order": 20,
+     "source": "slides 110-115"
+    },
+    {
+     "id": "ss-3014-t21",
+     "title": "Piracy and Intellectual Property",
+     "detail": [
+      "Copyright, software licensing, unauthorised distribution and plagiarism",
+      "Pakistan case: 84 percent of PC software unlicensed, 276 million dollar commercial value",
+      "International case: 37 percent of software worldwide unlicensed in 2017, 46.3 billion dollar value",
+      "Class reflection: one licensed copy installed on 20 computers"
+     ],
+     "order": 21,
+     "source": "slides 116-121"
+    },
+    {
+     "id": "ss-3014-t22",
+     "title": "Corporate Ethics",
+     "detail": [
+      "Honesty and integrity, fairness, accountability, transparency and social responsibility",
+      "Pakistan case: contaminated Isotab tablets in Lahore, 100+ heart patients died",
+      "International case: Volkswagen Dieselgate, 11 million vehicles, cheating software",
+      "Class reflection: product quality problem, profits vs customers"
+     ],
+     "order": 22,
+     "source": "slides 122-127"
+    },
+    {
+     "id": "ss-3014-t23",
+     "title": "Unfair Competition",
+     "detail": [
+      "Fair competition, false advertising, bribery, confidentiality and price fixing",
+      "Pakistan case: cement cartel, Rs6.35 billion fine on 20 cement companies",
+      "International case: 2.42 billion euro EU fine on Google",
+      "Class reflection: false information about a competitor's product"
+     ],
+     "order": 23,
+     "source": "slides 128-133"
+    },
+    {
+     "id": "ss-3014-t24",
+     "title": "Online Defamation",
+     "detail": [
+      "Truthfulness, responsibility, respect, accountability and digital footprint",
+      "Pakistan case: 1,214 NCCIA cybercrime cases in 2025 up to September, including 55 defamation cases",
+      "International case: Fox News paid 787.5 million dollars to Dominion, MIT false news study",
+      "Class reflection: unverified corruption allegation on social media"
+     ],
+     "order": 24,
+     "source": "slides 134-139"
+    },
+    {
+     "id": "ss-3014-t25",
+     "title": "Ethics in a Globalised World",
+     "detail": [
+      "Cultural respect, human rights, fair labour, environmental responsibility and ethical consistency",
+      "Pakistan case: Baldia factory fire, Ali Enterprises, 255+ workers killed",
+      "International case: Rana Plaza collapse, 1,134 people killed",
+      "Class reflection: overseas supplier with unsafe conditions and unfair pay",
+      "Final class reflection: promotion offered in exchange for confidential company information"
+     ],
+     "order": 25,
+     "source": "slides 140-146"
+    }
+   ],
+   "questions": [
+    {
+     "id": "ss-3014-q01",
+     "question": "An action can be legal but still:",
+     "options": [
+      "Unethical",
+      "Always ethical",
+      "Impossible",
+      "A moral standard"
+     ],
+     "answerIndex": 0,
+     "explanation": "Legal and ethical are different, legal actions may be unethical.",
+     "topic": "What is Ethics"
+    },
+    {
+     "id": "ss-3014-q02",
+     "question": "Values in conflict example from the course is:",
+     "options": [
+      "Speed vs cost only",
+      "Loyalty vs honesty",
+      "Height vs weight",
+      "Profit vs profit"
+     ],
+     "answerIndex": 1,
+     "explanation": "Loyalty versus honesty is a named values conflict.",
+     "topic": "Examining Values, Attitudes and Values in Conflict"
+    },
+    {
+     "id": "ss-3014-q03",
+     "question": "The first step in the six-step ethical decision-making process is to:",
+     "options": [
+      "Act immediately",
+      "Reflect only",
+      "Identify the issue",
+      "Choose stakeholders"
+     ],
+     "answerIndex": 2,
+     "explanation": "The process starts by identifying the issue.",
+     "topic": "Ethical Decision-Making"
+    },
+    {
+     "id": "ss-3014-q04",
+     "question": "Aristotle's Golden Mean places courage between:",
+     "options": [
+      "Honesty and loyalty",
+      "Duty and consequences",
+      "Equality and equity",
+      "Cowardice and recklessness"
+     ],
+     "answerIndex": 3,
+     "explanation": "Courage is the mean between cowardice and recklessness.",
+     "topic": "Aristotle and Virtue Ethics"
+    },
+    {
+     "id": "ss-3014-q05",
+     "question": "Kant's duty ethics requires that we:",
+     "options": [
+      "Maximize happiness only",
+      "Treat people with dignity, not only as a means",
+      "Follow self-interest",
+      "Avoid all rules"
+     ],
+     "answerIndex": 1,
+     "explanation": "Kant stresses respect for persons and universal duty.",
+     "topic": "Immanuel Kant and Duty Ethics"
+    },
+    {
+     "id": "ss-3014-q06",
+     "question": "Utilitarianism judges actions by:",
+     "options": [
+      "Character habits only",
+      "Natural law only",
+      "Personal benefit only",
+      "Greatest overall happiness and least harm"
+     ],
+     "answerIndex": 3,
+     "explanation": "Utilitarianism focuses on consequences for overall happiness.",
+     "topic": "Utilitarianism"
+    },
+    {
+     "id": "ss-3014-q07",
+     "question": "Ethical egoism is best described as:",
+     "options": [
+      "Acting in your own long-term interest",
+      "Doing whatever you want",
+      "Ignoring yourself",
+      "Following majority"
+     ],
+     "answerIndex": 0,
+     "explanation": "Ethical egoism stresses long-term self-interest, not impulse.",
+     "topic": "Ethical Egoism"
+    },
+    {
+     "id": "ss-3014-q08",
+     "question": "Equity compared with equality focuses on:",
+     "options": [
+      "Identical treatment always",
+      "No rules",
+      "Fairness based on needs and opportunities",
+      "Profit"
+     ],
+     "answerIndex": 2,
+     "explanation": "Equity aims at fair outcomes, not always identical treatment.",
+     "topic": "Theories of Justice"
+    },
+    {
+     "id": "ss-3014-q09",
+     "question": "Sharing a customer's phone number without consent mainly raises which issue?",
+     "options": [
+      "Piracy",
+      "Unfair competition",
+      "Defamation",
+      "Privacy"
+     ],
+     "answerIndex": 3,
+     "explanation": "Sharing personal information without consent is a privacy issue.",
+     "topic": "Privacy"
+    },
+    {
+     "id": "ss-3014-q10",
+     "question": "Guessing a colleague's password to access email is an example of:",
+     "options": [
+      "Unauthorised access, hacking",
+      "Authorised access",
+      "Corporate ethics",
+      "Fair competition"
+     ],
+     "answerIndex": 0,
+     "explanation": "Access without authorisation is hacking.",
+     "topic": "Hacking"
+    },
+    {
+     "id": "ss-3014-q11",
+     "question": "Installing one licensed copy on 20 computers raises which issue?",
+     "options": [
+      "Privacy only",
+      "Online defamation",
+      "Piracy and intellectual property",
+      "Globalised world"
+     ],
+     "answerIndex": 2,
+     "explanation": "Unauthorised copying violates licensing and copyright.",
+     "topic": "Piracy and Intellectual Property"
+    },
+    {
+     "id": "ss-3014-q12",
+     "question": "Volkswagen Dieselgate, with cheating software in 11 million vehicles, is a case of:",
+     "options": [
+      "Cyber ethics",
+      "Corporate ethics failure",
+      "Hacking by teens",
+      "Fair competition"
+     ],
+     "answerIndex": 1,
+     "explanation": "Dieselgate is presented under corporate ethics.",
+     "topic": "Corporate Ethics"
+    }
+   ]
+  }
+ ]
+}

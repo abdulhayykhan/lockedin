@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261218-11";
-import { requireAuth } from "../lib/guard.js?v=20261218-11";
-import { deadlineRowElement } from "../lib/format.js?v=20261218-11";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261218-11";
+import { apiFetch } from "../lib/api.js?v=20261219-1";
+import { requireAuth } from "../lib/guard.js?v=20261219-1";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-1";
 
 initTheme();
 bindTopbarActions();
@@ -49,6 +49,20 @@ async function init() {
         ".",
       ])
     );
+  }
+
+  if (profile.finalsPrepEligible) {
+    apiFetch("/api/finals-prep/summary").then((summary) => {
+      if (!summary?.eligible) return;
+      const card = document.getElementById("finals-card");
+      if (!card) return;
+      card.hidden = false;
+      document.getElementById("finals-card-progress").textContent =
+        `${summary.doneTopics} of ${summary.totalTopics} topics done`;
+      document.getElementById("finals-card-next").textContent = summary.nextTopic
+        ? `Next topic: ${summary.nextTopic.courseCode} - ${summary.nextTopic.topicTitle}`
+        : "Every topic is ticked. Revise with the course assessments.";
+    }).catch(() => {});
   }
 
   document.getElementById("community-info").textContent = profile.skills?.length ? "Your skills" : "";

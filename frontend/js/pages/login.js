@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261218-11";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261219-1";
 import {
   completeEmailLinkSignIn,
   getUserProfile,
@@ -6,9 +6,9 @@ import {
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261218-11";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261218-11";
-import { pendingInvitePath } from "../lib/invite.js?v=20261218-11";
+} from "../lib/auth.js?v=20261219-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-1";
+import { pendingInvitePath } from "../lib/invite.js?v=20261219-1";
 
 initTheme();
 bindTopbarActions();

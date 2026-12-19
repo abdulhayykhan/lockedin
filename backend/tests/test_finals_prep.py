@@ -1,0 +1,191 @@
+"""Finals Prep: BSAI semester 5 only, curated pack, progress, assessment."""
+
+from tests.conftest import auth
+
+
+def _user(db, uid, *, degree="BSAI", semester=5, uni="dawood-uet", role="student"):
+    db.collection("users").document(uid).set(
+        {
+            "uid": uid,
+            "email": f"{uid}@students.duet.edu.pk",
+            "uniId": uni,
+            "uniName": "Dawood University of Engineering & Technology (DUET)",
+            "name": uid.title(),
+            "degree": degree,
+            "semester": semester,
+            "sectionName": "A",
+            "sectionIds": [],
+            "courses": [],
+            "role": role,
+            "onboarded": True,
+        }
+    )
+
+
+def test_seed_pack_counts_and_provisional_ethics():
+    from app.services import finals_prep
+
+    pack = finals_prep.seed_pack()
+    counts = {c["code"]: (len(c["topics"]), len(c["questions"])) for c in pack["courses"]}
+    assert counts == {
+        "AI-3202": (22, 12),
+        "AI-3203": (16, 12),
+        "CS-3110": (40, 12),
+        "NS-3012": (21, 12),
+        "SS-3012": (29, 12),
+        "SS-3014": (25, 12),
+    }
+    ethics = next(c for c in pack["courses"] if c["code"] == "SS-3014")
+    assert ethics["provisional"] is True
+    assert "Provisional" in ethics["note"]
+    for course in pack["courses"]:
+        orders = [t["order"] for t in course["topics"]]
+        assert orders == sorted(orders)
+        for question in course["questions"]:
+            assert len(question["options"]) == 4
+            assert 0 <= question["answerIndex"] < 4
+            assert question["explanation"]
+
+
+def test_only_bsai_semester5_duet_can_open_pack(client, db):
+    _user(db, "bsai5")
+    _user(db, "bsai5c", degree="BSAI", semester=5)
+    _user(db, "bscs5", degree="BSCS", semester=5)
+    _user(db, "bscy5", degree="BSCY", semester=5)
+    _user(db, "bsai4", degree="BSAI", semester=4)
+    _user(db, "otheruni", degree="BSAI", semester=5, uni="fast-nuces")
+
+    res = client.get("/api/finals-prep", headers=auth("bsai5"))
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["totalTopics"] == 153
+    assert data["doneTopics"] == 0
+    assert data["nextTopic"]["courseCode"] == "AI-3202"
+    # Answers never ship with the pack; they come back after submitting.
+    assert all("answerIndex" not in q for c in data["courses"] for q in c["questions"])
+
+    for uid in ("bscs5", "bscy5", "bsai4", "otheruni"):
+        assert client.get("/api/finals-prep", headers=auth(uid)).status_code == 403
+        summary = client.get("/api/finals-prep/summary", headers=auth(uid))
+        assert summary.status_code == 200
+        assert summary.json() == {"eligible": False}
+
+    profile = client.get("/api/profile/me", headers=auth("bsai5")).json()["profile"]
+    assert profile["finalsPrepEligible"] is True
+    profile = client.get("/api/profile/me", headers=auth("bscs5")).json()["profile"]
+    assert profile["finalsPrepEligible"] is False
+
+
+def test_progress_is_per_student_and_persisted(client, db):
+    _user(db, "one")
+    _user(db, "two")
+    res = client.post(
+        "/api/finals-prep/topics/ai-3202-t01/toggle",
+        headers=auth("one"),
+        json={"done": True},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["doneTopics"] == 1
+
+    mine = client.get("/api/finals-prep", headers=auth("one")).json()
+    theirs = client.get("/api/finals-prep", headers=auth("two")).json()
+    assert mine["doneTopics"] == 1
+    assert theirs["doneTopics"] == 0
+    assert mine["courses"][0]["topics"][0]["done"] is True
+    assert theirs["courses"][0]["topics"][0]["done"] is False
+
+    res = client.post(
+        "/api/finals-prep/topics/ai-3202-t01/toggle",
+        headers=auth("one"),
+        json={"done": False},
+    )
+    assert res.json()["doneTopics"] == 0
+    assert client.post(
+        "/api/finals-prep/topics/nope/toggle", headers=auth("one"), json={"done": True}
+    ).status_code == 404
+
+
+def test_quiz_scoring_and_attempt_record(client, db):
+    from app.services import finals_prep
+
+    _user(db, "quizzer")
+    pack = finals_prep.seed_pack()
+    course = next(c for c in pack["courses"] if c["code"] == "AI-3202")
+    answers = [q["answerIndex"] for q in course["questions"]]
+    answers[0] = (answers[0] + 1) % 4
+    res = client.post("/api/finals-prep/quiz/AI-3202", headers=auth("quizzer"), json={"answers": answers})
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["score"] == 11 and data["total"] == 12
+    assert data["results"][0]["correct"] is False
+    assert data["results"][0]["explanation"]
+
+    view = client.get("/api/finals-prep", headers=auth("quizzer")).json()
+    attempt = view["courses"][0]["quizAttempt"]
+    assert attempt["score"] == 11 and attempt["bestScore"] == 11 and attempt["attempts"] == 1
+
+
+def test_material_links_shared_only_and_download_gate(client, db):
+    _user(db, "owner")
+    _user(db, "classmate")
+    db.collection("vaultItems").document("shared-ml").set(
+        {
+            "uid": "owner", "uniId": "dawood-uet", "courseCode": "AI-3202",
+            "title": "SVM Kernels notes", "fileName": "SVM.pdf", "kind": "file",
+            "visibility": "section", "sectionId": "BSAI-5A-AI-3202",
+            "storagePath": "tenants/dawood-uet/vault/svm.pdf", "tags": ["svm", "kernels"],
+            "summary": "Support vector machine kernels",
+        }
+    )
+    db.collection("vaultItems").document("private-ml").set(
+        {
+            "uid": "owner", "uniId": "dawood-uet", "courseCode": "AI-3202",
+            "title": "Private SVM draft", "fileName": "draft.pdf", "kind": "file",
+            "visibility": "private", "storagePath": "tenants/dawood-uet/vault/draft.pdf",
+        }
+    )
+    view = client.get("/api/finals-prep", headers=auth("classmate")).json()
+    ml = view["courses"][0]
+    assert [m["id"] for m in ml["material"]] == ["shared-ml"]
+    svm_topic = next(t for t in ml["topics"] if "Support Vector" in t["title"])
+    assert "shared-ml" in svm_topic["materialIds"]
+
+    res = client.get("/api/finals-prep/material/shared-ml/download-url", headers=auth("classmate"))
+    assert res.status_code == 200, res.text
+    assert res.json()["url"]
+    assert client.get(
+        "/api/finals-prep/material/private-ml/download-url", headers=auth("classmate")
+    ).status_code == 404
+
+    _user(db, "outsider", degree="BSCS", semester=5)
+    assert client.get(
+        "/api/finals-prep/material/shared-ml/download-url", headers=auth("outsider")
+    ).status_code == 403
+
+
+def test_admin_append_topic_and_seed_idempotent(client, db):
+    from app.services import finals_prep
+
+    _user(db, "boss", role="platform_admin")
+    _user(db, "student5")
+    assert finals_prep.ensure_pack_seeded(db)["seeded"] is True
+    assert finals_prep.ensure_pack_seeded(db)["seeded"] is False
+
+    res = client.post(
+        "/api/admin/finals-prep/topics",
+        headers=auth("boss"),
+        json={"courseCode": "SS-3014", "title": "Cyber Laws", "detail": "Added after confirmation."},
+    )
+    assert res.status_code == 200, res.text
+    # Re-seeding never wipes the appended topic.
+    assert finals_prep.ensure_pack_seeded(db)["seeded"] is False
+    view = client.get("/api/finals-prep", headers=auth("student5")).json()
+    ethics = next(c for c in view["courses"] if c["code"] == "SS-3014")
+    assert ethics["topicCount"] == 26
+    assert ethics["topics"][-1]["title"] == "Cyber Laws"
+
+    assert client.post(
+        "/api/admin/finals-prep/topics",
+        headers=auth("student5"),
+        json={"courseCode": "SS-3014", "title": "Sneaky Topic"},
+    ).status_code == 403

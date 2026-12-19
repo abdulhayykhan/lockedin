@@ -1,5 +1,5 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261218-11";
-import { createEl } from "./ui.js?v=20261218-11";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261219-1";
+import { createEl } from "./ui.js?v=20261219-1";
 
 /**
  * Guard a page: redirect signed-out users to login.html and
@@ -37,6 +37,29 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
   if (requireOnboarding && (!profile || !profile.onboarded)) {
     window.location.replace("/onboarding");
     return null;
+  }
+
+  if (profile?.finalsPrepEligible) {
+    const startGroup = document.querySelector(".app-sidebar .nav-group");
+    if (startGroup && !startGroup.querySelector("[data-finals-link]")) {
+      const link = createEl("a", {
+        className: "side-link",
+        text: "Finals Prep",
+        attrs: { href: "/finals" },
+        dataset: { finalsLink: "" },
+      });
+      if (window.location.pathname.startsWith("/finals")) link.setAttribute("aria-current", "page");
+      startGroup.append(link);
+    }
+    const sheetGrid = document.querySelector("#more-sheet .sheet-grid");
+    if (sheetGrid && !sheetGrid.querySelector("[data-finals-link]")) {
+      sheetGrid.append(createEl("a", {
+        className: "sheet-link",
+        text: "Finals Prep",
+        attrs: { href: "/finals" },
+        dataset: { finalsLink: "" },
+      }));
+    }
   }
 
   if (profile?.isAdmin) {

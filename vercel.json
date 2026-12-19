@@ -147,6 +147,14 @@
         {
           "source": "/waitlist/",
           "destination": "/waitlist.html"
+        },
+        {
+          "source": "/finals",
+          "destination": "/finals.html"
+        },
+        {
+          "source": "/finals/",
+          "destination": "/finals.html"
         }
       ]
     },

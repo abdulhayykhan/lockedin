@@ -48,6 +48,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /finalsPrepPacks/{packId} {
+      allow read, write: if false;
+    }
+
+    match /finalsPrepProgress/{uid} {
+      allow read, write: if false;
+    }
+
     match /vaultItems/{itemId} {
       allow read, write: if false;
     }

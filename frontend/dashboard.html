@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261218-11"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261218-11" />
-  <link rel="stylesheet" href="css/components.css?v=20261218-11" />
-  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261218-11" />
+  <script src="js/lib/theme-init.js?v=20261219-1"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-1" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-1" />
+  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-1" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -127,6 +127,15 @@
       </a>
     </nav>
 
+    <section class="card stack" id="finals-card" hidden aria-labelledby="finals-card-title">
+      <div class="card-head">
+        <h2 id="finals-card-title">Finals Prep</h2>
+        <span id="finals-card-progress" class="badge">Loading...</span>
+      </div>
+      <p id="finals-card-next" class="status-text">Your BSAI semester 5 finals pack is ready.</p>
+      <p><a class="btn btn-primary btn-small" href="/finals">Open Finals Prep</a></p>
+    </section>
+
     <section class="card stack" id="activation-card" aria-labelledby="activation-title">
       <div class="card-head">
         <h2 id="activation-title">Get started</h2>
@@ -188,6 +197,6 @@
     </div>
   </main>
 
-  <script type="module" src="js/pages/dashboard.js?v=20261218-11"></script>
+  <script type="module" src="js/pages/dashboard.js?v=20261219-1"></script>
 </body>
 </html>

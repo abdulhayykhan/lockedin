@@ -6,7 +6,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.auth import init_firebase
 from app.config import get_settings
-from app.routers import account, admin, agents, assistant, auth, bootstrap, feedback, groups, safety, sections, social, study, tenants, tracker, vault, waitlist
+from app.routers import account, admin, agents, assistant, auth, bootstrap, feedback, finals_prep, groups, safety, sections, social, study, tenants, tracker, vault, waitlist
 
 settings = get_settings()
 init_firebase()
@@ -68,6 +68,7 @@ app.include_router(assistant.router)
 app.include_router(bootstrap.router)
 app.include_router(feedback.router)
 app.include_router(waitlist.router)
+app.include_router(finals_prep.router)
 
 
 @app.get("/api/health")

@@ -32,6 +32,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Added
 
+- Finals Prep for DUET BSAI semester 5 (2026-12-19): a curated pack prepared once for every BSAI semester 5 student, with topics in order for all six courses (153 topics), the shared course material linked per course and topic, per-student topic ticks and progress, and a 12-question assessment per course with explanations. No agent runs per account, so opening Finals Prep spends no AI quota. The Professional Ethics list is provisional from the available slides and is labelled as such. Other degrees, semesters, and universities do not see it, and the backend enforces that. Admins can append new topics to the live pack without a code change.
+
 - University waitlist (2026-12-18): students who verify an email from a university that is not live yet join that university's waitlist automatically and see only the waitlist page, with no setup or dashboard access. Returning students see that they have already joined. Admins see waitlist counts and students by university, and marking a university live emails its waitlisted students.
 
 ### Changed

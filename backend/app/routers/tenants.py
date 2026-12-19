@@ -339,6 +339,9 @@ async def get_my_profile(
     # Server-computed so the client can show the Admin link only to admins;
     # the admin endpoints still enforce scope on every request.
     profile["isAdmin"] = safety.admin_scope(db, user) is not None
+    from app.services import finals_prep as finals_prep_service
+
+    profile["finalsPrepEligible"] = finals_prep_service.eligible(data)
     return {"profile": profile}
 
 
