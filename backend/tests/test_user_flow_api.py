@@ -66,12 +66,19 @@ def test_activation_checklist_progress_from_real_data(client, db):
     steps = {s["id"]: s for s in body["steps"]}
     assert steps["section-material"]["done"] is True
     assert steps["add-material"]["done"] is True
-    assert steps["add-deadline"]["done"] is True
+    assert [step["id"] for step in body["steps"]] == [
+        "section-material", "add-material", "ask-tutor", "add-api-key",
+    ]
+    assert "add-deadline" not in steps
     assert steps["ask-tutor"]["done"] is False
-    assert body["completedCount"] == 3
+    assert steps["add-api-key"]["done"] is False
+    assert steps["add-api-key"]["href"] == "/profile#ai-assistant"
+    assert body["completedCount"] == 2
     assert body["totalCount"] == 4
     assert body["nextStepId"] == "ask-tutor"
-    assert body["counts"] == {"ownItems": 1, "sharedItems": 1, "deadlines": 1}
+    assert body["counts"] == {
+        "ownItems": 1, "sharedItems": 1, "deadlines": 1, "apiKeyConnected": False,
+    }
     assert body["emailDeadlineReminders"] is False
 
 
@@ -90,7 +97,9 @@ def test_activation_counts_own_section_shared_material(client, db):
     assert steps["section-material"]["done"] is True
     assert "3 item(s) you shared" in steps["section-material"]["detail"]
     assert "Nothing shared yet" not in steps["section-material"]["detail"]
-    assert body["counts"] == {"ownItems": 4, "sharedItems": 3, "deadlines": 0}
+    assert body["counts"] == {
+        "ownItems": 4, "sharedItems": 3, "deadlines": 0, "apiKeyConnected": False,
+    }
 
 
 def test_activation_empty_state_next_action_is_add_material(client, db):
@@ -103,6 +112,20 @@ def test_activation_empty_state_next_action_is_add_material(client, db):
     assert body["completedCount"] == 0
     assert body["nextStepId"] == "add-material"
     assert body["counts"]["sharedItems"] == 0
+
+
+def test_activation_api_key_step_done_when_primary_connected(client, db):
+    _section(db)
+    db.collection("byokKeys").document("alice").set(
+        {"provider": "gemini", "ciphertext": "encrypted-value"}
+    )
+    body = client.get("/api/dashboard/activation", headers=auth("alice")).json()
+    steps = {s["id"]: s for s in body["steps"]}
+    assert steps["add-api-key"]["done"] is True
+    assert "gemini key is connected" in steps["add-api-key"]["detail"]
+    assert steps["add-api-key"]["actionLabel"] == "Manage API key"
+    assert body["counts"]["apiKeyConnected"] is True
+    assert "encrypted-value" not in str(body)
 
 
 # ---------------------------------------------------------- contributor credit

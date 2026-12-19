@@ -316,7 +316,7 @@ async function init() {
         ? `section.html?section=${encodeURIComponent(profile.sectionIds[0])}`
         : "/section",
       "add-material": "/vault#file-form",
-      "add-deadline": "/calendar#add-title",
+      "add-api-key": "/profile#ai-assistant",
       "ask-tutor": "/study#assistant",
     };
     if (!activationRes) {

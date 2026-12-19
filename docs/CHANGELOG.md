@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Changed
+
+- Get started checklist (2026-12-19): the Add a deadline step was replaced. Ask the tutor or make a quiz is now the third step, and Add your API key is the fourth, linking to the Connect your AI assistant panel on Profile and showing done once a primary key is connected.
+
 ### Fixed
 
 - Finals Prep what-to-cover bullets (2026-12-19): every one of the 153 topics now carries concise what-to-cover points, including all 40 Computer Organization and Assembly Language topics and the Probability and Statistics table-method topic that were empty. The curated bullets are overlaid onto the live pack on load, so appended topics keep their own points.

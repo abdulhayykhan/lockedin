@@ -205,6 +205,10 @@ def activation_checklist(
         and run.get("status", "completed") == "completed"
         for run in study_runs
     )
+    byok_snap = db.collection("byokKeys").document(uid).get()
+    byok_doc = (byok_snap.to_dict() or {}) if byok_snap.exists else {}
+    api_key_connected = bool(byok_doc.get("ciphertext"))
+    api_key_provider = str(byok_doc.get("provider") or "").strip()
 
     steps = [
         {
@@ -217,7 +221,7 @@ def activation_checklist(
         },
         {
             "id": "add-material",
-            "label": "Add your first lecture file",
+            "label": "Add your first lecture file / notes",
             "detail": (
                 f"You have added {len(own_items)} item(s). Add more before each quiz."
                 if own_items
@@ -226,18 +230,6 @@ def activation_checklist(
             "done": bool(own_items),
             "href": "/vault",
             "actionLabel": "Add material",
-        },
-        {
-            "id": "add-deadline",
-            "label": "Add a deadline",
-            "detail": (
-                f"{len(deadlines)} deadline(s) are on your calendar."
-                if deadlines
-                else "Paste a class announcement and lockedin finds the dates for your section."
-            ),
-            "done": bool(deadlines),
-            "href": "/calendar",
-            "actionLabel": "Add a deadline",
         },
         {
             "id": "ask-tutor",
@@ -250,6 +242,20 @@ def activation_checklist(
             "done": asked_tutor,
             "href": "/study",
             "actionLabel": "Ask the tutor",
+        },
+        {
+            "id": "add-api-key",
+            "label": "Add your API key",
+            "detail": (
+                f"Your {api_key_provider} key is connected. Your AI actions use it first."
+                if api_key_connected and api_key_provider
+                else "Your API key is connected. Your AI actions use it first."
+                if api_key_connected
+                else "Connect your own Gemini, Groq, OpenAI or OpenRouter key so your AI actions use your quota first."
+            ),
+            "done": api_key_connected,
+            "href": "/profile#ai-assistant",
+            "actionLabel": "Manage API key" if api_key_connected else "Add API key",
         },
     ]
     completed = sum(1 for step in steps if step["done"])
@@ -270,6 +276,7 @@ def activation_checklist(
             "ownItems": len(own_items),
             "sharedItems": len(shared_items),
             "deadlines": len(deadlines),
+            "apiKeyConnected": api_key_connected,
         },
         "emailDeadlineReminders": profile.get("emailDeadlineReminders") is True,
     }
