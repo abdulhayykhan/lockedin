@@ -38,6 +38,9 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Vault upload timeout (2026-12-19): filing a large scanned PDF runs the organizer, safety check, and indexing inline and can take about a minute, but the upload request used the default 30 second timeout, so the student saw "The request took too long" while the server finished filing the item anyway. Ingest, retry, and visibility changes now get a three minute budget, and a timeout reloads the vault list with a still-filing message instead of a false failure.
+
+
 - Large PDF preview (2026-12-19): PDFs larger than 5 MB no longer load automatically inside the Vault item dialog. The summary and file size show first, with Load preview and Open PDF actions, so opening a large scanned PDF stays fast. Signed preview links are reused briefly when an item is reopened.
 
 - Large PDF sharing (2026-12-19): sharing a PDF larger than the inline safety-check cap, such as a 22 MB notes file, no longer stays private for having too much embedded media. The file is split into page-range batches and every batch is safety-checked in order, so all pages are inspected and the file shares only when every batch passes. Office embedded images are batched the same way.

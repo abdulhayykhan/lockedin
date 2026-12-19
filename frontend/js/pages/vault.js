@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-10";
-import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-10";
-import { requireAuth } from "../lib/guard.js?v=20261219-10";
+import { apiFetch } from "../lib/api.js?v=20261219-11";
+import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-11";
+import { requireAuth } from "../lib/guard.js?v=20261219-11";
 import {
   bindTopbarActions,
   createEl,
@@ -9,14 +9,19 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261219-10";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-10";
+} from "../lib/ui.js?v=20261219-11";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-11";
 
 initTheme();
 bindTopbarActions();
 
 const MAX_WEEK = 16;
 const LARGE_PDF_PREVIEW_BYTES = 5 * 1024 * 1024;
+// Ingest runs the organizer, moderation, and indexing inline, so a large
+// scanned PDF can take well over the default 30 second request timeout.
+// Give those calls room to finish instead of reporting a false failure
+// while the server is still filing the item.
+const INGEST_TIMEOUT_MS = 180000;
 const signedUrlCache = new Map();
 const EXTENSION_MIME = {
   pdf: "application/pdf",
@@ -371,7 +376,7 @@ el.itemsList.addEventListener("click", async (event) => {
     try {
       const result = await apiFetch(
         `/api/vault/items/${encodeURIComponent(retryBtn.dataset.retryIngest)}/retry-ingest`,
-        { method: "POST" }
+        { method: "POST", timeoutMs: INGEST_TIMEOUT_MS }
       );
       state.items = state.items.filter((i) => i.id !== retryBtn.dataset.retryIngest);
       announceFiled(result);
@@ -483,6 +488,7 @@ function announceFiled(result) {
 async function ingest(payload) {
   return apiFetch("/api/vault/ingest", {
     method: "POST",
+    timeoutMs: INGEST_TIMEOUT_MS,
     body: JSON.stringify({
       ...payload,
       ...uploadTarget(),
@@ -516,7 +522,14 @@ async function uploadFile(file) {
     });
     announceFiled(result);
   } catch (err) {
-    showToast(`${file.name}: ${err.message}`, "error");
+    if (err.isTimeout) {
+      // The server may still be filing it. Reload the list instead of
+      // telling the student the upload failed.
+      showToast(`${file.name} is still being filed. It will appear in your vault shortly.`, "success");
+      loadItems().then(render).catch(reportAsyncError);
+    } else {
+      showToast(`${file.name}: ${err.message}`, "error");
+    }
   } finally {
     done();
   }
@@ -960,6 +973,7 @@ document.getElementById("visibility-form").addEventListener("submit", async (eve
   try {
     const res = await apiFetch(`/api/vault/items/${encodeURIComponent(itemId)}/visibility`, {
       method: "PATCH",
+      timeoutMs: INGEST_TIMEOUT_MS,
       body: JSON.stringify({ visibility, sectionId, sectionScope }),
     });
     upsertItem(res.item);

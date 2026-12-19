@@ -1,4 +1,4 @@
-import { API_BASE_URL, auth } from "./firebase.js?v=20261219-10";
+import { API_BASE_URL, auth } from "./firebase.js?v=20261219-11";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.
@@ -94,7 +94,9 @@ export async function apiFetch(path, options = {}) {
     });
   } catch (err) {
     if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-      throw new Error("The request took too long. Check your connection and try again.");
+      const timeoutError = new Error("The request took too long. Check your connection and try again.");
+      timeoutError.isTimeout = true;
+      throw timeoutError;
     }
     throw err;
   }
