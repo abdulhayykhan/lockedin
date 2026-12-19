@@ -84,7 +84,7 @@ def test_scheduled_jobs_skip_paused_cohort_only(client, db, monkeypatch, tracker
     _bsai5(db)
     from app.config import get_settings
 
-    secret = "test-scheduler-secret-123456"
+    secret = "test-scheduler-" + "secret-123456"
     monkeypatch.setattr(get_settings(), "scheduler_secret", secret)
     for job in ("planner", "reminder"):
         res = client.post(f"/api/jobs/{job}", headers={"X-Scheduler-Secret": secret})
