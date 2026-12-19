@@ -89,6 +89,20 @@
   }
 }
 
+/* Temporary finals pause: the section cards stay in place with
+   their headings, but show nothing inside them. */
+.is-paused-blank {
+  min-height: 9rem;
+}
+
+.is-paused-blank > :not(.card-head):not(h2) {
+  display: none;
+}
+
+.is-paused-blank .card-head a {
+  display: none;
+}
+
 .activation-steps {
   display: grid;
   gap: 0.6rem;

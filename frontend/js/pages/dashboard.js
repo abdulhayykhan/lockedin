@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261219-5";
-import { requireAuth } from "../lib/guard.js?v=20261219-5";
-import { deadlineRowElement } from "../lib/format.js?v=20261219-5";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-5";
+import { apiFetch } from "../lib/api.js?v=20261219-6";
+import { requireAuth } from "../lib/guard.js?v=20261219-6";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-6";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-6";
 
 initTheme();
 bindTopbarActions();
@@ -17,7 +17,26 @@ function statusText(children) {
   return createEl("p", { className: "status-text" }, children);
 }
 
+const AUTOMATIC_CARD_IDS = ["weak-card", "today-card", "deadlines-card", "reminders-card"];
+
+function setAutomaticSectionsBlank(blank) {
+  for (const id of AUTOMATIC_CARD_IDS) {
+    const card = document.getElementById(id);
+    if (!card) continue;
+    card.hidden = false;
+    card.classList.toggle("is-paused-blank", blank);
+    if (blank) {
+      card.setAttribute("aria-disabled", "true");
+    } else {
+      card.removeAttribute("aria-disabled");
+    }
+  }
+}
+
 async function init() {
+  // Start blank so paused students never see a flash of automatic
+  // content; restored below for everyone else.
+  setAutomaticSectionsBlank(true);
   const ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
 
@@ -30,15 +49,11 @@ async function init() {
   document.getElementById("academic-meta").textContent =
     `${profile.degree}, semester ${profile.semester}, section ${profile.sectionName}`;
 
-  // Temporary finals pause: hide (never remove) the automatic
-  // sections. They return on their own after finals or a semester
-  // change, with their existing data untouched.
-  if (profile.automaticSectionsPaused) {
-    for (const id of ["weak-card", "today-card", "deadlines-card", "reminders-card"]) {
-      const card = document.getElementById(id);
-      if (card) card.hidden = true;
-    }
-  }
+  // Temporary finals pause: keep the automatic sections visible
+  // with their headings, but leave their bodies completely blank.
+  // Nothing is removed; the content returns on its own after finals
+  // or a semester change, with existing data untouched.
+  setAutomaticSectionsBlank(Boolean(profile.automaticSectionsPaused));
 
   const sectionsList = document.getElementById("sections-list");
   if ((profile.sectionIds || []).length) {

@@ -1,4 +1,4 @@
-"""Temporary finals pause: hide/pause automatic sections, never remove."""
+"""Temporary finals pause: blank automatic sections, never remove."""
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -139,9 +139,12 @@ def test_email_and_push_pause_and_defer(db, monkeypatch):
     assert item["deliverAfter"]
 
 
-def test_dashboard_sections_hidden_not_removed():
+def test_dashboard_sections_visible_but_blank_not_removed():
     html = (ROOT / "frontend" / "dashboard.html").read_text(encoding="utf-8")
     js = (ROOT / "frontend" / "js" / "pages" / "dashboard.js").read_text(
+        encoding="utf-8"
+    )
+    css = (ROOT / "frontend" / "css" / "pages" / "dashboard.css").read_text(
         encoding="utf-8"
     )
     for card_id in ("weak-card", "today-card", "deadlines-card", "reminders-card"):
@@ -150,4 +153,8 @@ def test_dashboard_sections_hidden_not_removed():
     for heading in ("Weak topics", "Today", "Coming up", "Reminders"):
         assert heading in html
     assert "automaticSectionsPaused" in js
-    assert "card.hidden = true" in js
+    # Cards stay visible; only their bodies and header links blank out.
+    assert "card.hidden = false" in js
+    assert "is-paused-blank" in js
+    assert ".is-paused-blank > :not(.card-head):not(h2)" in css
+    assert ".is-paused-blank .card-head a" in css
