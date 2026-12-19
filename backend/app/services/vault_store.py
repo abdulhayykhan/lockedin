@@ -195,8 +195,9 @@ OFFICE_MIMES = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 }
-# One visual file, or the embedded images of one document, sent inline
-# to Moderation in a single check.
+# One Moderation check carries at most this much inline media. Larger
+# documents are split into sequential batches that each fit, and every
+# batch must pass before sharing.
 MAX_MODERATION_MEDIA_BYTES = 10 * 1024 * 1024
 MAX_MODERATION_MEDIA_PARTS = 32
 # Uploads are capped at 30 MB; a stored file larger than this cannot
@@ -270,20 +271,42 @@ def _sniff_image_mime(raw: bytes) -> str | None:
     return None
 
 
-def _check_media_caps(count: int, total_bytes: int) -> None:
-    if count > MAX_MODERATION_MEDIA_PARTS or total_bytes > MAX_MODERATION_MEDIA_BYTES:
+def _batch_media(entries: list[tuple[Any, int]]) -> list[list]:
+    """Group media parts into sequential batches that fit one check."""
+    if MAX_MODERATION_MEDIA_PARTS < 1 or MAX_MODERATION_MEDIA_BYTES < 1:
         raise _share_blocked(
-            "This file has too much embedded media to safety-check, so it stays private."
+            "This file cannot be safety-checked, so it stays private."
         )
+    batches: list[list] = []
+    current: list = []
+    current_bytes = 0
+    for part, size in entries:
+        if size > MAX_MODERATION_MEDIA_BYTES:
+            raise _share_blocked(
+                "Part of this file is too large to safety-check, so it stays private."
+            )
+        if current and (
+            len(current) >= MAX_MODERATION_MEDIA_PARTS
+            or current_bytes + size > MAX_MODERATION_MEDIA_BYTES
+        ):
+            batches.append(current)
+            current = []
+            current_bytes = 0
+        current.append(part)
+        current_bytes += size
+    if current:
+        batches.append(current)
+    return batches
 
 
-def _office_embedded_parts(raw: bytes) -> list:
-    """Moderation parts for the images embedded in a DOCX/PPTX.
+def _office_embedded_batches(raw: bytes) -> list[list]:
+    """Moderation batches for the images embedded in a DOCX/PPTX.
 
     Gemini cannot read Office files inline, so the embedded media is
-    pulled out of the package and checked directly. Embedded objects
-    or media in a format Moderation cannot look at block sharing
-    instead of slipping through unchecked.
+    pulled out of the package and checked directly, in as many
+    sequential batches as it takes. Embedded objects or media in a
+    format Moderation cannot look at block sharing instead of
+    slipping through unchecked.
     """
     import io
     import zipfile
@@ -295,9 +318,8 @@ def _office_embedded_parts(raw: bytes) -> list:
         raise _share_blocked(
             "This file cannot be safety-checked, so it stays private."
         ) from exc
-    parts: list = []
+    entries: list[tuple[Any, int]] = []
     seen: set[bytes] = set()
-    total = 0
     for info in infos:
         name = info.filename.lower()
         if "/embeddings/" in name or "/activex/" in name:
@@ -314,8 +336,6 @@ def _office_embedded_parts(raw: bytes) -> list:
                 "This file contains embedded media that cannot be "
                 "safety-checked, so it stays private."
             )
-        total += info.file_size
-        _check_media_caps(len(parts) + 1, total)
         try:
             blob = archive.read(info.filename)
         except Exception as exc:
@@ -325,47 +345,91 @@ def _office_embedded_parts(raw: bytes) -> list:
         if blob in seen:
             continue
         seen.add(blob)
-        parts.append(_image_part(blob, mime))
-    return parts
+        entries.append((_image_part(blob, mime), len(blob)))
+    return _batch_media(entries)
 
 
-def _pdf_embedded_parts(raw: bytes) -> list:
-    """Moderation parts for the images embedded in a large PDF.
+def _pdf_page_image_batches(page: Any) -> list[list]:
+    """Embedded-image batches for one PDF page too large to send whole."""
+    entries: list[tuple[Any, int]] = []
+    seen: set[bytes] = set()
+    for image in page.images:
+        blob = image.data
+        if blob in seen:
+            continue
+        seen.add(blob)
+        mime = _sniff_image_mime(blob)
+        if mime is None:
+            raise _share_blocked(
+                "This file contains embedded media that cannot be "
+                "safety-checked, so it stays private."
+            )
+        entries.append((_image_part(blob, mime), len(blob)))
+    if not entries:
+        raise _share_blocked(
+            "Part of this file cannot be safety-checked, so it stays private."
+        )
+    return _batch_media(entries)
 
-    Used when the PDF itself is too large to send inline: the text
-    layer is checked as text and every embedded image is checked as
-    media. An image that cannot be extracted, or too many of them,
-    blocks sharing instead of publishing unchecked pixels.
+
+def _serialize_pdf_pages(reader: Any, start: int, end: int) -> bytes:
+    import io
+
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for index in range(start, end):
+        writer.add_page(reader.pages[index])
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def _pdf_batches(raw: bytes) -> list[list]:
+    """Moderation batches covering every page of a PDF.
+
+    A PDF that fits inline is sent whole. A larger one is split into
+    page-range sub-PDFs, each small enough for one check, so text,
+    embedded images and vector art on every page are inspected.
+    Splitting is recursive: a range that serializes over the cap is
+    halved until it fits. A single page that still does not fit has
+    its embedded images checked in batches instead.
     """
     import io
 
+    from google.genai import types
     from pypdf import PdfReader
 
+    if MAX_MODERATION_MEDIA_PARTS < 1 or MAX_MODERATION_MEDIA_BYTES < 1:
+        raise _share_blocked(
+            "This file cannot be safety-checked, so it stays private."
+        )
+    if len(raw) <= MAX_MODERATION_MEDIA_BYTES:
+        return [[types.Part.from_bytes(data=raw, mime_type="application/pdf")]]
     try:
         reader = PdfReader(io.BytesIO(raw))
-        if reader.is_encrypted:
+        if reader.is_encrypted or not reader.pages:
             raise _share_blocked(
                 "This file cannot be safety-checked, so it stays private."
             )
-        parts: list = []
-        seen: set[bytes] = set()
-        total = 0
-        for page in reader.pages:
-            for image in page.images:
-                blob = image.data
-                if blob in seen:
-                    continue
-                seen.add(blob)
-                total += len(blob)
-                _check_media_caps(len(parts) + 1, total)
-                mime = _sniff_image_mime(blob)
-                if mime is None:
-                    raise _share_blocked(
-                        "This file contains embedded media that cannot be "
-                        "safety-checked, so it stays private."
-                    )
-                parts.append(_image_part(blob, mime))
-        return parts
+        batches: list[list] = []
+
+        def add_range(start: int, end: int) -> None:
+            blob = _serialize_pdf_pages(reader, start, end)
+            if len(blob) <= MAX_MODERATION_MEDIA_BYTES:
+                batches.append(
+                    [types.Part.from_bytes(data=blob, mime_type="application/pdf")]
+                )
+                return
+            if end - start == 1:
+                batches.extend(_pdf_page_image_batches(reader.pages[start]))
+                return
+            middle = (start + end) // 2
+            add_range(start, middle)
+            add_range(middle, end)
+
+        add_range(0, len(reader.pages))
+        return batches
     except HTTPException:
         raise
     except Exception as exc:
@@ -374,25 +438,28 @@ def _pdf_embedded_parts(raw: bytes) -> list:
         ) from exc
 
 
-def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> list | None:
-    """Media Moderation must see before a vault item may be shared.
+def moderation_media_batches(
+    data: dict[str, Any], raw: bytes | None = None
+) -> list[list] | None:
+    """Media batches Moderation must see before a vault item may be shared.
 
     Callers invoke this on every widening share, not only when text
     extraction came up empty, and a raised HTTPException keeps the
-    item private. Returns None only when the moderated text covers
+    item private. Every returned batch must pass its own Moderation
+    check, in order. Returns None only when the moderated text covers
     everything a classmate could read: a note or link, a plain-text
-    file with text, an Office file with text and no embedded media,
-    or a large PDF with a text layer and no embedded images.
+    file with text, or an Office file with text and no embedded media.
 
     Everything else is inspected directly. Images and PDFs up to the
     inline cap are sent whole, so a PDF text layer can never hide its
-    embedded images (or vector art) from the check. Larger PDFs and
-    Office files have their embedded images extracted and sent. A
-    file with no extracted text that is neither an image nor a PDF
-    (an image-only PPTX/DOCX, an empty text file) cannot be checked
-    at all and stays private, however good its title or AI summary
-    looks. Text is re-extracted from the stored bytes here, because
-    summary chunks are not extracted file text.
+    embedded images (or vector art) from the check. Larger PDFs are
+    split into page-range batches covering all pages, and Office
+    embedded images are batched, so size alone never blocks a
+    legitimate file. A file with no extracted text that is neither
+    an image nor a PDF (an image-only PPTX/DOCX, an empty text file)
+    cannot be checked at all and stays private, however good its
+    title or AI summary looks. Text is re-extracted from the stored
+    bytes here, because summary chunks are not extracted file text.
     """
     mime = (data.get("mimeType") or "").lower().strip()
     if data.get("kind") != "file" and not mime:
@@ -419,7 +486,7 @@ def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> li
             raise _share_blocked(
                 "This file is too large to safety-check, so it stays private."
             )
-        return [_image_part(raw, mime)]
+        return [[_image_part(raw, mime)]]
 
     if mime in VISUAL_MIMES:
         # An attached file inside the PDF is content Moderation would
@@ -439,17 +506,7 @@ def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> li
                 "This file contains an attachment that cannot be "
                 "safety-checked, so it stays private."
             )
-        if len(raw) <= MAX_MODERATION_MEDIA_BYTES:
-            from google.genai import types
-
-            return [types.Part.from_bytes(data=raw, mime_type=mime)]
-        parts = _pdf_embedded_parts(raw)
-        if not parts and not text_extract.extract_text(raw, mime).strip():
-            raise _share_blocked(
-                "This file has no readable text and cannot be "
-                "safety-checked, so it stays private."
-            )
-        return parts or None
+        return _pdf_batches(raw)
 
     # Office and plain-text files: no extracted text means nothing
     # checkable was found, whatever media or shapes the file holds.
@@ -459,8 +516,20 @@ def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> li
             "safety-checked, so it stays private."
         )
     if mime in OFFICE_MIMES:
-        return _office_embedded_parts(raw) or None
+        return _office_embedded_batches(raw) or None
     return None
+
+
+def moderation_media_parts(data: dict[str, Any], raw: bytes | None = None) -> list | None:
+    """Single-batch compatibility wrapper around moderation_media_batches."""
+    batches = moderation_media_batches(data, raw=raw)
+    if not batches:
+        return None
+    if len(batches) > 1:
+        raise _share_blocked(
+            "This file needs a batched safety check, so it stays private."
+        )
+    return batches[0]
 
 
 def has_extracted_text(db: Any, uid: str, item_id: str, data: dict[str, Any]) -> bool:

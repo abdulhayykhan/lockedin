@@ -368,3 +368,49 @@ async def enforce_moderation(
         )
 
     return res
+
+
+async def enforce_moderation_batches(
+    db: Any,
+    *,
+    uid: str,
+    uni_id: str,
+    text: str,
+    context: str,
+    trigger: str,
+    item_id: Optional[str] = None,
+    media_batches: list[list] | None = None,
+) -> ModerationResult:
+    """Moderate a shared file batch by batch; every batch must pass.
+
+    The full shared text rides with the first batch. Later batches
+    carry a short label plus their media, so a large document is
+    checked page range by page range without re-reviewing the same
+    text. Any block, escalation, budget pause or unavailable check
+    raises, and the caller keeps the item private.
+    """
+    batches = media_batches or [None]
+    result: ModerationResult | None = None
+    for index, batch in enumerate(batches):
+        batch_context = (
+            context
+            if len(batches) == 1
+            else f"{context} (media batch {index + 1}/{len(batches)})"
+        )
+        batch_text = (
+            text
+            if index == 0
+            else "Shared vault item, continued media safety check."
+        )
+        result = await enforce_moderation(
+            db,
+            uid=uid,
+            uni_id=uni_id,
+            text=batch_text,
+            context=batch_context,
+            trigger=trigger,
+            item_id=item_id,
+            media_parts=batch,
+        )
+    assert result is not None
+    return result

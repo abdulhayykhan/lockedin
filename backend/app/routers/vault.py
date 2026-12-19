@@ -359,13 +359,13 @@ async def update_visibility(
     if widening:
         await enforce_llm_rate_limit(user)
         text = item_share_text(db, user.uid, item_id, data)
-        from app.services.vault_store import moderation_media_parts
+        from app.services.vault_store import moderation_media_batches
 
         # Always inspect the file itself, not only when text extraction
         # came up empty: a text layer must not hide embedded media, and
         # a file with no checkable text stays private.
-        media_parts = moderation_media_parts(data)
-        await moderation.enforce_moderation(
+        media_batches = moderation_media_batches(data)
+        await moderation.enforce_moderation_batches(
             db,
             uid=user.uid,
             uni_id=uni_id,
@@ -373,7 +373,7 @@ async def update_visibility(
             context=f"vault.share ({visibility})",
             trigger="vault.visibility",
             item_id=item_id,
-            media_parts=media_parts,
+            media_batches=media_batches,
         )
 
     updates: dict[str, Any] = {

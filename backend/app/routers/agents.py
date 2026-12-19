@@ -13,7 +13,7 @@ from app.services.vault_store import (
     filed_in_label,
     item_share_text,
     load_profile,
-    moderation_media_parts,
+    moderation_media_batches,
     public_item,
     update_chunk_placement,
     update_chunk_visibility,
@@ -129,13 +129,13 @@ async def _undo_visibility(db: Any, uid: str, undo: dict[str, Any]) -> dict[str,
         # Always inspect the file itself, not only when text extraction
         # came up empty: a text layer must not hide embedded media, and
         # a file with no checkable text stays private.
-        media_parts = moderation_media_parts(data)
-        await moderation.enforce_moderation(
+        media_batches = moderation_media_batches(data)
+        await moderation.enforce_moderation_batches(
             db, uid=uid, uni_id=profile["uniId"],
             text=item_share_text(db, uid, undo["itemId"], data) or (data.get("title") or "Shared vault item"),
             context=f"vault.undo-share ({prev})",
             trigger="vault.visibility.undo", item_id=undo["itemId"],
-            media_parts=media_parts,
+            media_batches=media_batches,
         )
     updates = {"visibility": prev, "updatedAt": utc_now()}
     if "previousSectionId" in undo:

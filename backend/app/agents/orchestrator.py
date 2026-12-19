@@ -641,15 +641,15 @@ async def ingest_vault_item(
                 # extraction came up empty: a text layer must not hide
                 # embedded media, and a file with no checkable text
                 # stays private.
-                from app.services.vault_store import moderation_media_parts
+                from app.services.vault_store import moderation_media_batches
 
-                media_parts = moderation_media_parts(item, raw=raw or None)
-                await moderation.enforce_moderation(
+                media_batches = moderation_media_batches(item, raw=raw or None)
+                await moderation.enforce_moderation_batches(
                     db, uid=user.uid, uni_id=uni_id,
                     text=share_text or (item.get("title") or "Shared vault item"),
                     context=f"vault.upload ({req.visibility})",
                     trigger="vault.ingest.visibility", item_id=item_id,
-                    media_parts=media_parts,
+                    media_batches=media_batches,
                 )
                 updates = {"visibility": req.visibility, "sectionId": section_id,
                            "updatedAt": utc_now()}

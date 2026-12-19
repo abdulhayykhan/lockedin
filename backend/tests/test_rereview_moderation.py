@@ -16,7 +16,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.services import text_extract, vault_store
-from app.services.vault_store import moderation_media_parts
+from app.services.vault_store import moderation_media_batches, moderation_media_parts
 from tests.conftest import UNI, auth
 
 PNG = base64.b64decode(
@@ -139,23 +139,49 @@ def test_mixed_pdf_sent_whole_to_moderation():
     assert parts[0].inline_data.data == raw
 
 
-def test_large_mixed_pdf_embedded_images_sent_to_moderation(monkeypatch):
-    # Shrink the inline cap so the small fixture takes the large-file
-    # path, where embedded images are extracted and checked directly.
+def test_large_pdf_split_into_page_batches_covering_all_pages(monkeypatch):
+    # Shrink the inline cap so a small multi-page fixture takes the
+    # large-file path: page-range sub-PDFs, each fitting one check,
+    # together covering every page.
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(12):
+        writer.add_blank_page(width=612, height=792)
+    buf = io.BytesIO()
+    writer.write(buf)
+    raw = buf.getvalue()
+    monkeypatch.setattr(vault_store, "MAX_MODERATION_MEDIA_BYTES", 1_500)
+    batches = moderation_media_batches(_file_item("application/pdf"), raw=raw)
+    assert len(batches) > 1
+    pages = 0
+    for batch in batches:
+        assert len(batch) == 1
+        part = batch[0]
+        assert part.inline_data.mime_type == "application/pdf"
+        assert len(part.inline_data.data) <= 1_500
+        pages += len(PdfReader(io.BytesIO(part.inline_data.data)).pages)
+    assert pages == 12
+
+
+def test_large_pdf_no_longer_blocked_by_embedded_media_caps(monkeypatch):
+    # The old behaviour blocked sharing past 32 embedded images or
+    # 10 MB of media. Batching removes that ceiling: the padded
+    # fixture still produces checkable batches.
     monkeypatch.setattr(vault_store, "MAX_MODERATION_MEDIA_BYTES", 10_000)
     raw = _mixed_pdf() + b"%" + b"x" * 20_000
-    parts = moderation_media_parts(_file_item("application/pdf"), raw=raw)
-    assert len(parts) == 1
-    assert parts[0].inline_data.mime_type == "image/png"
-    assert parts[0].inline_data.data.startswith(b"\x89PNG\r\n\x1a\n")
+    batches = moderation_media_batches(_file_item("application/pdf"), raw=raw)
+    assert batches
+    for batch in batches:
+        for part in batch:
+            assert len(part.inline_data.data) <= 10_000
 
 
-def test_large_mixed_pdf_blocks_when_embedded_media_over_cap(monkeypatch):
-    monkeypatch.setattr(vault_store, "MAX_MODERATION_MEDIA_BYTES", 10_000)
+def test_moderation_batches_block_when_no_batch_can_run(monkeypatch):
     monkeypatch.setattr(vault_store, "MAX_MODERATION_MEDIA_PARTS", 0)
     raw = _mixed_pdf() + b"%" + b"x" * 20_000
     with pytest.raises(HTTPException) as err:
-        moderation_media_parts(_file_item("application/pdf"), raw=raw)
+        moderation_media_batches(_file_item("application/pdf"), raw=raw)
     assert err.value.status_code == 400
     assert "stays private" in err.value.detail
 
@@ -356,3 +382,42 @@ def test_pdf_share_fails_closed_when_file_cannot_be_read(client, db, stubs, fake
     assert res.status_code == 503, res.text
     item = db.collection("vaultItems").document("item-1").get().to_dict()
     assert item["visibility"] == "private"
+
+
+def test_large_pdf_visibility_widening_moderates_every_batch(
+    client, db, stubs, fake_storage, monkeypatch
+):
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(12):
+        writer.add_blank_page(width=612, height=792)
+    buf = io.BytesIO()
+    writer.write(buf)
+    raw = buf.getvalue()
+    monkeypatch.setattr(vault_store, "MAX_MODERATION_MEDIA_BYTES", 1_500)
+    path = f"tenants/{UNI}/users/alice/vault/9/notes.pdf"
+    fake_storage.blobs[path] = raw
+    db.collection("vaultItems").document("item-1").set(
+        {
+            "uid": "alice",
+            "uniId": UNI,
+            "kind": "file",
+            "title": "Machine Learning Notes",
+            "mimeType": "application/pdf",
+            "storagePath": path,
+            "sizeBytes": len(raw),
+            "visibility": "private",
+            "sectionId": None,
+            "status": "ready",
+        }
+    )
+    res = client.patch(
+        "/api/vault/items/item-1/visibility",
+        headers=auth("alice"),
+        json={"visibility": "public"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["item"]["visibility"] == "public"
+    # One Moderation call per page batch, not one blocked share.
+    assert stubs.calls.count("moderation") > 1
