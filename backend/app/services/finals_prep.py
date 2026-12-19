@@ -8,8 +8,10 @@ document without a code change; the bundled seed JSON is the starting point
 and the fallback before the pack is seeded.
 """
 
+import copy
 import json
 import re
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -34,6 +36,10 @@ AUTOMATIC_PAUSE_END = date(2027, 1, 9)
 _KARACHI = ZoneInfo("Asia/Karachi")
 _SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "finals_prep_bsai5.json"
 _seed_cache: Optional[dict[str, Any]] = None
+_pack_cache: dict[int, tuple[float, dict[str, Any]]] = {}
+_PACK_CACHE_TTL = 600.0
+_material_cache: dict[int, tuple[float, list[tuple[str, dict[str, Any]]]]] = {}
+_MATERIAL_TTL = 120.0
 
 # These files stay in the course material list but are never linked under a
 # topic: a whole lab manual and a project report do not belong to one topic.
@@ -100,6 +106,9 @@ def load_pack(db: Any) -> dict[str, Any]:
     pack or losing appended topics. Appended topics are not in the seed,
     so they keep their own bullets.
     """
+    cached = _pack_cache.get(id(db))
+    if cached and cached[0] > time.monotonic():
+        return copy.deepcopy(cached[1])
     try:
         snap = db.collection("finalsPrepPacks").document(PACK_ID).get()
     except Exception:  # noqa: BLE001 - seed fallback keeps the page working
@@ -121,8 +130,11 @@ def load_pack(db: Any) -> dict[str, Any]:
                         topic["materialTitles"] = seed_topic.get("materialTitles", [])
                         if seed_topic.get("detail"):
                             topic["detail"] = seed_topic["detail"]
+            _pack_cache[id(db)] = (time.monotonic() + _PACK_CACHE_TTL, copy.deepcopy(data))
             return data
-    return seed_pack()
+    pack = seed_pack()
+    _pack_cache[id(db)] = (time.monotonic() + _PACK_CACHE_TTL, copy.deepcopy(pack))
+    return pack
 
 
 def ensure_pack_seeded(db: Any) -> dict[str, Any]:
@@ -131,6 +143,7 @@ def ensure_pack_seeded(db: Any) -> dict[str, Any]:
     An existing pack is never overwritten, so topics an admin appended
     later survive re-seeding.
     """
+    _pack_cache.pop(id(db), None)
     ref = db.collection("finalsPrepPacks").document(PACK_ID)
     snap = ref.get()
     if snap.exists and (snap.to_dict() or {}).get("courses"):
@@ -162,6 +175,7 @@ def append_topic(db: Any, *, course_code: str, title: str, detail: str = "") -> 
             topics.append(topic)
             pack["updatedAt"] = utc_now()
             ref.set(pack)
+            _pack_cache.pop(id(db), None)
             return topic
     raise HTTPException(status_code=404, detail="Course not found in the Finals Prep pack.")
 
@@ -234,17 +248,23 @@ def course_material(
         from app.agents.section_sync import reconciled_section_ids
 
         member_section_ids = reconciled_section_ids(db, profile, uid)
-    try:
-        snaps = list(
-            db.collection("vaultItems")
-            .where(filter=FieldFilter("uniId", "==", PACK_UNI_ID))
-            .limit(500)
-            .stream()
-        )
-    except Exception:  # noqa: BLE001 - material is an extra, never fatal
-        return grouped
-    for snap in snaps:
-        data = snap.to_dict() or {}
+    cached = _material_cache.get(id(db))
+    if cached and cached[0] > time.monotonic():
+        raw_items = copy.deepcopy(cached[1])
+    else:
+        try:
+            snaps = list(
+                db.collection("vaultItems")
+                .where(filter=FieldFilter("uniId", "==", PACK_UNI_ID))
+                .where(filter=FieldFilter("visibility", "in", ["section", "university", "public"]))
+                .limit(500)
+                .stream()
+            )
+        except Exception:  # noqa: BLE001 - material is an extra, never fatal
+            return grouped
+        raw_items = [(snap.id, snap.to_dict() or {}) for snap in snaps]
+        _material_cache[id(db)] = (time.monotonic() + _MATERIAL_TTL, copy.deepcopy(raw_items))
+    for snap_id, data in raw_items:
         code = str(data.get("courseCode") or "")
         if code not in grouped:
             course_id = str(data.get("courseId") or "")
@@ -265,7 +285,7 @@ def course_material(
             continue
         grouped[code].append(
             {
-                "id": snap.id,
+                "id": snap_id,
                 "title": data.get("title") or data.get("fileName") or "Untitled material",
                 "fileName": data.get("fileName") or "",
                 "kind": data.get("kind") or "file",
@@ -363,22 +383,43 @@ def summary(db: Any, *, uid: str, profile: Optional[dict[str, Any]]) -> dict[str
     """Dashboard card payload. Ineligible students simply get eligible false."""
     if not eligible(profile):
         return {"eligible": False}
-    view = pack_view(db, uid=uid, profile=profile or {})
+    # Dashboard summary needs progress only. Building the full pack view
+    # here scanned every shared vault item on each dashboard load.
+    pack = load_pack(db)
+    progress = load_progress(db, uid)
+    done_ids = set(progress["doneTopicIds"])
+    courses = []
+    total_topics = 0
+    done_topics = 0
+    next_topic = None
+    for course in pack.get("courses", []):
+        topics = sorted(course.get("topics", []), key=lambda t: t.get("order", 0))
+        done_count = sum(1 for topic in topics if topic["id"] in done_ids)
+        total_topics += len(topics)
+        done_topics += done_count
+        if next_topic is None:
+            for topic in topics:
+                if topic["id"] not in done_ids:
+                    next_topic = {
+                        "courseCode": course["code"],
+                        "courseTitle": course["title"],
+                        "topicId": topic["id"],
+                        "topicTitle": topic["title"],
+                    }
+                    break
+        courses.append({
+            "code": course["code"],
+            "title": course["title"],
+            "topicCount": len(topics),
+            "doneCount": done_count,
+        })
     return {
         "eligible": True,
-        "title": view["title"],
-        "totalTopics": view["totalTopics"],
-        "doneTopics": view["doneTopics"],
-        "nextTopic": view["nextTopic"],
-        "courses": [
-            {
-                "code": c["code"],
-                "title": c["title"],
-                "topicCount": c["topicCount"],
-                "doneCount": c["doneCount"],
-            }
-            for c in view["courses"]
-        ],
+        "title": pack.get("title", "Finals Prep"),
+        "totalTopics": total_topics,
+        "doneTopics": done_topics,
+        "nextTopic": next_topic,
+        "courses": courses,
     }
 
 

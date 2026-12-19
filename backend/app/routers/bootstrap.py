@@ -12,6 +12,7 @@ logged so a slow panel is identifiable from function logs.
 """
 
 import asyncio
+import copy
 import logging
 import time
 from typing import Any, Awaitable, Callable
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["bootstrap"])
 
 PANEL_TIMEOUT_SECONDS = 8.0
+_BOOT_CACHE: dict[tuple[int, str], tuple[float, dict[str, Any]]] = {}
+_BOOT_TTL = 60.0
 
 
 async def _panel(name: str, coro_factory: Callable[[], Awaitable[Any]]) -> Any:
@@ -64,6 +67,10 @@ async def dashboard_bootstrap(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """Deadlines, plan, notifications, activation, weak topics, rollover."""
+    cache_key = (id(db), user.uid)
+    cached = _BOOT_CACHE.get(cache_key)
+    if cached and cached[0] > time.monotonic():
+        return copy.deepcopy(cached[1])
     started = time.perf_counter()
     try:
         profile = load_profile(db, user.uid)
@@ -77,7 +84,7 @@ async def dashboard_bootstrap(
             _panel("activation", lambda: tracker.get_activation_checklist(user=user, db=db)),
             _panel("rollover", lambda: account.rollover_status(user=user, db=db)),
         )
-        return {
+        result = {
             "deadlines": {"deadlines": [], "conflicts": [], "clashWarnings": [], "paused": True},
             "plan": {"plan": {"tasks": []}, "paused": True},
             "notifications": {"notifications": [], "paused": True},
@@ -86,6 +93,8 @@ async def dashboard_bootstrap(
             "rollover": rollover,
             "automaticSectionsPaused": True,
         }
+        _BOOT_CACHE[cache_key] = (time.monotonic() + _BOOT_TTL, copy.deepcopy(result))
+        return result
     deadlines, plan, notifications, activation, weak, rollover = await asyncio.gather(
         _panel("deadlines", lambda: tracker.get_deadlines(user=user, db=db)),
         _panel("plan", lambda: tracker.get_study_plan(user=user, db=db)),
@@ -97,7 +106,7 @@ async def dashboard_bootstrap(
     logger.info(
         "dashboard bootstrap total %.0fms", (time.perf_counter() - started) * 1000
     )
-    return {
+    result = {
         "deadlines": deadlines,
         "plan": plan,
         "notifications": notifications,
@@ -105,3 +114,7 @@ async def dashboard_bootstrap(
         "weakTopics": weak,
         "rollover": rollover,
     }
+    if len(_BOOT_CACHE) > 256:
+        _BOOT_CACHE.clear()
+    _BOOT_CACHE[cache_key] = (time.monotonic() + _BOOT_TTL, copy.deepcopy(result))
+    return result

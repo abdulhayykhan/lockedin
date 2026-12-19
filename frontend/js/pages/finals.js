@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-18";
-import { requireAuth } from "../lib/guard.js?v=20261219-18";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261219-18";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-19";
+import { requireAuth } from "../lib/guard.js?v=20261219-19";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261219-19";
 
 initTheme();
 bindTopbarActions();
@@ -526,7 +526,7 @@ async function load() {
   const subtitle = document.getElementById("finals-subtitle");
   const coursesBox = document.getElementById("finals-courses");
   try {
-    state.data = await apiFetch("/api/finals-prep");
+    state.data = await cachedApiFetch("/api/finals-prep", 60 * 1000);
   } catch (err) {
     subtitle.textContent = err?.message || "Finals Prep could not be loaded.";
     document.getElementById("finals-toolbar")?.setAttribute("hidden", "");

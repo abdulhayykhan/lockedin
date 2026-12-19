@@ -44,6 +44,8 @@ def _can_open_section_material(
 
 
 def _profile(db: Any, user: CurrentUser) -> dict[str, Any]:
+    if user.profile is not None:
+        return user.profile
     snap = db.collection("users").document(user.uid).get()
     return (snap.to_dict() or {}) if snap.exists else {}
 

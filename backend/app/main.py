@@ -1,6 +1,10 @@
 """FastAPI application entrypoint for lockedin."""
 
-from fastapi import FastAPI
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
@@ -10,6 +14,14 @@ from app.routers import account, admin, agents, assistant, auth, bootstrap, feed
 
 settings = get_settings()
 init_firebase()
+_quota_blocked_until: datetime | None = None
+_quota_detail = ""
+
+
+def clear_quota_breaker() -> None:
+    global _quota_blocked_until, _quota_detail
+    _quota_blocked_until = None
+    _quota_detail = ""
 
 app = FastAPI(
     title="lockedin API",
@@ -41,6 +53,56 @@ async def api_cache_headers(request, call_next):
     if request.url.path.startswith("/api/") and request.url.path not in public_api:
         response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+@app.exception_handler(Exception)
+async def quota_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Turn Firestore daily-quota exhaustion into an honest 503.
+
+    Spark reads reset at midnight Pacific. Students should see that the
+    free daily limit is used up and when it returns, not a generic
+    account-check failure they keep retrying against.
+    """
+    name = type(exc).__name__
+    text = str(exc)
+    if name == "ResourceExhausted" or "RESOURCE_EXHAUSTED" in text or "Quota exceeded" in text:
+        global _quota_blocked_until, _quota_detail
+        pacific = ZoneInfo("America/Los_Angeles")
+        karachi = ZoneInfo("Asia/Karachi")
+        now_pt = datetime.now(pacific)
+        reset_pt = datetime.combine(now_pt.date() + timedelta(days=1), time.min, tzinfo=pacific)
+        reset_pkt = reset_pt.astimezone(karachi).strftime("%d %b %Y, %I:%M %p PKT")
+        _quota_blocked_until = reset_pt.astimezone(ZoneInfo("UTC"))
+        _quota_detail = (
+            "lockedin has used today's free data limit. "
+            f"Please try again after {reset_pkt}. You have not been signed out."
+        )
+        retry_after = max(60, int((_quota_blocked_until - datetime.now(ZoneInfo("UTC"))).total_seconds()))
+        return JSONResponse(
+            status_code=503,
+            headers={"Retry-After": str(retry_after)},
+            content={"detail": _quota_detail},
+        )
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+
+
+@app.middleware("http")
+async def quota_circuit_breaker(request, call_next):
+    # Once Firestore says the daily quota is gone, stop spending requests
+    # against it from this warm instance until the reset. Health stays up.
+    if (
+        _quota_blocked_until is not None
+        and datetime.now(ZoneInfo("UTC")) < _quota_blocked_until
+        and request.url.path.startswith("/api/")
+        and request.url.path != "/api/health"
+    ):
+        retry_after = max(60, int((_quota_blocked_until - datetime.now(ZoneInfo("UTC"))).total_seconds()))
+        return JSONResponse(
+            status_code=503,
+            headers={"Retry-After": str(retry_after)},
+            content={"detail": _quota_detail},
+        )
+    return await call_next(request)
 
 
 app.add_middleware(GZipMiddleware, minimum_size=1024)

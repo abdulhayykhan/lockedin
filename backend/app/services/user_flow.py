@@ -5,6 +5,8 @@ counts when it is the student's own, shared with one of their sections, or
 shared with their whole university, exactly like study retrieval.
 """
 
+import copy
+import time
 from typing import Any, Optional
 
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -13,6 +15,10 @@ from app.services.vault_store import VAULT, load_user_courses
 
 MAX_ACCESSIBLE_ITEMS = 500
 SHARED_VISIBILITIES = ("section", "university", "public")
+_ACCESSIBLE_CACHE: dict[tuple, tuple[float, list[dict[str, Any]]]] = {}
+_ACCESSIBLE_TTL = 60.0
+_ACTIVATION_CACHE: dict[tuple, tuple[float, dict[str, Any]]] = {}
+_ACTIVATION_TTL = 120.0
 
 
 def accessible_vault_items(
@@ -20,16 +26,28 @@ def accessible_vault_items(
 ) -> list[dict[str, Any]]:
     """Vault items the student may actually see, newest data as stored."""
     uni_id = profile["uniId"]
+    cache_key = (id(db), uid, uni_id, tuple(sorted(profile.get("sectionIds") or [])), limit)
+    cached = _ACCESSIBLE_CACHE.get(cache_key)
+    if cached and cached[0] > time.monotonic():
+        return copy.deepcopy(cached[1])
     from app.agents.section_sync import reconciled_section_ids
 
     member_sections = set(reconciled_section_ids(db, profile, uid))
     items: list[dict[str, Any]] = []
-    snaps = (
+    # Query own items and shared items separately so other students'
+    # private files never spend Firestore reads on dashboard/coverage.
+    snap_by_id: dict[str, Any] = {}
+    for query in (
         db.collection(VAULT)
         .where(filter=FieldFilter("uniId", "==", uni_id))
-        .limit(limit)
-        .stream()
-    )
+        .where(filter=FieldFilter("uid", "==", uid)),
+        db.collection(VAULT)
+        .where(filter=FieldFilter("uniId", "==", uni_id))
+        .where(filter=FieldFilter("visibility", "in", list(SHARED_VISIBILITIES))),
+    ):
+        for snap in query.limit(limit).stream():
+            snap_by_id[snap.id] = snap
+    snaps = list(snap_by_id.values())[:limit]
     for snap in snaps:
         data = snap.to_dict() or {}
         visibility = data.get("visibility", "private")
@@ -40,6 +58,9 @@ def accessible_vault_items(
         is_university_shared = visibility in ("university", "public")
         if is_owner or is_section_shared or is_university_shared:
             items.append({"id": snap.id, **data})
+    if len(_ACCESSIBLE_CACHE) > 128:
+        _ACCESSIBLE_CACHE.clear()
+    _ACCESSIBLE_CACHE[cache_key] = (time.monotonic() + _ACCESSIBLE_TTL, copy.deepcopy(items))
     return items
 
 
@@ -195,18 +216,17 @@ def activation_checklist(
             "Nothing shared yet. Add the first file and your section can build on it."
         )
 
-    study_runs = [
-        snap.to_dict() or {}
-        for snap in db.collection("agentRuns")
-        .where(filter=FieldFilter("uid", "==", uid))
-        .limit(100)
-        .stream()
-    ]
-    asked_tutor = any(
-        run.get("agent") in ("Study Tutor", "Quiz Generator")
-        and run.get("status", "completed") == "completed"
-        for run in study_runs
-    )
+    asked_tutor = False
+    for agent_name in ("Study Tutor", "Quiz Generator"):
+        query = (
+            db.collection("agentRuns")
+            .where(filter=FieldFilter("uid", "==", uid))
+            .where(filter=FieldFilter("agent", "==", agent_name))
+            .limit(20)
+        )
+        if any((snap.to_dict() or {}).get("status", "completed") == "completed" for snap in query.stream()):
+            asked_tutor = True
+            break
     byok_snap = db.collection("byokKeys").document(uid).get()
     byok_doc = (byok_snap.to_dict() or {}) if byok_snap.exists else {}
     api_key_connected = bool(byok_doc.get("ciphertext"))

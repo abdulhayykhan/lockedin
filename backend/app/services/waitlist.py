@@ -14,6 +14,8 @@ them, free of write side effects.
 """
 
 from datetime import datetime, timezone
+import copy
+import time
 from typing import Any, Optional
 
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -21,6 +23,12 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from app.models.tenant import domain_candidates, email_domain
 
 WAITLIST = "waitlist"
+_UNI_CACHE: dict[tuple[int, str], tuple[float, Optional[dict[str, Any]]]] = {}
+_UNI_CACHE_TTL = 600.0
+
+
+def clear_university_cache() -> None:
+    _UNI_CACHE.clear()
 
 
 def _now() -> str:
@@ -28,23 +36,34 @@ def _now() -> str:
 
 
 def resolve_university(db: Any, email: Optional[str], uni_id: Optional[str] = None) -> Optional[dict[str, Any]]:
+    # University records change rarely; caching them keeps the auth check
+    # for non-onboarded students from spending Firestore reads per request.
+    cache_key = (id(db), uni_id or email_domain(email or ""))
+    cached = _UNI_CACHE.get(cache_key)
+    if cached and cached[0] > time.monotonic():
+        return copy.deepcopy(cached[1])
+    result: Optional[dict[str, Any]] = None
     if uni_id:
         snap = db.collection("universities").document(uni_id).get()
         if snap.exists:
-            return {"id": snap.id, **(snap.to_dict() or {})}
-    domain = email_domain(email or "")
-    if not domain:
-        return None
-    for candidate in domain_candidates(domain):
-        matches = list(
-            db.collection("universities")
-            .where(filter=FieldFilter("domains", "array_contains", candidate))
-            .limit(1)
-            .stream()
-        )
-        if matches:
-            return {"id": matches[0].id, **(matches[0].to_dict() or {})}
-    return None
+            result = {"id": snap.id, **(snap.to_dict() or {})}
+    if result is None:
+        domain = email_domain(email or "")
+        if domain:
+            for candidate in domain_candidates(domain):
+                matches = list(
+                    db.collection("universities")
+                    .where(filter=FieldFilter("domains", "array_contains", candidate))
+                    .limit(1)
+                    .stream()
+                )
+                if matches:
+                    result = {"id": matches[0].id, **(matches[0].to_dict() or {})}
+                    break
+    if len(_UNI_CACHE) > 128:
+        _UNI_CACHE.clear()
+    _UNI_CACHE[cache_key] = (time.monotonic() + _UNI_CACHE_TTL, copy.deepcopy(result))
+    return result
 
 
 def is_live(uni: Optional[dict[str, Any]]) -> bool:

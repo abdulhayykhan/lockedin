@@ -7,6 +7,8 @@ BYOK is reduced to connected/not-connected plus provider names only.
 """
 
 from collections import Counter
+import copy
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -15,23 +17,29 @@ from app.services import safety
 from app.services.email_auth import EMAIL_BUDGET_COLLECTION
 
 CAPS = {
-    "users": 3000,
-    "vaultItems": 8000,
-    "agentRuns": 8000,
-    "deadlines": 4000,
-    "groups": 2000,
-    "posts": 4000,
-    "rooms": 2000,
-    "directThreads": 4000,
-    "feedbackReports": 1000,
-    "reports": 1000,
-    "crClaims": 1000,
-    "byokKeys": 3000,
-    "pushSubscriptions": 5000,
-    "notifications": 5000,
+    "users": 2000,
+    "vaultItems": 3000,
+    "agentRuns": 3000,
+    "deadlines": 2000,
+    "groups": 1000,
+    "posts": 2000,
+    "rooms": 1000,
+    "directThreads": 2000,
+    "feedbackReports": 500,
+    "reports": 500,
+    "crClaims": 500,
+    "byokKeys": 2000,
+    "pushSubscriptions": 2000,
+    "notifications": 2000,
     "jobRuns": 200,
-    "adminAuditLog": 1000,
+    "adminAuditLog": 500,
 }
+
+# Firestore Spark reads are the scarce resource. Admin tabs used to scan
+# every collection on every click; each tab now loads only what it shows
+# and reuses that bounded snapshot briefly within a warm instance.
+_LOAD_CACHE: dict[tuple[int, Any, tuple[str, ...]], tuple[float, dict[str, Any]]] = {}
+_LOAD_CACHE_TTL = 600.0
 
 
 def _rows(db: Any, collection: str, cap: Optional[int] = None) -> tuple[list[dict[str, Any]], bool]:
@@ -107,10 +115,19 @@ def _byok_status(doc: Optional[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _load(db: Any, uni_id: Optional[str]) -> dict[str, Any]:
-    data: dict[str, Any] = {}
+def _load(
+    db: Any,
+    uni_id: Optional[str],
+    collections: Optional[tuple[str, ...]] = None,
+) -> dict[str, Any]:
+    wanted = collections or tuple(CAPS)
+    cache_key = (id(db), uni_id, wanted)
+    cached = _LOAD_CACHE.get(cache_key)
+    if cached and cached[0] > time.monotonic():
+        return copy.deepcopy(cached[1])
+    data: dict[str, Any] = {collection: [] for collection in CAPS}
     truncated: dict[str, bool] = {}
-    for collection in CAPS:
+    for collection in wanted:
         rows, was_truncated = _rows(db, collection)
         truncated[collection] = was_truncated
         if collection in {"byokKeys", "pushSubscriptions", "jobRuns"}:
@@ -127,11 +144,22 @@ def _load(db: Any, uni_id: Optional[str]) -> dict[str, Any]:
         ]
     data["_truncated"] = truncated
     data["_usersById"] = users_by_id
+    if len(_LOAD_CACHE) > 32:
+        _LOAD_CACHE.clear()
+    _LOAD_CACHE[cache_key] = (time.monotonic() + _LOAD_CACHE_TTL, copy.deepcopy(data))
     return data
 
 
+def clear_load_cache() -> None:
+    _LOAD_CACHE.clear()
+
+
 def dashboard(db: Any, scope: dict[str, Any], uni_id: Optional[str]) -> dict[str, Any]:
-    data = _load(db, uni_id)
+    data = _load(db, uni_id, (
+        "users", "vaultItems", "agentRuns", "deadlines", "groups", "posts",
+        "rooms", "directThreads", "feedbackReports", "reports", "crClaims",
+        "byokKeys", "pushSubscriptions", "notifications", "jobRuns",
+    ))
     users = data["users"]
     vault = data["vaultItems"]
     runs = data["agentRuns"]
@@ -247,7 +275,7 @@ def users(
     limit: int = 100,
     offset: int = 0,
 ) -> dict[str, Any]:
-    data = _load(db, uni_id)
+    data = _load(db, uni_id, ("users", "vaultItems", "agentRuns", "byokKeys", "pushSubscriptions"))
     vault_counts = Counter(v.get("uid") for v in data["vaultItems"])
     shared_counts = Counter(
         v.get("uid") for v in data["vaultItems"] if v.get("visibility") in ("section", "public", "university")
@@ -338,7 +366,7 @@ def activity(
     days: int = 30,
     limit: int = 100,
 ) -> dict[str, Any]:
-    data = _load(db, uni_id)
+    data = _load(db, uni_id, ("users", "agentRuns", "adminAuditLog", "feedbackReports"))
     users_by_id = data["_usersById"]
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     rows: list[dict[str, Any]] = []
@@ -397,7 +425,7 @@ def activity(
 
 
 def content(db: Any, uni_id: Optional[str]) -> dict[str, Any]:
-    data = _load(db, uni_id)
+    data = _load(db, uni_id, ("users", "vaultItems", "deadlines", "groups", "posts", "rooms", "directThreads", "notifications"))
     users_by_id = data["_usersById"]
 
     def recent(rows: list[dict[str, Any]], fields: tuple[str, ...], limit: int = 12) -> list[dict[str, Any]]:

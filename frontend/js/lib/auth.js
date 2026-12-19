@@ -7,8 +7,8 @@ import {
   signInWithEmailLink,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { auth } from "./firebase.js?v=20261219-18";
-import { ApiError, apiFetch } from "./api.js?v=20261219-18";
+import { auth } from "./firebase.js?v=20261219-19";
+import { ApiError, apiFetch } from "./api.js?v=20261219-19";
 
 const EMAIL_STORAGE_KEY = "lockedin_email_for_signin";
 
@@ -173,11 +173,26 @@ export function waitForAuthState() {
 let profileMemo = null;
 
 export async function getUserProfile(uid) {
-  // One profile fetch per page load, shared by guard and page code. Served
-  // by the API so the browser never downloads the Firestore JS SDK.
+  // One profile fetch per page load, shared by guard and page code, plus a
+  // two-minute session cache so moving between pages does not spend a
+  // Firestore read on every navigation. Sign-out clears it.
   if (profileMemo && profileMemo.uid === uid) return profileMemo.promise;
+  const cacheKey = `lockedin_profile:${uid}`;
+  try {
+    const raw = window.sessionStorage.getItem(cacheKey);
+    if (raw) {
+      const { at, profile } = JSON.parse(raw);
+      if (Date.now() - at < 2 * 60 * 1000) return profile;
+    }
+  } catch { /* storage unavailable: fall through to network */ }
   const promise = apiFetch("/api/profile/me")
-    .then((data) => data.profile || null)
+    .then((data) => {
+      const profile = data.profile || null;
+      try {
+        window.sessionStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), profile }));
+      } catch { /* best effort */ }
+      return profile;
+    })
     .catch((err) => {
       profileMemo = null;
       throw err;
@@ -188,6 +203,11 @@ export async function getUserProfile(uid) {
 
 export async function signOutUser() {
   profileMemo = null;
+  try {
+    Object.keys(window.sessionStorage)
+      .filter((key) => key.startsWith("lockedin_profile:") || key.startsWith("lockedin_cache:"))
+      .forEach((key) => window.sessionStorage.removeItem(key));
+  } catch { /* storage unavailable */ }
   // A parked group invite belongs to the signed-in session; never carry it
   // into the next account that signs in on this device.
   try {

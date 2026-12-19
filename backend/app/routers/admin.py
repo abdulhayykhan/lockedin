@@ -6,7 +6,9 @@ admins are confined to their own tenant on every read and write. Every
 mutation writes an audit entry.
 """
 
+import copy
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
@@ -34,6 +36,31 @@ from app.services.vault_store import VAULT
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 PENDING_STATUSES = ("pending", "pending_university_admin")
+_ADMIN_READ_CACHE: dict[tuple[int, str, str], tuple[float, Any]] = {}
+_ADMIN_READ_TTL = 600.0
+
+
+def _cached_admin_read(db: Any, kind: str, uni_id: str, loader: Any) -> Any:
+    key = (id(db), kind, uni_id)
+    hit = _ADMIN_READ_CACHE.get(key)
+    if hit and hit[0] > time.monotonic():
+        return copy.deepcopy(hit[1])
+    value = loader()
+    if len(_ADMIN_READ_CACHE) > 64:
+        _ADMIN_READ_CACHE.clear()
+    _ADMIN_READ_CACHE[key] = (time.monotonic() + _ADMIN_READ_TTL, copy.deepcopy(value))
+    return value
+
+
+def _clear_admin_caches() -> None:
+    _ADMIN_READ_CACHE.clear()
+    admin_dashboard.clear_load_cache()
+    waitlist_service.clear_university_cache()
+
+
+def _audit(db: Any, **kwargs: Any) -> str:
+    _clear_admin_caches()
+    return safety.audit(db, **kwargs)
 
 
 def _slugify(value: str) -> str:
@@ -76,7 +103,7 @@ async def admin_overview(
 ) -> dict[str, Any]:
     scope = safety.require_admin(db, user)
     universities = []
-    for snap in db.collection("universities").stream():
+    for snap in db.collection("universities").limit(100).stream():
         if not _scope_allows(scope, snap.id):
             continue
         data = snap.to_dict() or {}
@@ -91,7 +118,7 @@ async def admin_overview(
         )
     pending = [
         _normalize_report(s.id, s.to_dict() or {})
-        for s in db.collection(safety.REPORTS).stream()
+        for s in db.collection(safety.REPORTS).where(filter=FieldFilter("status", "in", list(PENDING_STATUSES))).limit(500).stream()
         if (s.to_dict() or {}).get("status") in PENDING_STATUSES
         and (
             _scope_allows(scope, (s.to_dict() or {}).get("uniId"))
@@ -107,17 +134,17 @@ async def admin_overview(
     }
 
 
-def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[str, Any]:
+def _launch_checklist_uncached(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[str, Any]:
     uni_ref = db.collection("universities").document(uni_id)
-    courses = list(uni_ref.collection("courses").stream())
+    courses = list(uni_ref.collection("courses").limit(500).stream())
     sections = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in uni_ref.collection("sections").stream()
+        for s in uni_ref.collection("sections").limit(500).stream()
     ]
     # Selectable cohort sections (what students pick at onboarding) live in
     # sectionCatalog; course sections above are per-course groups. Keep the
     # two counts separate so the launch checklist never conflates them.
-    selectable_sections = list(uni_ref.collection("sectionCatalog").stream())
+    selectable_sections = list(uni_ref.collection("sectionCatalog").limit(500).stream())
     manual = uni_data.get("launchChecklist") or {}
     computed = {
         "catalogSeeded": len(courses) > 0,
@@ -145,6 +172,13 @@ def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[st
         "moderationOwner": uni_data.get("moderationOwner"),
         "notes": uni_data.get("launchNotes"),
     }
+
+
+def _launch_checklist(db: Any, uni_id: str, uni_data: dict[str, Any]) -> dict[str, Any]:
+    return _cached_admin_read(
+        db, "launch", uni_id,
+        lambda: _launch_checklist_uncached(db, uni_id, uni_data),
+    )
 
 
 def _dashboard_uni_id(scope: dict[str, Any], uni_id: Optional[str]) -> Optional[str]:
@@ -216,7 +250,7 @@ async def advanced_update_user(
         raise HTTPException(status_code=400, detail="Choose a role or sharing change first.")
     updates["updatedAt"] = utc_now()
     ref.update(updates)
-    safety.audit(
+    _audit(
         db, actor_uid=user.uid, action="admin.user_update",
         uni_id=target.get("uniId"), target_type="user", target_id=uid,
         details={"fields": sorted(updates), "role": req.role,
@@ -307,10 +341,11 @@ async def update_launch_checklist(
         updates["launchNotes"] = req.notes.strip()
     was_live = (data.get("pilotStatus") or "opening_soon") == "live"
     ref.update(updates)
+    _clear_admin_caches()
     waitlist_notify = None
     if req.pilotStatus == "live" and not was_live:
         waitlist_notify = await _notify_waitlist(db, uni_id)
-    safety.audit(
+    _audit(
         db,
         actor_uid=user.uid,
         action="admin.launch_checklist",
@@ -403,7 +438,7 @@ async def admin_notify_waitlist(
     if (snap.to_dict() or {}).get("pilotStatus") != "live":
         raise HTTPException(status_code=400, detail="Mark the university live before sending launch emails.")
     result = await _notify_waitlist(db, uni_id)
-    safety.audit(db, actor_uid=user.uid, action="admin.waitlist_notify", uni_id=uni_id,
+    _audit(db, actor_uid=user.uid, action="admin.waitlist_notify", uni_id=uni_id,
                  target_type="university", target_id=uni_id, details=result)
     return result
 
@@ -417,16 +452,20 @@ async def admin_catalog(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     safety.require_admin(db, user, uni_id)
+    return _cached_admin_read(db, "catalog", uni_id, lambda: _admin_catalog_uncached(db, uni_id))
+
+
+def _admin_catalog_uncached(db: Any, uni_id: str) -> dict[str, Any]:
     uni_ref = db.collection("universities").document(uni_id)
     if not uni_ref.get().exists:
         raise HTTPException(status_code=404, detail="University not found.")
     courses = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in uni_ref.collection("courses").stream()
+        for s in uni_ref.collection("courses").limit(500).stream()
     ]
     sections = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in uni_ref.collection("sections").stream()
+        for s in uni_ref.collection("sections").limit(500).stream()
     ]
     for section in sections:
         section["cohortId"] = cohort_id_of(section["id"], section.get("courseId"))
@@ -434,7 +473,7 @@ async def admin_catalog(
         section["crName"] = cr_claims.user_name(db, section.get("crUid"))
     section_catalog = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in uni_ref.collection("sectionCatalog").stream()
+        for s in uni_ref.collection("sectionCatalog").limit(500).stream()
     ]
     section_catalog.sort(key=lambda c: c["id"])
     courses.sort(key=lambda c: c.get("code") or c["id"])
@@ -469,7 +508,7 @@ async def upsert_course(
         "updatedBy": user.uid,
     }
     uni_ref.collection("courses").document(course_id).set(doc, merge=True)
-    safety.audit(
+    _audit(
         db,
         actor_uid=user.uid,
         action="admin.course_upsert",
@@ -508,7 +547,7 @@ async def upsert_section_catalog(
         "updatedBy": user.uid,
     }
     uni_ref.collection("sectionCatalog").document(cohort).set(doc, merge=True)
-    safety.audit(
+    _audit(
         db,
         actor_uid=user.uid,
         action="admin.section_catalog_upsert",
@@ -555,7 +594,7 @@ async def upsert_section(
         doc["crUid"] = None
         doc["members"] = []
     ref.set(doc, merge=True)
-    safety.audit(
+    _audit(
         db,
         actor_uid=user.uid,
         action="admin.section_upsert",
@@ -652,7 +691,7 @@ async def admin_reject_cr_claim(
     ref.update(
         {"status": "rejected", "decidedAt": utc_now(), "decisionSource": "admin_rejection"}
     )
-    safety.audit(
+    _audit(
         db,
         actor_uid=user.uid,
         action="cr.claim_rejected",
@@ -986,7 +1025,7 @@ async def resolve_report(
         "resolvedAt": utc_now(),
     }
     ref.update({"status": "resolved", "resolution": resolution})
-    safety.audit(
+    _audit(
         db,
         actor_uid=user.uid,
         action=f"report.{req.action}",
@@ -1007,7 +1046,7 @@ async def audit_log(
 ) -> dict[str, Any]:
     scope = safety.require_admin(db, user, uni_id)
     entries = []
-    for snap in db.collection(safety.AUDIT_LOG).stream():
+    for snap in db.collection(safety.AUDIT_LOG).limit(500).stream():
         data = snap.to_dict() or {}
         if uni_id and data.get("uniId") != uni_id:
             continue
@@ -1038,7 +1077,7 @@ async def admin_jobs(
         )
     runs = [
         {"id": snap.id, **(snap.to_dict() or {})}
-        for snap in db.collection("jobRuns").stream()
+        for snap in db.collection("jobRuns").limit(200).stream()
     ]
     runs.sort(key=lambda r: r.get("startedAt") or "", reverse=True)
     stale_before = datetime.now(timezone.utc) - timedelta(minutes=15)
@@ -1054,7 +1093,7 @@ async def admin_jobs(
             run["stale"] = True
     state = [
         {"id": snap.id, **(snap.to_dict() or {})}
-        for snap in db.collection("jobState").stream()
+        for snap in db.collection("jobState").limit(50).stream()
     ]
     state.sort(key=lambda r: r.get("job") or "")
     return {"runs": runs[:limit], "state": state}

@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-18";
-import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-18";
-import { requireAuth } from "../lib/guard.js?v=20261219-18";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-19";
+import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-19";
+import { requireAuth } from "../lib/guard.js?v=20261219-19";
 import {
   bindTopbarActions,
   createEl,
@@ -9,8 +9,8 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261219-18";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-18";
+} from "../lib/ui.js?v=20261219-19";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-19";
 
 initTheme();
 bindTopbarActions();
@@ -394,7 +394,7 @@ el.itemsList.addEventListener("click", async (event) => {
 // ------------------------------------------------------------------ data
 
 async function loadItems() {
-  const data = await apiFetch("/api/vault/items");
+  const data = await cachedApiFetch("/api/vault/items?limit=500", 30 * 1000);
   state.items = data.items || [];
   state.courses = data.courses || [];
   state.sections = data.sections || [];

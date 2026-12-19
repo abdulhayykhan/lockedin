@@ -103,8 +103,25 @@ def _clear_auth_cache():
     from app import auth as _auth
 
     _auth._AUTH_CACHE.clear()
+    from app import main as _main
+    from app.routers import admin as _admin, bootstrap as _bootstrap
+    from app.services import admin_dashboard, finals_prep, user_flow, waitlist
+
+    def clear_caches():
+        _main.clear_quota_breaker()
+        _admin._ADMIN_READ_CACHE.clear()
+        _bootstrap._BOOT_CACHE.clear()
+        admin_dashboard.clear_load_cache()
+        finals_prep._pack_cache.clear()
+        finals_prep._material_cache.clear()
+        user_flow._ACCESSIBLE_CACHE.clear()
+        user_flow._ACTIVATION_CACHE.clear()
+        waitlist.clear_university_cache()
+
+    clear_caches()
     yield
     _auth._AUTH_CACHE.clear()
+    clear_caches()
 
 
 @pytest.fixture

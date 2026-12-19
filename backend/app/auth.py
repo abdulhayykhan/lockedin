@@ -53,10 +53,11 @@ class CurrentUser:
     # Firebase auth_time (epoch seconds) for recent-sign-in checks on
     # sensitive actions such as password change.
     auth_time: Optional[int] = None
+    profile: Optional[dict] = None
 
 
 _AUTH_CACHE: dict[str, tuple[float, dict, tuple]] = {}
-_AUTH_CACHE_TTL = 30.0
+_AUTH_CACHE_TTL = 120.0
 
 
 def _cached_auth(token: str):
@@ -114,11 +115,12 @@ def get_current_user(
         if deleted:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account has been deleted.")
         waitlisted = _enforce_waitlist(request, uid=decoded["uid"], email=decoded.get("email"), role=role, profile=profile)
-        return CurrentUser(uid=decoded["uid"], email=decoded.get("email"), role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"), onboarded=onboarded, waitlisted=waitlisted)
+        return CurrentUser(uid=decoded["uid"], email=decoded.get("email"), role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"), onboarded=onboarded, waitlisted=waitlisted, profile=profile)
     try:
         # check_revoked: a password change / sign-out-everywhere must kill
         # already-issued ID tokens, not just refresh tokens. Result is
-        # cached 30s per instance, so revocation lands within 30s.
+        # cached 120s per instance, so revocation lands within 120s. This
+        # also avoids one Firestore profile read on every API call.
         decoded = fb_auth.verify_id_token(token, check_revoked=True)
     except Exception as exc:
         raise HTTPException(
@@ -168,4 +170,4 @@ def get_current_user(
         )
 
     waitlisted = _enforce_waitlist(request, uid=uid, email=email, role=role, profile=profile)
-    return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"), onboarded=onboarded, waitlisted=waitlisted)
+    return CurrentUser(uid=uid, email=email, role=role, uni_id=uni_id, auth_time=decoded.get("auth_time"), onboarded=onboarded, waitlisted=waitlisted, profile=profile)

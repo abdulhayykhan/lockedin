@@ -1,4 +1,4 @@
-import { API_BASE_URL, auth } from "./firebase.js?v=20261219-18";
+import { API_BASE_URL, auth } from "./firebase.js?v=20261219-19";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.
@@ -147,7 +147,7 @@ function errorMessage(text, status) {
  * GET with a short sessionStorage cache for slow-changing reference data
  * (university catalog). Never use for personal or mutable data.
  */
-export async function cachedApiFetch(path, ttlMs = 10 * 60 * 1000) {
+export async function cachedApiFetch(path, ttlMs = 10 * 60 * 1000, options = {}) {
   const key = `lockedin_cache:${path}`;
   try {
     const raw = window.sessionStorage.getItem(key);
@@ -156,7 +156,7 @@ export async function cachedApiFetch(path, ttlMs = 10 * 60 * 1000) {
       if (Date.now() - at < ttlMs) return data;
     }
   } catch { /* storage unavailable: fall through to network */ }
-  const data = await apiFetch(path);
+  const data = await apiFetch(path, options);
   try {
     window.sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data }));
   } catch { /* quota: caching is best-effort */ }

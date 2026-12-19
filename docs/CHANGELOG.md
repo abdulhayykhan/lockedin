@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Fixed
+
+- Firestore read quota (2026-12-19): admin tabs now load only the collections they show and reuse that snapshot briefly instead of scanning every collection on each click, the dashboard Finals Prep summary no longer scans shared material it does not return, profile and university lookups are reused briefly, and accessible-material queries skip other students' private files. If the free daily data limit is still reached, the app says so plainly with the reset time in PKT instead of a generic sign-in check failure.
+
 ### Changed
 
 - Mobile compact layout (2026-12-19): on phones the app now uses smaller text, cards, icons and spacing so more content fits on one screen, while buttons and inputs keep 44px touch targets. Desktop layout is unchanged.

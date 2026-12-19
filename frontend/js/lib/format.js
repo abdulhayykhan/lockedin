@@ -1,5 +1,5 @@
 // Shared, plain-language formatting for deadlines and plans.
-import { createEl } from "./ui.js?v=20261219-18";
+import { createEl } from "./ui.js?v=20261219-19";
 
 export const STATUS_LABELS = {
   confirmed: "Confirmed",

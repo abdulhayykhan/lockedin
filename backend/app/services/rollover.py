@@ -141,6 +141,7 @@ def preview_rollover(
         {"id": s.id, **(s.to_dict() or {})}
         for s in db.collection(VAULT)
         .where(filter=FieldFilter("uid", "==", uid))
+        .limit(20)
         .stream()
     ]
     groups = [

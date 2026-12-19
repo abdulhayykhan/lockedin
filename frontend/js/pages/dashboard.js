@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261219-18";
-import { requireAuth } from "../lib/guard.js?v=20261219-18";
-import { deadlineRowElement } from "../lib/format.js?v=20261219-18";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-18";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-19";
+import { requireAuth } from "../lib/guard.js?v=20261219-19";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-19";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-19";
 
 initTheme();
 bindTopbarActions();
@@ -78,7 +78,7 @@ async function init() {
   }
 
   if (profile.finalsPrepEligible) {
-    apiFetch("/api/finals-prep/summary").then((summary) => {
+    cachedApiFetch("/api/finals-prep/summary", 60 * 1000).then((summary) => {
       if (!summary?.eligible) return;
       const card = document.getElementById("finals-card");
       if (!card) return;
@@ -194,7 +194,7 @@ async function init() {
   try {
     // One aggregated request instead of six: the server runs the same
     // handlers in parallel and isolates per-panel errors.
-    const boot = await apiFetch("/api/dashboard/bootstrap", { timeoutMs: 15000 }).catch((err) => {
+    const boot = await cachedApiFetch("/api/dashboard/bootstrap", 60 * 1000, { timeoutMs: 15000 }).catch((err) => {
       const error = { error: err?.message || "request failed" };
       return { deadlines: error, plan: error, notifications: error, activation: error, weakTopics: error, rollover: error };
     });

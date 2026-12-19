@@ -318,8 +318,11 @@ async def get_my_profile(
     allowlist of fields the client uses is returned; a student who has not
     onboarded yet gets {"profile": None} instead of an error.
     """
-    snap = db.collection("users").document(user.uid).get()
-    data = snap.to_dict() if snap.exists else None
+    if user.profile is not None:
+        data = user.profile or None
+    else:
+        snap = db.collection("users").document(user.uid).get()
+        data = snap.to_dict() if snap.exists else None
     state = waitlist_service.waitlist_state(
         db, uid=user.uid, email=user.email, profile=data or {}
     )

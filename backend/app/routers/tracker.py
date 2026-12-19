@@ -771,6 +771,7 @@ async def list_notifications(
     snaps = (
         db.collection("notifications")
         .where(filter=FieldFilter("uid", "==", user.uid))
+        .limit(100)
         .stream()
     )
     items = [

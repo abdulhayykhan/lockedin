@@ -1,5 +1,5 @@
-import { apiFetch } from "../lib/api.js?v=20261219-18";
-import { requireAuth } from "../lib/guard.js?v=20261219-18";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-19";
+import { requireAuth } from "../lib/guard.js?v=20261219-19";
 import {
   bindTopbarActions,
   createEl,
@@ -8,8 +8,8 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261219-18";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-18";
+} from "../lib/ui.js?v=20261219-19";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-19";
 
 initTheme();
 bindTopbarActions();
@@ -67,7 +67,7 @@ function renderCoverageError(err) {
 
 async function loadCoverage() {
   try {
-    renderCoverage(await apiFetch("/api/study/coverage"));
+    renderCoverage(await cachedApiFetch("/api/study/coverage", 60 * 1000));
   } catch (err) {
     renderCoverageError(err);
   }
@@ -355,7 +355,7 @@ async function init() {
 
   const [quizResult, coverageResult, plansResult] = await Promise.allSettled([
     apiFetch("/api/study/quizzes"),
-    apiFetch("/api/study/coverage"),
+    cachedApiFetch("/api/study/coverage", 60 * 1000),
     loadExamPlans(),
   ]);
   if (coverageResult.status === "fulfilled") renderCoverage(coverageResult.value);

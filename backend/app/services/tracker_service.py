@@ -149,14 +149,24 @@ def list_user_deadlines(db: Any, profile: dict[str, Any]) -> list[dict[str, Any]
     cohorts = user_cohorts({**profile, "sectionIds": sorted(section_ids)})
     if not section_ids:
         return []
-    snaps = (
+    snap_by_id: dict[str, Any] = {}
+    queries = [
         db.collection("deadlines")
         .where(filter=FieldFilter("uniId", "==", uni_id))
-        .stream()
-    )
+        .where(filter=FieldFilter("sectionId", "in", sorted(section_ids)[:30]))
+    ]
+    if cohorts:
+        queries.append(
+            db.collection("deadlines")
+            .where(filter=FieldFilter("uniId", "==", uni_id))
+            .where(filter=FieldFilter("cohortId", "in", sorted(cohorts)[:30]))
+        )
+    for query in queries:
+        for snap in query.limit(300).stream():
+            snap_by_id[snap.id] = snap
     items = [
         {"id": s.id, **(s.to_dict() or {})}
-        for s in snaps
+        for s in snap_by_id.values()
         if (s.to_dict() or {}).get("sectionId") in section_ids
         or ((s.to_dict() or {}).get("audienceType") == "whole_section"
             and (s.to_dict() or {}).get("cohortId") in cohorts)

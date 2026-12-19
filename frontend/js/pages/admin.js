@@ -1,11 +1,13 @@
-import { apiFetch } from "../lib/api.js?v=20261219-18";
-import { requireAuth } from "../lib/guard.js?v=20261219-18";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-18";
+import { apiFetch } from "../lib/api.js?v=20261219-19";
+import { requireAuth } from "../lib/guard.js?v=20261219-19";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-19";
 
 initTheme();
 bindTopbarActions();
 
 let overview = null;
+let activeAdminTab = "overview";
+const loadedAdminTabs = new Set();
 
 function statusText(text, className = "status-text") {
   return createEl("p", { className, text });
@@ -245,27 +247,26 @@ async function loadCatalog(uniId) {
   );
 }
 
-async function loadAll() {
-  overview = await apiFetch("/api/admin/overview");
-  document.getElementById("admin-status").replaceChildren(statusText(
-    `Scope: ${overview.scope.scope}${overview.scope.uniId ? ` (${overview.scope.uniId})` : ""}. ${plural(overview.pendingReports, "pending report")}.`
-  ));
-  const panels = [
-    ["kpi-grid", "overview", loadDashboard()],
-    ["users-list", "users", loadUsers()],
-    ["activity-list", "activity", loadActivity()],
-    ["content-kpis", "content", loadContent()],
-    ["reports-list", "moderation queue", loadReports()],
-    ["cr-admin", "CR claims", loadCrAdmin()],
-    ["feedback-list", "feedback", loadFeedback()],
-    ["waitlist-list", "waitlist", loadWaitlist()],
-    ["launch-list", "launch checklist", loadLaunch()],
-    ["audit-list", "audit log", loadAudit()],
-    ["jobs-list", "background jobs", loadJobs()],
-  ];
-  const results = await Promise.allSettled(panels.map(([, , promise]) => promise));
+const ADMIN_TAB_LOADERS = {
+  overview: [["kpi-grid", "overview", () => loadDashboard()], ["launch-list", "launch checklist", () => loadLaunch()]],
+  users: [["users-list", "users", () => loadUsers()]],
+  activity: [["activity-list", "activity", () => loadActivity()], ["audit-list", "audit log", () => loadAudit()]],
+  content: [["content-kpis", "content", () => loadContent()]],
+  moderation: [["reports-list", "moderation queue", () => loadReports()], ["cr-admin", "CR claims", () => loadCrAdmin()]],
+  feedback: [["feedback-list", "feedback", () => loadFeedback()]],
+  waitlist: [["waitlist-list", "waitlist", () => loadWaitlist()]],
+  catalog: [],
+  system: [["jobs-list", "background jobs", () => loadJobs()]],
+};
+
+async function loadAdminTab(tab, { force = false } = {}) {
+  if (!force && loadedAdminTabs.has(tab)) return;
+  const panels = ADMIN_TAB_LOADERS[tab] || [];
+  const results = await Promise.allSettled(panels.map(([, , load]) => load()));
+  let ok = true;
   results.forEach((result, i) => {
     if (result.status === "rejected") {
+      ok = false;
       const [id, label] = panels[i];
       document.getElementById(id).replaceChildren(statusText(
         `Could not load ${label}: ${result.reason?.message || "request failed"}. Reload to try again.`,
@@ -273,6 +274,18 @@ async function loadAll() {
       ));
     }
   });
+  if (ok) loadedAdminTabs.add(tab);
+}
+
+async function loadAll() {
+  // Lazy by tab: opening Admin loads only Overview. Other tabs load on
+  // first click, so an admin visit no longer scans every collection.
+  overview = await apiFetch("/api/admin/overview");
+  document.getElementById("admin-status").replaceChildren(statusText(
+    `Scope: ${overview.scope.scope}${overview.scope.uniId ? ` (${overview.scope.uniId})` : ""}. ${plural(overview.pendingReports, "pending report")}.`
+  ));
+  loadedAdminTabs.delete(activeAdminTab);
+  await loadAdminTab(activeAdminTab, { force: true });
 }
 
 async function init() {
@@ -654,7 +667,9 @@ async function loadJobs() {
 }
 function bindAdminTabs() {
   document.querySelectorAll("[data-admin-tab]").forEach((button) => button.addEventListener("click", () => {
+    activeAdminTab = button.dataset.adminTab;
     document.querySelectorAll("[data-admin-tab]").forEach((tab) => tab.setAttribute("aria-selected", String(tab === button)));
     document.querySelectorAll("[data-admin-panel]").forEach((panel) => { panel.hidden = panel.dataset.adminPanel !== button.dataset.adminTab; });
+    loadAdminTab(activeAdminTab).catch(reportAsyncError);
   }));
 }
