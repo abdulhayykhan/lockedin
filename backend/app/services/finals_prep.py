@@ -216,8 +216,9 @@ def course_material(
 ) -> dict[str, list[dict[str, Any]]]:
     """Shared vault material for the pack courses, grouped by course code.
 
-    Only material the owner already shared (section or university) or the
-    viewer's own items are listed. Explicit own-section items list only
+    Only material the owner already shared (section or university) is
+    listed. Private items never appear, including the viewer's own.
+    Explicit own-section items list only
     for exact section members; all-sections and legacy pack items list
     for eligible students across sections. Private items of other
     students never appear. Per-topic links come only from the curated materialTitles in
@@ -251,7 +252,7 @@ def course_material(
         if not code:
             continue
         visibility = data.get("visibility", "private")
-        if data.get("uid") != uid and visibility not in ("section", "university", "public"):
+        if visibility not in ("section", "university", "public"):
             continue
         if data.get("uid") != uid and visibility == "section":
             from app.services.sharing import can_access_finals_material

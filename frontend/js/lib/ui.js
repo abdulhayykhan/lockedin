@@ -1,4 +1,4 @@
-import { signOutUser } from "./auth.js?v=20261219-13";
+import { signOutUser } from "./auth.js?v=20261219-14";
 
 const THEME_KEY = "lockedin_theme";
 
@@ -159,6 +159,7 @@ function addDriveNavLink() {
     href: DRIVE_FOLDER_URL,
     target: "_blank",
     rel: "noopener noreferrer",
+    "aria-label": "Drive (opens in a new tab)",
   };
   const startGroup = document.querySelector(".app-sidebar .nav-group");
   if (startGroup && !startGroup.querySelector("[data-drive-link]")) {
@@ -166,7 +167,7 @@ function addDriveNavLink() {
       className: "side-link",
       attrs,
       dataset: { driveLink: "" },
-    }, [createNavIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]), createEl("span", { text: "Drive" })]);
+    }, [createNavIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]), createEl("span", { text: "Drive ↗" })]);
     const studyLink = startGroup.querySelector('[href="/study"]');
     if (studyLink) studyLink.after(link);
     else startGroup.append(link);
@@ -178,7 +179,7 @@ function addDriveNavLink() {
       className: "sheet-link",
       attrs,
       dataset: { driveLink: "" },
-    }, [createNavIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]), createEl("span", { text: "Drive" })]);
+    }, [createNavIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]), createEl("span", { text: "Drive ↗" })]);
     const studyLink = sheetGrid.querySelector('[href="/study"]');
     if (studyLink) studyLink.after(link);
     else sheetGrid.append(link);

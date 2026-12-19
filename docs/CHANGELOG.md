@@ -46,6 +46,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Signed-in audit fixes (2026-12-19): private files no longer appear in Finals Prep shared material, the Calendar rebuild button stays hidden during the finals pause, Profile email and privacy settings load back correctly, People search understands DUET, Feed posts default to my university, Drive is marked as an external link, stale scheduled jobs show as interrupted in Admin, and mobile content clears the bottom bar.
+
 - Final audit fixes (2026-12-19): the Study tutor stays available during the temporary finals pause, while creating an Exam Prep plan is paused with the automatic sections. A corrupt section sharing scope now fails closed instead of being treated as a legacy share.
 
 - Vault upload timeout (2026-12-19): filing a large scanned PDF runs the organizer, safety check, and indexing inline and can take about a minute, but the upload request used the default 30 second timeout, so the student saw "The request took too long" while the server finished filing the item anyway. Ingest, retry, and visibility changes now get a three minute budget, and a timeout reloads the vault list with a still-filing message instead of a false failure.

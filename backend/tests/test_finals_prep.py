@@ -350,3 +350,19 @@ def test_every_topic_has_what_to_cover_bullets(client, db):
     coal_view = next(c for c in view["courses"] if c["code"] == "CS-3110")
     assert all(len(t["detail"]) >= 2 for t in coal_view["topics"][:40])
     assert coal_view["topics"][-1]["detail"] == ["Keep this bullet."]
+
+
+def test_private_own_file_not_in_shared_material(client, db):
+    _user(db, "bsai5")
+    for item_id, visibility in (("shared1", "section"), ("private1", "private")):
+        db.collection("vaultItems").document(item_id).set({
+            "id": item_id, "uid": "bsai5", "uniId": "dawood-uet",
+            "courseCode": "AI-3202", "courseId": "AI-3202",
+            "title": f"{visibility} notes", "visibility": visibility,
+            "sectionId": "BSAI-5A-AI-3202", "sectionScope": "all",
+        })
+    data = client.get("/api/finals-prep", headers=auth("bsai5")).json()
+    ml = next(c for c in data["courses"] if c["code"] == "AI-3202")
+    titles = [m["title"] for m in ml["material"]]
+    assert "section notes" in titles
+    assert "private notes" not in titles

@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-13";
-import { requireAuth } from "../lib/guard.js?v=20261219-13";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-13";
+import { apiFetch } from "../lib/api.js?v=20261219-14";
+import { requireAuth } from "../lib/guard.js?v=20261219-14";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-14";
 
 initTheme();
 bindTopbarActions();
@@ -561,12 +561,12 @@ async function loadUsers() {
   }));
 }
 async function loadActivity() {
-  const params = new URLSearchParams({ kind: document.getElementById("activity-kind").value, days: document.getElementById("activity-days").value });
+  const params = new URLSearchParams({ kind: document.getElementById("activity-kind").value, days: document.getElementById("activity-days").value, limit: "50" });
   if (selectedUni()) params.set("uniId", selectedUni());
   const q = document.getElementById("activity-q").value.trim();
   if (q) params.set("q", q);
   const res = await apiFetch(`/api/admin/activity?${params.toString()}`);
-  document.getElementById("activity-count").textContent = `${plural(res.total, "activity item")} found`;
+  document.getElementById("activity-count").textContent = `Showing ${res.activity.length} of ${plural(res.total, "activity item")}`;
   const el = document.getElementById("activity-list");
   if (!res.activity.length) { el.replaceChildren(emptyState("No activity found in this period. Widen the time range or clear the search.")); return; }
   el.replaceChildren(...res.activity.map((item) => createEl("div", { className: "admin-list-row" }, [

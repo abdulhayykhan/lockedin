@@ -230,6 +230,8 @@ async def get_study_buddy_suggestions(
                 [
                     card["name"],
                     card.get("uniName") or "",
+                    card.get("uniId") or "",
+                    "duet dawood" if card.get("uniId") == "dawood-uet" else "",
                     " ".join(card["skills"]),
                     " ".join(card["courses"]),
                     " ".join(card["interests"]),

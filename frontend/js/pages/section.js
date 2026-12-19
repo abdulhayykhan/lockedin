@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-13";
-import { requireAuth } from "../lib/guard.js?v=20261219-13";
-import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261219-13";
+import { apiFetch } from "../lib/api.js?v=20261219-14";
+import { requireAuth } from "../lib/guard.js?v=20261219-14";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261219-14";
 import {
   bindTopbarActions,
   createEl,
@@ -9,7 +9,7 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261219-13";
+} from "../lib/ui.js?v=20261219-14";
 
 initTheme();
 bindTopbarActions();
@@ -255,6 +255,9 @@ async function bindCrTransfer(section, cohort, claims) {
 
 async function loadSection(sectionId) {
   if (!sectionId) return;
+  sectionMeta.textContent = "Loading section...";
+  sharedItemsEl.replaceChildren(createEl("p", { className: "status-text", text: "Loading shared material..." }));
+  notesListEl.replaceChildren();
   const res = await apiFetch(`/api/sections/${encodeURIComponent(sectionId)}`);
   const sec = res.section;
   // CR authority is the recorded crUid (approved claim) or an admin role.
@@ -265,7 +268,7 @@ async function loadSection(sectionId) {
     (Boolean(sec.crUid) && sec.crUid === ctx.user.uid);
   const readOnly = Boolean(sec.readOnly);
   sectionMeta.textContent =
-    `${sec.name || sec.id} - ${sec.courseCode || sec.courseId} ${sec.courseTitle || ""} - ${sec.memberCount ?? (sec.members || []).length} member(s)` +
+    `${sec.name || sec.id} - ${sec.courseCode || sec.courseId} ${sec.courseTitle || ""} - ${sec.memberCount ?? (sec.members || []).length} member${(sec.memberCount ?? (sec.members || []).length) === 1 ? "" : "s"}` +
     (sec.crName ? ` - CR: ${sec.crName}` : " - No CR yet") +
     (readOnly ? " - Archived semester, read-only" : "");
   await loadCrPanel(sec);

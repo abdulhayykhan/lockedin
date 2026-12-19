@@ -7,8 +7,8 @@ import {
   signInWithEmailLink,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { auth } from "./firebase.js?v=20261219-13";
-import { ApiError, apiFetch } from "./api.js?v=20261219-13";
+import { auth } from "./firebase.js?v=20261219-14";
+import { ApiError, apiFetch } from "./api.js?v=20261219-14";
 
 const EMAIL_STORAGE_KEY = "lockedin_email_for_signin";
 

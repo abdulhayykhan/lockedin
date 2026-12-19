@@ -11,7 +11,7 @@ def test_drive_nav_link_opens_exact_folder_in_new_tab():
     ui = (ROOT / "frontend/js/lib/ui.js").read_text(encoding="utf-8")
 
     assert DRIVE_URL in ui
-    assert 'text: "Drive"' in ui
+    assert 'text: "Drive ↗"' in ui
     assert 'target: "_blank"' in ui
     assert 'rel: "noopener noreferrer"' in ui
     assert "addDriveNavLink();" in ui

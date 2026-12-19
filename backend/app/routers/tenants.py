@@ -300,7 +300,9 @@ async def complete_onboarding(
 
 PROFILE_ME_FIELDS = (
     "name", "email", "uniId", "uniName", "degree", "semester", "sectionName",
-    "sectionIds", "courses", "role", "skills", "onboarded", "createdAt",
+    "sectionIds", "courses", "role", "skills", "interests", "goals",
+    "privacy", "emailDeadlineReminders", "emailConflictAlerts",
+    "onboarded", "createdAt",
 )
 
 

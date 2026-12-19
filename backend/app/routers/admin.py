@@ -7,6 +7,7 @@ mutation writes an audit entry.
 """
 
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -1040,6 +1041,17 @@ async def admin_jobs(
         for snap in db.collection("jobRuns").stream()
     ]
     runs.sort(key=lambda r: r.get("startedAt") or "", reverse=True)
+    stale_before = datetime.now(timezone.utc) - timedelta(minutes=15)
+    for run in runs:
+        if run.get("status") != "running":
+            continue
+        try:
+            started = datetime.fromisoformat(str(run.get("startedAt")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if started < stale_before:
+            run["status"] = "interrupted"
+            run["stale"] = True
     state = [
         {"id": snap.id, **(snap.to_dict() or {})}
         for snap in db.collection("jobState").stream()
