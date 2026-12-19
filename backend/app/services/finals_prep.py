@@ -51,7 +51,7 @@ def require_eligible(profile: Optional[dict[str, Any]]) -> None:
     if not eligible(profile):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Finals Prep is available for DUET BSAI semester 5 students only.",
+            detail="Finals Prep is not available for your account.",
         )
 
 

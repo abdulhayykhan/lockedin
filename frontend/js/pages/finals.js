@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-1";
-import { requireAuth } from "../lib/guard.js?v=20261219-1";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261219-1";
+import { apiFetch } from "../lib/api.js?v=20261219-2";
+import { requireAuth } from "../lib/guard.js?v=20261219-2";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261219-2";
 
 initTheme();
 bindTopbarActions();
@@ -73,7 +73,7 @@ function quizSection(course) {
     className: "status-text",
     text: attempt
       ? `Last score: ${attempt.score} of ${attempt.total}. Best: ${attempt.bestScore} of ${attempt.total}. Attempts: ${attempt.attempts}.`
-      : `${course.questions.length} questions, prepared once for every BSAI semester 5 student. No AI runs when you take it.`,
+      : `${course.questions.length} questions.`,
   });
   const startBtn = createEl("button", { className: "btn btn-primary btn-small", text: attempt ? "Retake assessment" : "Start assessment", attrs: { type: "button" } });
   const stage = createEl("div", { className: "stack" });
@@ -173,7 +173,7 @@ async function load() {
   } catch (err) {
     subtitle.textContent = err?.message || "Finals Prep could not be loaded.";
     coursesBox.replaceChildren(createEl("section", { className: "card stack" }, [
-      createEl("p", { className: "status-text", text: "Finals Prep is prepared for DUET BSAI semester 5 students. If that is you and this looks wrong, check your degree and semester in Profile." }),
+      createEl("p", { className: "status-text", text: "Finals Prep is not available for your account. If this looks wrong, check your degree and semester in Profile." }),
       createEl("a", { className: "btn btn-secondary", text: "Open Profile", attrs: { href: "/profile" } }),
     ]));
     return;

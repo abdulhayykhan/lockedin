@@ -1,6 +1,10 @@
 """Finals Prep: BSAI semester 5 only, curated pack, progress, assessment."""
 
+from pathlib import Path
+
 from tests.conftest import auth
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _user(db, uid, *, degree="BSAI", semester=5, uni="dawood-uet", role="student"):
@@ -189,3 +193,15 @@ def test_admin_append_topic_and_seed_idempotent(client, db):
         headers=auth("student5"),
         json={"courseCode": "SS-3014", "title": "Sneaky Topic"},
     ).status_code == 403
+
+
+def test_finals_copy_is_neutral():
+    from app.services import finals_prep
+
+    finals_js = (ROOT / "frontend/js/pages/finals.js").read_text(encoding="utf-8")
+    dashboard_html = (ROOT / "frontend/dashboard.html").read_text(encoding="utf-8")
+    assert "${course.questions.length} questions." in finals_js
+    for text in (finals_js, dashboard_html, finals_prep.seed_pack()["subtitle"]):
+        assert "No AI runs" not in text
+        assert "BSAI semester 5" not in text
+        assert "prepared once" not in text

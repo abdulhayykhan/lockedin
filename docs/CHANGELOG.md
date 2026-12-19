@@ -38,6 +38,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Finals Prep copy simplified (2026-12-19): the assessment line now reads "12 questions." and the Finals Prep page, dashboard card, and pack subtitle no longer call out the degree, semester, or how the pack was prepared.
+
 - Website copy is English only (2026-12-18): admin dashboard labels, helper text, empty states, and confirmations were translated from Roman Urdu to clear English, with a regression test scanning website pages and scripts.
 
 ### Added
