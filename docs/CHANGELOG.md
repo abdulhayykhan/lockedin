@@ -46,6 +46,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Sign-in code verification (2026-12-19): verifying a 6-digit code no longer fails with a server error. The verification transaction now reads the code record before writing the per-network attempt counter, as Firestore transactions require, and the test double now rejects reads after writes so this cannot regress silently.
+
 - Signed-in audit fixes (2026-12-19): private files no longer appear in Finals Prep shared material, the Calendar rebuild button stays hidden during the finals pause, Profile email and privacy settings load back correctly, People search understands DUET, Feed posts default to my university, Drive is marked as an external link, stale scheduled jobs show as interrupted in Admin, and mobile content clears the bottom bar.
 
 - Final audit fixes (2026-12-19): the Study tutor stays available during the temporary finals pause, while creating an Exam Prep plan is paused with the automatic sections. A corrupt section sharing scope now fails closed instead of being treated as a legacy share.

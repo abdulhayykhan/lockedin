@@ -298,8 +298,9 @@ class FakeTransaction:
         # of snapshots, even for one document. Yield like production so
         # the transaction adapters are exercised on every test; callbacks
         # must never see this generator (see app.services.txn).
+        if self._writes:
+            raise RuntimeError("Attempted read after write in a transaction.")
         docs = copy.deepcopy(self._db.docs)
-        self._apply(docs)
         yield FakeSnapshot(ref, docs.get(ref.path_tuple))
 
     def set(self, ref: FakeDocRef, data, merge: bool = False):

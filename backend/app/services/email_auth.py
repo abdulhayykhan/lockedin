@@ -731,6 +731,9 @@ def verify_email_otp(
         recipient_data = (
             (recipient_snap.to_dict() or {}) if recipient_snap.exists else {}
         )
+        # Read the OTP document before _ip_limit_outcome writes its
+        # counter: Firestore transactions reject reads after writes.
+        snap = txn.get(doc_ref)
         if ip_ref is not None and _ip_limit_outcome(
             txn,
             ip_ref,
@@ -739,7 +742,6 @@ def verify_email_otp(
             now=now,
         ):
             return (429, "Too many verification attempts from this network. Try again later.")
-        snap = txn.get(doc_ref)
         if not snap.exists:
             return (400, "No active code found for this email. Request a new sign-in code.")
         data = snap.to_dict() or {}
