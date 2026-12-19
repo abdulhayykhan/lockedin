@@ -9,7 +9,7 @@ from app.agents import exam_prep, quiz_generator, study_tutor
 from app.agents.runs import record_run, utc_now
 from app.auth import CurrentUser, get_current_user, get_db
 from app.models.study import AskRequest, ExamPrepRequest, QuizRequest, RevisionDayToggleRequest
-from app.services import flow_b, retrieval, tracker_service
+from app.services import finals_prep, flow_b, retrieval, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 from app.rate_limit import enforce_llm_rate_limit, write_rate_limit
 from app.services.user_flow import contributor_name_for, study_coverage
@@ -31,6 +31,11 @@ async def ask_study_tutor(
 ) -> dict[str, Any]:
     """Answer a student's question grounded in personal & shared section material."""
     profile = load_profile(db, user.uid)
+    if finals_prep.automatic_sections_paused(profile):
+        raise HTTPException(
+            status_code=409,
+            detail="Exam prep plans will be available next semester.",
+        )
     uni_id = profile["uniId"]
     passages = await retrieval.retrieve_study_context(
         db,
@@ -264,6 +269,8 @@ async def get_weak_topics(
 ) -> dict[str, Any]:
     """Weak topics per course from the student's own quiz attempts."""
     profile = load_profile(db, user.uid)
+    if finals_prep.automatic_sections_paused(profile):
+        return {"courses": [], "paused": True}
     attempts = [
         {"id": s.id, **(s.to_dict() or {})}
         for s in db.collection("quizAttempts")
@@ -434,7 +441,9 @@ async def list_exam_prep(
     db: Any = Depends(get_db),
 ) -> dict[str, Any]:
     """List the student's active Exam Prep plans."""
-    load_profile(db, user.uid)
+    profile = load_profile(db, user.uid)
+    if finals_prep.automatic_sections_paused(profile):
+        return {"examPlans": [], "confirmedExams": [], "paused": True}
     plans = [
         {"id": s.id, **(s.to_dict() or {})}
         for s in db.collection("examPlans")
@@ -447,7 +456,6 @@ async def list_exam_prep(
         days = plan.get("revisionDays") or []
         plan["completedDays"] = sum(1 for d in days if d.get("done"))
         plan["totalDays"] = len(days)
-    profile = load_profile(db, user.uid)
     return {"examPlans": plans, "confirmedExams": _confirmed_exams(db, profile)}
 
 

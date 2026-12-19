@@ -89,18 +89,9 @@
   }
 }
 
-/* Temporary finals pause: the section cards stay in place with
-   their headings, but show nothing inside them. */
+/* Temporary finals pause cards keep their place on Home. */
 .is-paused-blank {
   min-height: 9rem;
-}
-
-.is-paused-blank > :not(.card-head):not(h2) {
-  display: none;
-}
-
-.is-paused-blank .card-head a {
-  display: none;
 }
 
 .activation-steps {

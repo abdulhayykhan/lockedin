@@ -1,9 +1,9 @@
-import { apiFetch } from "../lib/api.js?v=20261219-8";
-import { uploadStudyFile } from "../lib/upload.js?v=20261219-8";
-import { requireAuth } from "../lib/guard.js?v=20261219-8";
-import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261219-8";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-8";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-8";
+import { apiFetch } from "../lib/api.js?v=20261219-9";
+import { uploadStudyFile } from "../lib/upload.js?v=20261219-9";
+import { requireAuth } from "../lib/guard.js?v=20261219-9";
+import { deadlineRowElement, formatDue } from "../lib/format.js?v=20261219-9";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-9";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261219-9";
 
 initTheme();
 bindTopbarActions();
@@ -27,6 +27,18 @@ let ctx = null;
 let pendingDeadlines = [];
 let pendingSource = "";
 let audiences = [];
+let automaticPaused = true;
+
+function setPlanPaused(paused) {
+  automaticPaused = Boolean(paused);
+  document.getElementById("plan")?.classList.toggle("is-paused-blank", automaticPaused);
+  if (rebuildPlanBtn) rebuildPlanBtn.hidden = automaticPaused;
+  if (automaticPaused) {
+    document.getElementById("clash-card").hidden = true;
+    planSummary.textContent = "";
+    planTasks.replaceChildren();
+  }
+}
 
 const DEADLINE_TYPES = ["quiz", "assignment", "presentation", "lab", "midterm", "final", "other"];
 
@@ -277,9 +289,13 @@ function renderClash(warnings) {
 }
 
 async function loadDeadlinesAndPlan() {
+  // Manual deadlines stay available; the automatic weekly plan is
+  // not even fetched while paused.
   const [dlResult, planResult] = await Promise.allSettled([
     apiFetch("/api/tracker/deadlines"),
-    apiFetch("/api/tracker/plan"),
+    automaticPaused
+      ? Promise.resolve({ plan: { summary: "", tasks: [] }, paused: true })
+      : apiFetch("/api/tracker/plan"),
   ]);
   if (dlResult.status === "rejected" && planResult.status === "rejected") {
     deadlinesList.replaceChildren(createEl("li", {
@@ -303,7 +319,7 @@ async function loadDeadlinesAndPlan() {
 
   audiences = dlRes.audiences || audiences;
   renderConflicts(dlRes.conflicts || []);
-  renderClash(dlRes.clashWarnings || planRes.plan?.clashWarnings || []);
+  renderClash(automaticPaused ? [] : dlRes.clashWarnings || planRes.plan?.clashWarnings || []);
   updatePublishLabel();
   const deadlines = dlRes.deadlines || [];
   if (!deadlines.length) {
@@ -357,6 +373,7 @@ async function loadDeadlinesAndPlan() {
     });
   }
 
+  if (automaticPaused) return;
   const plan = planRes.plan || { summary: "", tasks: [] };
   const todayKey = new Date().toLocaleDateString("en-CA");
   const tasks = (plan.tasks || []).filter((t) => !t.date || String(t.date).slice(0, 10) >= todayKey);
@@ -469,6 +486,7 @@ async function loadGuidance() {
 async function init() {
   ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
+  setPlanPaused(Boolean(ctx.profile.automaticSectionsPaused));
 
   const sections = ctx.profile.sectionIds || [];
   const courses = ctx.profile.courses || [];
@@ -703,6 +721,7 @@ document.getElementById("guidance-form")?.addEventListener("submit", async (e) =
 });
 
 rebuildPlanBtn?.addEventListener("click", async () => {
+  if (automaticPaused) return;
   rebuildPlanBtn.disabled = true;
   try {
     await apiFetch("/api/tracker/plan/rebuild", { method: "POST" });

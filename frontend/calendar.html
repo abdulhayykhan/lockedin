@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-8"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-8" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-8" />
-  <link rel="stylesheet" href="css/pages/calendar.css?v=20261219-8" />
+  <script src="js/lib/theme-init.js?v=20261219-9"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-9" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-9" />
+  <link rel="stylesheet" href="css/pages/calendar.css?v=20261219-9" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -195,8 +195,9 @@
         <p class="status-text"><span class="status-pill status-confirmed">Confirmed</span> means your CR confirmed it, or 3 classmates did. <span class="status-pill status-unconfirmed">Not confirmed yet</span> needs classmates to check the date. <span class="status-pill status-conflict">Dates disagree</span> means two different dates were shared; your CR picks the right one.</p>
         <ul id="deadlines-list" class="deadline-list"></ul>
       </div>
-      <div class="card stack" id="plan">
+      <div class="card stack is-paused-blank" id="plan">
         <h2>This week's plan</h2>
+        <p class="paused-placeholder">Nothing to show right now. Your weekly plan will be available next semester.</p>
         <p id="plan-summary" class="status-text"></p>
         <div id="plan-tasks" class="stack"></div>
       </div>
@@ -230,6 +231,6 @@
     </section>
   </main>
 
-  <script type="module" src="js/pages/calendar.js?v=20261219-8"></script>
+  <script type="module" src="js/pages/calendar.js?v=20261219-9"></script>
 </body>
 </html>

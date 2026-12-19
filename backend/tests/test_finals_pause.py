@@ -139,12 +139,12 @@ def test_email_and_push_pause_and_defer(db, monkeypatch):
     assert item["deliverAfter"]
 
 
-def test_dashboard_sections_visible_but_blank_not_removed():
+def test_dashboard_sections_visible_with_placeholder_not_removed():
     html = (ROOT / "frontend" / "dashboard.html").read_text(encoding="utf-8")
     js = (ROOT / "frontend" / "js" / "pages" / "dashboard.js").read_text(
         encoding="utf-8"
     )
-    css = (ROOT / "frontend" / "css" / "pages" / "dashboard.css").read_text(
+    css = (ROOT / "frontend" / "css" / "components.css").read_text(
         encoding="utf-8"
     )
     for card_id in ("weak-card", "today-card", "deadlines-card", "reminders-card"):
@@ -153,8 +153,67 @@ def test_dashboard_sections_visible_but_blank_not_removed():
     for heading in ("Weak topics", "Today", "Coming up", "Reminders"):
         assert heading in html
     assert "automaticSectionsPaused" in js
-    # Cards stay visible; only their bodies and header links blank out.
+    # Cards stay visible with a placeholder line; automatic items
+    # and header links stay hidden while paused.
     assert "card.hidden = false" in js
     assert "is-paused-blank" in js
-    assert ".is-paused-blank > :not(.card-head):not(h2)" in css
+    assert ".is-paused-blank > :not(.card-head):not(h2):not(.paused-placeholder)" in css
+    assert ".is-paused-blank > .paused-placeholder" in css
     assert ".is-paused-blank .card-head a" in css
+    for placeholder in (
+        "Nothing to show right now. Weak topics will be available next semester.",
+        "Nothing planned here right now. Your daily plan will be available next semester.",
+        "Nothing to show right now. Upcoming deadlines will be available next semester.",
+        "No reminders right now. Reminders will be available next semester.",
+    ):
+        assert placeholder in html
+    assert html.count('class="paused-placeholder"') == 4
+
+
+def test_calendar_and_study_automatic_surfaces_paused(client, db):
+    _bsai5(db)
+    db.collection("plans").document("bsai5").set(
+        {"uid": "bsai5", "summary": "Old plan", "tasks": [{"id": "t1", "title": "Old task"}]}
+    )
+    db.collection("examPlans").document("bsai5_AI-3202").set(
+        {"id": "bsai5_AI-3202", "uid": "bsai5", "uniId": "dawood-uet", "revisionDays": []}
+    )
+
+    plan = client.get("/api/tracker/plan", headers=auth("bsai5")).json()
+    assert plan["paused"] is True
+    assert plan["plan"]["tasks"] == []
+    rebuilt = client.post("/api/tracker/plan/rebuild", headers=auth("bsai5")).json()
+    assert rebuilt["paused"] is True
+    assert rebuilt["plan"]["tasks"] == []
+    # Stored automatic data is untouched, just not shown or rebuilt.
+    assert db.collection("plans").document("bsai5").get().to_dict()["tasks"]
+
+    weak = client.get("/api/study/weak-topics", headers=auth("bsai5")).json()
+    assert weak == {"courses": [], "paused": True}
+    exam = client.get("/api/study/exam-prep", headers=auth("bsai5")).json()
+    assert exam == {"examPlans": [], "confirmedExams": [], "paused": True}
+    assert db.collection("examPlans").document("bsai5_AI-3202").get().exists
+
+    calendar_html = (ROOT / "frontend" / "calendar.html").read_text(encoding="utf-8")
+    calendar_js = (ROOT / "frontend" / "js" / "pages" / "calendar.js").read_text(
+        encoding="utf-8"
+    )
+    study_html = (ROOT / "frontend" / "study.html").read_text(encoding="utf-8")
+    study_js = (ROOT / "frontend" / "js" / "pages" / "study.js").read_text(
+        encoding="utf-8"
+    )
+    assert (
+        "Nothing to show right now. Your weekly plan will be available next semester."
+        in calendar_html
+    )
+    assert "automaticSectionsPaused" in calendar_js
+    assert "rebuildPlanBtn.hidden = automaticPaused" in calendar_js
+    assert (
+        "Nothing to show right now. Weak topics will be available next semester."
+        in study_html
+    )
+    assert (
+        "Nothing to show right now. Exam prep plans will be available next semester."
+        in study_html
+    )
+    assert "automaticSectionsPaused" in study_js

@@ -296,6 +296,31 @@ details > summary {
   color: var(--danger);
 }
 
+/* Temporary finals pause placeholder: heading plus one clear line,
+   no automatic items or links inside the paused section. */
+.paused-placeholder {
+  display: none;
+}
+
+.is-paused-blank > :not(.card-head):not(h2):not(.paused-placeholder) {
+  display: none;
+}
+
+.is-paused-blank > .paused-placeholder {
+  display: block;
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.is-paused-blank .card-head a {
+  display: none;
+}
+
 /* Empty states: every "nothing yet" line reads as an invitation to act. */
 .stack > .status-text:only-child {
   padding: 1rem;

@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261219-8";
-import { requireAuth } from "../lib/guard.js?v=20261219-8";
-import { deadlineRowElement } from "../lib/format.js?v=20261219-8";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-8";
+import { apiFetch } from "../lib/api.js?v=20261219-9";
+import { requireAuth } from "../lib/guard.js?v=20261219-9";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-9";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-9";
 
 initTheme();
 bindTopbarActions();
@@ -50,8 +50,9 @@ async function init() {
     `${profile.degree}, semester ${profile.semester}, section ${profile.sectionName}`;
 
   // Temporary finals pause: keep the automatic sections visible
-  // with their headings, but leave their bodies completely blank.
-  // Nothing is removed; the content returns on its own after finals
+  // with their headings and a short placeholder line, but no
+  // automatic items or links. Nothing is removed; the content
+  // returns on its own after finals
   // or a semester change, with existing data untouched.
   setAutomaticSectionsBlank(Boolean(profile.automaticSectionsPaused));
 

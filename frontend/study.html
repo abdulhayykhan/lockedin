@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-8"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-8" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-8" />
-  <link rel="stylesheet" href="css/pages/study.css?v=20261219-8" />
+  <script src="js/lib/theme-init.js?v=20261219-9"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-9" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-9" />
+  <link rel="stylesheet" href="css/pages/study.css?v=20261219-9" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -159,8 +159,9 @@
       <div id="coverage-list" class="stack"></div>
     </section>
 
-    <section class="card stack" aria-labelledby="weak-title">
+    <section class="card stack is-paused-blank" id="weak-card" aria-labelledby="weak-title">
       <h2 id="weak-title">Weak topics</h2>
+      <p class="paused-placeholder">Nothing to show right now. Weak topics will be available next semester.</p>
       <p class="status-text">From your own quiz attempts, per course. A topic clears when you answer it correctly in a later quiz.</p>
       <div id="weak-topics" class="stack"><p class="status-text">Loading weak topics…</p></div>
       <p class="status-text" data-ai-budget hidden></p>
@@ -196,8 +197,9 @@
       </div>
     </section>
 
-    <section class="card stack">
+    <section class="card stack is-paused-blank" id="exam-prep-card">
       <h2>Exam prep</h2>
+      <p class="paused-placeholder">Nothing to show right now. Exam prep plans will be available next semester.</p>
       <div class="form-field">
         <label for="exam-prefill">Start from a confirmed Calendar exam</label>
         <select id="exam-prefill" class="select">
@@ -220,6 +222,6 @@
     </section>
   </main>
 
-  <script type="module" src="js/pages/study.js?v=20261219-8"></script>
+  <script type="module" src="js/pages/study.js?v=20261219-9"></script>
 </body>
 </html>

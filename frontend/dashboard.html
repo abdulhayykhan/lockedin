@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-8"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-8" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-8" />
-  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-8" />
+  <script src="js/lib/theme-init.js?v=20261219-9"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-9" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-9" />
+  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-9" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -184,6 +184,7 @@
           <h2 id="weak-title">Weak topics</h2>
           <a href="/study" class="card-link">Study</a>
         </div>
+        <p class="paused-placeholder">Nothing to show right now. Weak topics will be available next semester.</p>
         <div id="weak-topics" class="stack"><p class="status-text">Loading weak topics…</p></div>
       </section>
 
@@ -192,6 +193,7 @@
           <h2 id="today-title">Today</h2>
           <a href="/calendar" class="card-link">Full plan</a>
         </div>
+        <p class="paused-placeholder">Nothing planned here right now. Your daily plan will be available next semester.</p>
         <div id="today-tasks" class="stack task-list"><p class="status-text">Loading your plan…</p></div>
       </section>
 
@@ -200,11 +202,13 @@
           <h2 id="deadlines-title">Coming up</h2>
           <a href="/calendar" class="card-link">All deadlines</a>
         </div>
+        <p class="paused-placeholder">Nothing to show right now. Upcoming deadlines will be available next semester.</p>
         <ul id="upcoming-deadlines" class="deadline-list"><li class="status-text">Loading deadlines…</li></ul>
       </section>
 
       <section class="card stack" id="reminders-card" aria-labelledby="reminders-title">
         <h2 id="reminders-title">Reminders</h2>
+        <p class="paused-placeholder">No reminders right now. Reminders will be available next semester.</p>
         <p class="status-text">Reminders appear here in the app. Email reminders are off unless you turn them on in <a href="/profile">Profile</a>.</p>
         <div id="notifications-list" class="stack"><p class="status-text">Loading reminders…</p></div>
       </section>
@@ -221,6 +225,6 @@
     </div>
   </main>
 
-  <script type="module" src="js/pages/dashboard.js?v=20261219-8"></script>
+  <script type="module" src="js/pages/dashboard.js?v=20261219-9"></script>
 </body>
 </html>

@@ -602,6 +602,13 @@ async def get_study_plan(
     by a timeout that returns the stale plan instead of hanging.
     """
     profile = load_profile(db, user.uid)
+    if finals_prep.automatic_sections_paused(profile):
+        # Stored plan stays untouched; nothing automatic is shown
+        # or rebuilt during the finals pause.
+        return {
+            "plan": {"summary": "", "tasks": [], "clashWarnings": [], "groupTasks": []},
+            "paused": True,
+        }
     plan = await tracker_service.ensure_fresh_plan(
         db, uid=user.uid, profile=profile
     )
@@ -625,6 +632,13 @@ async def rebuild_study_plan(
     unchanged; scheduled and lazy rebuilds skip unchanged inputs.
     """
     profile = load_profile(db, user.uid)
+    if finals_prep.automatic_sections_paused(profile):
+        return {
+            "plan": {"summary": "", "tasks": []},
+            "notifications": [],
+            "plannerSkipped": True,
+            "paused": True,
+        }
     return await tracker_service.rebuild_plan_for_user(
         db, uid=user.uid, profile=profile, trigger="plan.manual_rebuild",
         notify=True, force=True,

@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-8";
-import { requireAuth } from "../lib/guard.js?v=20261219-8";
-import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261219-8";
+import { apiFetch } from "../lib/api.js?v=20261219-9";
+import { requireAuth } from "../lib/guard.js?v=20261219-9";
+import { bindSafetyActions, safetyButtonsElement } from "../lib/safety.js?v=20261219-9";
 import {
   bindTopbarActions,
   createEl,
@@ -9,7 +9,7 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261219-8";
+} from "../lib/ui.js?v=20261219-9";
 
 initTheme();
 bindTopbarActions();

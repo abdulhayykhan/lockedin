@@ -1,5 +1,5 @@
-import { apiFetch } from "../lib/api.js?v=20261219-8";
-import { requireAuth } from "../lib/guard.js?v=20261219-8";
+import { apiFetch } from "../lib/api.js?v=20261219-9";
+import { requireAuth } from "../lib/guard.js?v=20261219-9";
 import {
   bindTopbarActions,
   createEl,
@@ -8,8 +8,8 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261219-8";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-8";
+} from "../lib/ui.js?v=20261219-9";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-9";
 
 initTheme();
 bindTopbarActions();
@@ -36,6 +36,14 @@ let ctx = null;
 let activeQuiz = null;
 let coverageByCourse = new Map();
 let confirmedExams = [];
+let automaticPaused = true;
+
+function setAutomaticPaused(paused) {
+  automaticPaused = Boolean(paused);
+  for (const id of ["weak-card", "exam-prep-card"]) {
+    document.getElementById(id)?.classList.toggle("is-paused-blank", automaticPaused);
+  }
+}
 
 function renderCoverageError(err) {
   const summary = document.getElementById("coverage-summary");
@@ -175,7 +183,7 @@ function renderQuiz(quiz) {
         ])
       );
       showToast(`You scored ${attempt.scorePct}%`, "success");
-      loadWeakTopics().catch(reportAsyncError);
+      if (!automaticPaused) loadWeakTopics().catch(reportAsyncError);
     } catch (err) {
       showToast(err.message, "error");
     }
@@ -234,11 +242,13 @@ function renderWeakTopics(courses) {
 }
 
 async function loadWeakTopics() {
+  if (automaticPaused) return;
   const res = await apiFetch("/api/study/weak-topics");
   renderWeakTopics(res.courses || []);
 }
 
 async function loadExamPlans() {
+  if (automaticPaused) return;
   const res = await apiFetch("/api/study/exam-prep");
   confirmedExams = res.confirmedExams || [];
   const prefill = document.getElementById("exam-prefill");
@@ -323,6 +333,7 @@ async function loadExamPlans() {
 async function init() {
   ctx = await requireAuth({ requireOnboarding: true });
   if (!ctx) return;
+  setAutomaticPaused(Boolean(ctx.profile.automaticSectionsPaused));
 
   const courses = ctx.profile.courses || [];
   courseSelect.replaceChildren(
@@ -337,7 +348,7 @@ async function init() {
     document.getElementById("gen-quiz-btn")?.focus();
   }
   renderAiBudget().catch(reportAsyncError);
-  loadWeakTopics().catch(reportAsyncError);
+  if (!automaticPaused) loadWeakTopics().catch(reportAsyncError);
 
   const twoWeeksOut = new Date(Date.now() + 14 * 86400 * 1000).toISOString().slice(0, 10);
   examDate.value = twoWeeksOut;
