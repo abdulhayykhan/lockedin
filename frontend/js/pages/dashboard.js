@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261219-2";
-import { requireAuth } from "../lib/guard.js?v=20261219-2";
-import { deadlineRowElement } from "../lib/format.js?v=20261219-2";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-2";
+import { apiFetch } from "../lib/api.js?v=20261219-3";
+import { requireAuth } from "../lib/guard.js?v=20261219-3";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-3";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-3";
 
 initTheme();
 bindTopbarActions();
@@ -56,12 +56,105 @@ async function init() {
       if (!summary?.eligible) return;
       const card = document.getElementById("finals-card");
       if (!card) return;
-      card.hidden = false;
-      document.getElementById("finals-card-progress").textContent =
-        `${summary.doneTopics} of ${summary.totalTopics} topics done`;
+
+      const total = Math.max(0, Number(summary.totalTopics) || 0);
+      const done = Math.min(total, Math.max(0, Number(summary.doneTopics) || 0));
+      const remaining = total - done;
+      const percent = total ? Math.round((done / total) * 100) : 0;
+
+      const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const today = startOfDay(new Date());
+      const finalsStart = new Date(2026, 11, 28);
+      const finalsEnd = new Date(2027, 0, 9);
+      const daysToFinals = Math.round((finalsStart - today) / 86400000);
+      const countdown = document.getElementById("finals-card-countdown");
+      if (daysToFinals > 1) {
+        countdown.textContent = `${daysToFinals} days to finals`;
+      } else if (daysToFinals === 1) {
+        countdown.textContent = "Finals start tomorrow";
+      } else if (today <= finalsEnd) {
+        countdown.textContent = "Finals are on";
+      } else {
+        countdown.textContent = "Finals complete";
+      }
+
+      document.getElementById("finals-card-next-label").textContent =
+        remaining === 0 ? "All topics done" : done === 0 ? "Start here" : "Up next";
       document.getElementById("finals-card-next").textContent = summary.nextTopic
-        ? `Next topic: ${summary.nextTopic.courseCode} - ${summary.nextTopic.topicTitle}`
-        : "Every topic is ticked. Revise with the course assessments.";
+        ? `${summary.nextTopic.courseCode} - ${summary.nextTopic.topicTitle}`
+        : "Revise with the course assessments.";
+
+      const pace = document.getElementById("finals-card-pace");
+      if (remaining === 0) {
+        pace.textContent = "Every topic is ticked. Keep it fresh with a short assessment.";
+      } else if (daysToFinals > 0) {
+        const perDay = Math.ceil(remaining / daysToFinals);
+        pace.textContent = `${remaining} topics left. About ${perDay} a day gets you there before 28 December.`;
+      } else {
+        pace.textContent = `${remaining} topics left. Pick one course and finish its next topic.`;
+      }
+
+      const continueLink = document.getElementById("finals-card-continue");
+      continueLink.textContent = remaining === 0 ? "Revise now" : done === 0 ? "Start Finals Prep" : "Continue";
+      continueLink.href = summary.nextTopic?.courseCode
+        ? `/finals#course-${encodeURIComponent(summary.nextTopic.courseCode)}`
+        : "/finals";
+
+      const chips = document.getElementById("finals-card-courses");
+      chips.replaceChildren(
+        ...(summary.courses || []).map((course) => {
+          const courseTotal = Math.max(0, Number(course.topicCount) || 0);
+          const courseDone = Math.min(courseTotal, Math.max(0, Number(course.doneCount) || 0));
+          const coursePercent = courseTotal ? Math.round((courseDone / courseTotal) * 100) : 0;
+          const chip = createEl(
+            "a",
+            {
+              className: `finals-course-chip${coursePercent === 100 ? " is-complete" : ""}`,
+              attrs: {
+                href: `/finals#course-${encodeURIComponent(course.code)}`,
+                "aria-label": `${course.code} ${course.title}: ${courseDone} of ${courseTotal} topics done`,
+                title: course.title,
+              },
+            },
+            [
+              createEl("span", { className: "finals-chip-top" }, [
+                createEl("strong", { text: course.code }),
+                createEl("span", { text: `${courseDone}/${courseTotal}` }),
+              ]),
+              createEl("span", { className: "finals-chip-track", attrs: { "aria-hidden": "true" } }, [
+                createEl("span", {
+                  className: "finals-chip-fill",
+                  style: { width: `${coursePercent}%` },
+                }),
+              ]),
+            ]
+          );
+          return chip;
+        })
+      );
+
+      document.getElementById("finals-card-percent").textContent = `${percent}%`;
+      document.getElementById("finals-card-progress").textContent = `${done} of ${total} topics`;
+      document.getElementById("finals-ring-label").textContent =
+        `Finals Prep progress: ${done} of ${total} topics done, ${percent} percent`;
+
+      const ring = document.getElementById("finals-ring-progress");
+      const circumference = 2 * Math.PI * 52;
+      ring.style.strokeDasharray = String(circumference);
+      ring.style.strokeDashoffset = String(circumference);
+      const bar = document.getElementById("finals-card-bar");
+      bar.setAttribute("aria-valuenow", String(percent));
+      const fill = document.getElementById("finals-card-bar-fill");
+
+      card.hidden = false;
+      // Let the card paint once at zero so the ring and bar animate in.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          ring.style.strokeDashoffset = String(circumference * (1 - percent / 100));
+          fill.style.width = `${percent}%`;
+          card.classList.add("is-ready");
+        });
+      });
     }).catch(() => {});
   }
 

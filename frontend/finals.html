@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-2"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-2" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-2" />
-  <link rel="stylesheet" href="css/pages/finals.css?v=20261219-2" />
+  <script src="js/lib/theme-init.js?v=20261219-3"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-3" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-3" />
+  <link rel="stylesheet" href="css/pages/finals.css?v=20261219-3" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -108,9 +108,36 @@
       <div id="finals-overall" class="stack"></div>
       <p class="status-text">Stuck on a topic? <a href="/study">Ask the Study tutor</a> about your shared material.</p>
     </section>
+
+    <section class="card finals-toolbar" id="finals-toolbar" aria-label="Find topics">
+      <div class="finals-toolbar-row">
+        <label class="finals-search">
+          <span>Search topics</span>
+          <input id="finals-search" type="search" placeholder="Try SVM, Bayes, loops..." autocomplete="off" />
+        </label>
+        <div class="finals-filter" role="group" aria-label="Topic filter">
+          <button type="button" data-finals-filter="all" class="is-active" aria-pressed="true">All</button>
+          <button type="button" data-finals-filter="remaining" aria-pressed="false">Remaining</button>
+          <button type="button" data-finals-filter="done" aria-pressed="false">Done</button>
+        </div>
+      </div>
+      <div id="finals-course-tabs" class="finals-course-tabs" aria-label="Courses"></div>
+      <div class="finals-toolbar-foot">
+        <span id="finals-result-count" class="status-text">Loading topics...</span>
+        <span class="finals-toolbar-actions">
+          <button id="finals-expand-all" class="btn btn-ghost btn-small" type="button">Expand all</button>
+          <button id="finals-collapse-all" class="btn btn-ghost btn-small" type="button">Collapse all</button>
+        </span>
+      </div>
+    </section>
+
     <div id="finals-courses" class="stack"></div>
   </main>
 
-  <script type="module" src="js/pages/finals.js?v=20261219-2"></script>
+  <dialog id="finals-quiz-dialog" class="finals-quiz-dialog" aria-label="Course assessment">
+    <div id="finals-quiz-content" class="stack"></div>
+  </dialog>
+
+  <script type="module" src="js/pages/finals.js?v=20261219-3"></script>
 </body>
 </html>

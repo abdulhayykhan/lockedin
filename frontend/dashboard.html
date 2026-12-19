@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-2"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-2" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-2" />
-  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-2" />
+  <script src="js/lib/theme-init.js?v=20261219-3"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-3" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-3" />
+  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-3" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -127,13 +127,37 @@
       </a>
     </nav>
 
-    <section class="card stack" id="finals-card" hidden aria-labelledby="finals-card-title">
-      <div class="card-head">
-        <h2 id="finals-card-title">Finals Prep</h2>
-        <span id="finals-card-progress" class="badge">Loading...</span>
+    <section class="card finals-card" id="finals-card" hidden aria-labelledby="finals-card-title">
+      <div class="finals-card-main">
+        <div class="finals-card-copy">
+          <div class="finals-card-head">
+            <h2 id="finals-card-title">Finals Prep</h2>
+            <span id="finals-card-countdown" class="finals-countdown">Finals start 28 December</span>
+          </div>
+          <p class="finals-next-label" id="finals-card-next-label">Up next</p>
+          <p id="finals-card-next" class="finals-next-topic">Your finals pack is ready.</p>
+          <p id="finals-card-pace" class="finals-pace"></p>
+          <div id="finals-card-courses" class="finals-course-chips" aria-label="Course progress"></div>
+          <div class="finals-card-actions">
+            <a id="finals-card-continue" class="btn btn-primary" href="/finals">Continue</a>
+            <a class="btn btn-secondary" href="/finals">View all courses</a>
+          </div>
+        </div>
+        <div class="finals-ring-wrap">
+          <svg class="finals-ring" viewBox="0 0 120 120" role="img" aria-labelledby="finals-ring-label">
+            <title id="finals-ring-label">Finals Prep progress</title>
+            <circle class="finals-ring-track" cx="60" cy="60" r="52"></circle>
+            <circle id="finals-ring-progress" class="finals-ring-progress" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="finals-ring-center" aria-hidden="true">
+            <strong id="finals-card-percent">0%</strong>
+            <span id="finals-card-progress">0 of 0 topics</span>
+          </div>
+        </div>
       </div>
-      <p id="finals-card-next" class="status-text">Your finals pack is ready.</p>
-      <p><a class="btn btn-primary btn-small" href="/finals">Open Finals Prep</a></p>
+      <div class="finals-card-bar" role="progressbar" aria-label="Topics completed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="finals-card-bar">
+        <span id="finals-card-bar-fill"></span>
+      </div>
     </section>
 
     <section class="card stack" id="activation-card" aria-labelledby="activation-title">
@@ -197,6 +221,6 @@
     </div>
   </main>
 
-  <script type="module" src="js/pages/dashboard.js?v=20261219-2"></script>
+  <script type="module" src="js/pages/dashboard.js?v=20261219-3"></script>
 </body>
 </html>

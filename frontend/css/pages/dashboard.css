@@ -127,3 +127,262 @@
   font-weight: 800;
   color: var(--success);
 }
+
+/* Finals Prep card: progress ring, course chips, countdown. */
+.finals-card {
+  position: relative;
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background:
+    radial-gradient(420px 220px at 92% -10%, var(--accent-soft), transparent 65%),
+    var(--surface);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.finals-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-2);
+  transform: translateY(-2px);
+}
+
+.finals-card-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.finals-card-copy {
+  min-width: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.finals-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.finals-card-head h2 {
+  margin: 0;
+}
+
+.finals-countdown {
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: var(--highlighter);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.finals-next-label {
+  margin: 0.35rem 0 0;
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.finals-next-topic {
+  margin: 0;
+  font-size: clamp(1.15rem, 1rem + 0.8vw, 1.45rem);
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.finals-pace {
+  margin: 0;
+  color: var(--muted);
+}
+
+.finals-course-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.finals-course-chip {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+}
+
+.finals-course-chip:hover,
+.finals-course-chip:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.finals-course-chip:active {
+  transform: scale(0.98);
+}
+
+.finals-chip-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.finals-chip-top span {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.finals-chip-track {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.finals-chip-fill {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.7s ease;
+}
+
+.finals-course-chip.is-complete .finals-chip-fill {
+  background: var(--success, #2e9e5b);
+}
+
+.finals-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.45rem;
+}
+
+.finals-ring-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  flex-shrink: 0;
+}
+
+.finals-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.finals-ring circle {
+  fill: none;
+  stroke-width: 11;
+}
+
+.finals-ring-track {
+  stroke: var(--surface-2);
+}
+
+.finals-ring-progress {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.9s ease;
+}
+
+.finals-ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 0.1rem;
+  text-align: center;
+}
+
+.finals-ring-center strong {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.finals-ring-center span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.finals-card-bar {
+  height: 8px;
+  margin-top: 1.1rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.finals-card-bar span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--highlighter));
+  transition: width 0.9s ease;
+}
+
+@media (max-width: 640px) {
+  .finals-card-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finals-ring-wrap {
+    order: -1;
+    width: 112px;
+    height: 112px;
+    margin-inline: auto;
+  }
+
+  .finals-card-head,
+  .finals-card-actions {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .finals-next-label,
+  .finals-next-topic,
+  .finals-pace {
+    text-align: center;
+  }
+
+  .finals-course-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .finals-card-actions .btn {
+    flex: 1 1 140px;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finals-card,
+  .finals-course-chip,
+  .finals-chip-fill,
+  .finals-ring-progress,
+  .finals-card-bar span {
+    transition: none;
+  }
+
+  .finals-card:hover,
+  .finals-course-chip:hover {
+    transform: none;
+  }
+}

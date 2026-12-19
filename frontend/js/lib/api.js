@@ -1,4 +1,4 @@
-import { API_BASE_URL, auth } from "./firebase.js?v=20261219-2";
+import { API_BASE_URL, auth } from "./firebase.js?v=20261219-3";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.

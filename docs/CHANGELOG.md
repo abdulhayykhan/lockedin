@@ -40,6 +40,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Finals Prep dashboard card (2026-12-19): the Home card now shows an animated progress ring and bar, a countdown to finals, a daily pace line, tappable per-course progress chips that jump to that course, and a Continue button that opens the next topic's course. The Finals Prep page now has a sticky search, remaining and done filters, course tabs, expand and collapse controls, per-course progress rings, a jump to the next unfinished topic, animated topic ticks that keep your place, material chips, and a one-question-at-a-time assessment dialog with results and explanations.
+
 - Finals Prep topic material curated by hand (2026-12-19): each topic now links only the files checked for that topic, with no keyword matching. The Machine Learning Practical Lab Manual and the Complex Computing Problem file stay in the course material list but appear under no topic.
 
 - Finals Prep copy simplified (2026-12-19): the assessment line now reads "12 questions." and the Finals Prep page, dashboard card, and pack subtitle no longer call out the degree, semester, or how the pack was prepared.

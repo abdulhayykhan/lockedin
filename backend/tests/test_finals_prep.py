@@ -207,6 +207,50 @@ def test_finals_copy_is_neutral():
         assert "prepared once" not in text
 
 
+def test_dashboard_finals_card_is_interactive():
+    dashboard_html = (ROOT / "frontend/dashboard.html").read_text(encoding="utf-8")
+    dashboard_js = (ROOT / "frontend/js/pages/dashboard.js").read_text(encoding="utf-8")
+    dashboard_css = (ROOT / "frontend/css/pages/dashboard.css").read_text(encoding="utf-8")
+    for marker in (
+        'id="finals-card-countdown"',
+        'id="finals-card-courses"',
+        'id="finals-ring-progress"',
+        'id="finals-card-bar"',
+        'id="finals-card-continue"',
+    ):
+        assert marker in dashboard_html
+    assert "days to finals" in dashboard_js
+    assert "summary.courses" in dashboard_js
+    assert "/finals#course-" in dashboard_js
+    assert ".finals-course-chip:hover" in dashboard_css
+    assert "prefers-reduced-motion" in dashboard_css
+
+
+def test_finals_page_is_interactive():
+    finals_html = (ROOT / "frontend/finals.html").read_text(encoding="utf-8")
+    finals_js = (ROOT / "frontend/js/pages/finals.js").read_text(encoding="utf-8")
+    finals_css = (ROOT / "frontend/css/pages/finals.css").read_text(encoding="utf-8")
+    for marker in (
+        'id="finals-search"',
+        'id="finals-course-tabs"',
+        'data-finals-filter="remaining"',
+        'id="finals-expand-all"',
+        'id="finals-quiz-dialog"',
+    ):
+        assert marker in finals_html
+    for marker in (
+        "Jump to next topic",
+        "topicMatches",
+        "just-ticked",
+        "showModal",
+        "Question ${index + 1} of",
+    ):
+        assert marker in finals_js
+    assert ".finals-toolbar" in finals_css
+    assert "position: sticky" in finals_css
+    assert "prefers-reduced-motion" in finals_css
+
+
 def test_topic_material_is_curated_not_keyword_matched(client, db):
     from app.services import finals_prep
 
