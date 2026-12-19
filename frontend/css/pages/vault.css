@@ -406,3 +406,8 @@ input[type="file"].input {
   flex-wrap: wrap;
   gap: 0.6rem;
 }
+
+@media (max-width: 720px) {
+  .vault-dialog { width: calc(100vw - 1rem); padding: 0.9rem; }
+  .vault-item, .file-row { padding: 0.65rem 0.75rem; }
+}

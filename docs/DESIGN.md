@@ -235,7 +235,7 @@ There is no spacing scale token (DS-10). Spacing is written per component in `re
 | Container | `width: min(1120px, 100% - 2rem)`, growing to `min(1120px, 100% - 3rem)` at `720px` |
 | Auth column | `min(1040px, 100% - 2rem)`; onboarding wide card `min(760px, 100% - 2rem)` |
 | Sidebar width | `--sidebar-w: 248px` |
-| Tab bar height | `--tabbar-h: 64px`, plus `env(safe-area-inset-bottom)` |
+| Tab bar height | `--tabbar-h: 64px` (56px at or below 720px), plus `env(safe-area-inset-bottom)` |
 
 ### 5.1 Breakpoints
 

@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Changed
+
+- Mobile compact layout (2026-12-19): on phones the app now uses smaller text, cards, icons and spacing so more content fits on one screen, while buttons and inputs keep 44px touch targets. Desktop layout is unchanged.
+
 ### Added
 
 - Report / Feedback navigation (2026-12-19): Report / Feedback now has its own sidebar section and page, and it is also available in the phone More menu. The feedback form was removed from Profile and uses the same stored report and email flow.

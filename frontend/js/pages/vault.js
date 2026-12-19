@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-16";
-import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-16";
-import { requireAuth } from "../lib/guard.js?v=20261219-16";
+import { apiFetch } from "../lib/api.js?v=20261219-17";
+import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-17";
+import { requireAuth } from "../lib/guard.js?v=20261219-17";
 import {
   bindTopbarActions,
   createEl,
@@ -9,8 +9,8 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261219-16";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-16";
+} from "../lib/ui.js?v=20261219-17";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-17";
 
 initTheme();
 bindTopbarActions();

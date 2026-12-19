@@ -43,3 +43,9 @@
   .admin-table { min-width: 860px; }
 }
 @media (max-width: 430px) { .admin-kpi-grid { grid-template-columns: 1fr 1fr; } }
+
+@media (max-width: 720px) {
+  .admin-kpi { padding: 0.7rem; }
+  .admin-kpi strong { font-size: 1.5rem; }
+  .admin-actions .btn { min-height: 44px; }
+}

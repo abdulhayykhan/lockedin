@@ -56,3 +56,8 @@
   opacity: 0.65;
   text-decoration: line-through;
 }
+
+@media (max-width: 720px) {
+  .deadline-card { padding: 0.7rem; }
+  .task-row { padding: 0.55rem 0.65rem; gap: 0.55rem; }
+}

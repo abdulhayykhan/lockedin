@@ -952,3 +952,22 @@
     justify-items: end;
   }
 }
+
+@media (max-width: 720px) {
+  .hero { padding: 1.75rem 0 2rem; }
+  .hero-grid { gap: 1.25rem; }
+  .hero-kicker { margin-bottom: 0.7rem; font-size: 0.82rem; }
+  .hero-title { margin-bottom: 0.7rem; }
+  .hero-lead { margin-bottom: 1.1rem; }
+  .hero-title { font-size: 2.05rem; }
+  .hero-lead { font-size: 0.98rem; }
+  .section { padding: 2.25rem 0; }
+  .section-head { margin-bottom: 1.25rem; }
+  .bento { gap: 0.75rem; }
+  .section-head h2 { font-size: 1.5rem; }
+  .section-head p { font-size: 0.95rem; }
+  .tile { padding: 1rem; }
+  .cta { padding: 2.5rem 0; }
+  .cta-inner h2 { font-size: 1.6rem; }
+  .cta-inner p { font-size: 0.95rem; }
+}

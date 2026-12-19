@@ -201,3 +201,15 @@ svg {
     width: min(1120px, 100% - 3rem);
   }
 }
+
+/* Mobile compact pass: more content per screen, desktop untouched. */
+@media (max-width: 720px) {
+  :root { --tabbar-h: 56px; --r-md: 12px; --r-lg: 16px; }
+  body { font-size: 0.9375rem; line-height: 1.45; }
+  h1 { font-size: 1.45rem; }
+  h2 { font-size: 1.05rem; }
+  h3 { font-size: 0.98rem; }
+  p { margin-bottom: 0.55rem; }
+  .container { width: calc(100% - 1.25rem); }
+  .lead { font-size: 0.98rem; }
+}

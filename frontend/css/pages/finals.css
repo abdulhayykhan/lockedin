@@ -230,3 +230,27 @@
   .finals-course-body, .finals-topic.just-ticked { animation: none; }
   .finals-material-chip:hover, .finals-tab:hover, .finals-quiz-option:hover { transform: none; }
 }
+
+@media (max-width: 720px) {
+  .finals-hero { gap: 0.75rem; }
+  .finals-hero-ring { width: 92px; height: 92px; }
+  .finals-hero-ring-center { width: 72px; height: 72px; }
+  .finals-hero-ring-center strong { font-size: 1.25rem; }
+  .finals-hero-next { font-size: 1.02rem; }
+  .finals-toolbar { gap: 0.55rem; }
+  .finals-toolbar-row { gap: 0.55rem; }
+  .finals-filter button { min-height: 44px; padding: 0.4rem 0.6rem; }
+  .finals-tab { min-height: 44px; padding: 0.4rem 0.65rem; }
+  .finals-course-head { gap: 0.6rem; }
+  .finals-mini-ring { width: 48px; height: 48px; }
+  .finals-mini-ring span { width: 36px; height: 36px; font-size: 0.75rem; }
+  .finals-course-toggle { min-height: 44px; padding: 0.4rem 0.7rem; }
+  .finals-topics { gap: 0.45rem; }
+  .finals-topic { padding: 0.6rem 0.7rem; gap: 0.55rem; }
+  .finals-topic-label { min-width: 44px; min-height: 44px; display: grid; place-items: start center; margin: -0.35rem 0 -0.35rem -0.35rem; padding-top: 0.45rem; }
+  .finals-topic-detail ul { padding: 0.55rem 0.7rem 0.55rem 1.7rem; gap: 0.25rem; }
+  .finals-material-chip { min-height: 44px; padding: 0.35rem 0.6rem 0.35rem 0.4rem; font-size: 0.88rem; }
+  .finals-quiz { gap: 0.6rem; padding-top: 0.7rem; }
+  .finals-question { padding: 0.75rem; }
+  .finals-quiz-option { min-height: 44px; padding: 0.6rem 0.7rem; }
+}
