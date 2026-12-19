@@ -539,6 +539,8 @@ def test_supabase_documents_are_service_role_only():
         Path(__file__).resolve().parents[2] / "supabase" / "lockedin_documents.sql"
     ).read_text()
     assert "alter table public.lockedin_documents enable row level security" in sql
-    assert "revoke all on public.lockedin_documents from anon, authenticated" in sql
+    assert "revoke all on table public.lockedin_documents from public, anon, authenticated" in sql
+    assert "revoke all on function public.lockedin_apply_transform(jsonb, jsonb) from public, anon, authenticated" in sql
+    assert "revoke all on function public.lockedin_apply_ops(jsonb, jsonb) from public, anon, authenticated" in sql
     assert "grant execute on function public.lockedin_apply_ops(jsonb, jsonb) to service_role" in sql
     assert "create policy" not in sql.lower()

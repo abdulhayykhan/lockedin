@@ -17,7 +17,7 @@ create index if not exists lockedin_documents_data_gin_idx
   on public.lockedin_documents using gin (data);
 
 alter table public.lockedin_documents enable row level security;
-revoke all on public.lockedin_documents from anon, authenticated;
+revoke all on table public.lockedin_documents from public, anon, authenticated;
 
 create or replace function public.lockedin_apply_transform(current_data jsonb, patch jsonb)
 returns jsonb
@@ -152,6 +152,6 @@ begin
 end;
 $$;
 
-revoke all on function public.lockedin_apply_transform(jsonb, jsonb) from anon, authenticated;
-revoke all on function public.lockedin_apply_ops(jsonb, jsonb) from anon, authenticated;
+revoke all on function public.lockedin_apply_transform(jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.lockedin_apply_ops(jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.lockedin_apply_ops(jsonb, jsonb) to service_role;
