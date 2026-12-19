@@ -201,4 +201,4 @@ async function init() {
   await load();
 }
 
-init();
+void init();
