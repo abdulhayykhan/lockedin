@@ -13,9 +13,9 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-9"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-9" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-9" />
+  <script src="js/lib/theme-init.js?v=20261219-10"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-10" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-10" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -291,19 +291,6 @@
       <a class="btn btn-primary" href="/admin" style="width:fit-content;">Open admin surface</a>
     </section>
 
-    <section class="card stack" id="feedback">
-      <h2>Report an issue or suggest something</h2>
-      <p class="status-text">Tell us what broke or what would help. Your name, university email and section are attached automatically.</p>
-      <form id="feedback-form" class="stack">
-        <div class="form-field"><label for="feedback-type">Type</label>
-          <select id="feedback-type" class="input"><option value="issue">Issue</option><option value="suggestion">Suggestion</option></select></div>
-        <div class="form-field"><label for="feedback-message">Message</label>
-          <textarea id="feedback-message" class="input" rows="4" maxlength="4000" required placeholder="What happened, or what should lockedin add?"></textarea></div>
-        <button id="feedback-btn" class="btn btn-primary" type="submit" style="width:fit-content;">Send report</button>
-        <p id="feedback-status" class="status-text" role="status"></p>
-      </form>
-    </section>
-
     <section class="card stack">
       <h2>Your data</h2>
       <p class="status-text">Export everything lockedin holds about you as JSON.</p>
@@ -313,6 +300,6 @@
     </section>
   </main>
 
-  <script type="module" src="js/pages/profile.js?v=20261219-9"></script>
+  <script type="module" src="js/pages/profile.js?v=20261219-10"></script>
 </body>
 </html>

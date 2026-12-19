@@ -1,5 +1,5 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261219-9";
-import { createEl, createNavIcon, FINALS_PREP_ICON_PATHS } from "./ui.js?v=20261219-9";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261219-10";
+import { createEl, createNavIcon, FINALS_PREP_ICON_PATHS } from "./ui.js?v=20261219-10";
 
 /**
  * Guard a page: redirect signed-out users to login.html and

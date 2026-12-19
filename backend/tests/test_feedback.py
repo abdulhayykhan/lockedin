@@ -1,5 +1,7 @@
 """Feedback reports: stored, emailed to operator, admin visible."""
 
+from pathlib import Path
+
 from app.routers import feedback as feedback_router
 from app.services.email_auth import FEEDBACK_RECIPIENT, build_feedback_message
 from tests.conftest import auth
@@ -72,3 +74,30 @@ def test_admin_can_list_feedback(client, db):
     res = client.get("/api/admin/feedback", headers=auth("admin"))
     assert res.status_code == 200, res.text
     assert res.json()["feedback"][0]["message"] == "broken"
+
+
+def test_feedback_has_sidebar_page_and_is_removed_from_profile():
+    root = Path(__file__).resolve().parents[2]
+    ui = (root / "frontend/js/lib/ui.js").read_text(encoding="utf-8")
+    profile = (root / "frontend/profile.html").read_text(encoding="utf-8")
+    profile_js = (root / "frontend/js/pages/profile.js").read_text(encoding="utf-8")
+    feedback = (root / "frontend/feedback.html").read_text(encoding="utf-8")
+    feedback_js = (root / "frontend/js/pages/feedback.js").read_text(encoding="utf-8")
+    vercel = (root / "vercel.json").read_text(encoding="utf-8")
+
+    assert "FEEDBACK_ICON_PATHS" in ui
+    assert "addFeedbackNavLink();" in ui
+    assert 'document.querySelector(".app-sidebar")' in ui
+    assert 'text: "Help"' in ui
+    assert ui.count('text: "Report / Feedback"') == 2
+    assert ui.count("createNavIcon(FEEDBACK_ICON_PATHS)") == 2
+    assert 'href: "/feedback"' in ui
+    assert "/profile#feedback" not in ui
+    assert 'id="feedback"' not in profile
+    assert "feedback-form" not in profile
+    assert "feedback-form" not in profile_js
+    assert "Report an issue or suggest something" in feedback
+    assert 'src="js/pages/feedback.js' in feedback
+    assert 'apiFetch("/api/feedback"' in feedback_js
+    assert '"source": "/feedback"' in vercel
+    assert '"destination": "/feedback.html"' in vercel

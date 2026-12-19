@@ -1,4 +1,4 @@
-import { signOutUser } from "./auth.js?v=20261219-9";
+import { signOutUser } from "./auth.js?v=20261219-10";
 
 const THEME_KEY = "lockedin_theme";
 
@@ -86,6 +86,33 @@ export const FINALS_PREP_ICON_PATHS = [
   "M22 9v5",
 ];
 
+export const FEEDBACK_ICON_PATHS = [
+  "M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z",
+  "M12 8v4",
+  "M12 15.5h.01",
+];
+
+function addFeedbackNavLink() {
+  const sidebar = document.querySelector(".app-sidebar");
+  if (sidebar && !sidebar.querySelector("[data-feedback-link]")) {
+    const link = createEl("a", {
+      className: "side-link",
+      attrs: { href: "/feedback" },
+      dataset: { feedbackLink: "" },
+    }, [createNavIcon(FEEDBACK_ICON_PATHS), createEl("span", { text: "Report / Feedback" })]);
+    if (window.location.pathname.startsWith("/feedback")) {
+      link.setAttribute("aria-current", "page");
+    }
+    const group = createEl("div", { className: "nav-group" }, [
+      createEl("p", { className: "nav-group-label", text: "Help" }),
+      link,
+    ]);
+    const foot = sidebar.querySelector(".sidebar-foot");
+    if (foot) foot.before(group);
+    else sidebar.append(group);
+  }
+}
+
 const DRIVE_FOLDER_URL =
   "https://drive.google.com/drive/folders/1TsMhbKJCMl02MP4W8P5vHerMsGNgZ4dq?usp=drive_link";
 
@@ -123,6 +150,7 @@ function addDriveNavLink() {
 /** Wire the shared shell: theme switches, sign out, and the phone "More" sheet. */
 export function bindTopbarActions() {
   addDriveNavLink();
+  addFeedbackNavLink();
   document
     .querySelectorAll("#theme-toggle, [data-theme-toggle]")
     .forEach((btn) => btn.addEventListener("click", toggleTheme));
@@ -131,12 +159,13 @@ export function bindTopbarActions() {
     .forEach((btn) => btn.addEventListener("click", () => { signOutUser().catch(reportAsyncError); }));
 
   const sheet = document.getElementById("more-sheet");
-  if (sheet && !sheet.querySelector('[href="/profile#feedback"]')) {
+  if (sheet && !sheet.querySelector('[href="/feedback"]')) {
     const nav = sheet.querySelector("nav");
     if (nav) {
       const label = createEl("p", { className: "sheet-group-label", text: "Help" });
       const grid = createEl("div", { className: "sheet-grid" }, [
-        createEl("a", { className: "sheet-link", attrs: { href: "/profile#feedback" } }, [
+        createEl("a", { className: "sheet-link", attrs: { href: "/feedback" }, dataset: { feedbackLink: "" } }, [
+          createNavIcon(FEEDBACK_ICON_PATHS),
           createEl("span", { text: "Report / Feedback" }),
         ]),
       ]);
