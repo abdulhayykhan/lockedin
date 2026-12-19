@@ -11,7 +11,7 @@ The exact design and style reference for lockedin, taken from the shipped fronte
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp frontend (`frontend/`) |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-19 |
 
 ### Canonical sources
 
@@ -90,7 +90,7 @@ Source: `frontend/css/components.css` (`.brand`, `.brand-mark`), `frontend/icons
 | Brand mark | `30px` square, radius `9px`, background `#ffd43b`, ink lock glyph at `18px` (`.brand-mark`) |
 | Lock glyph | Inline SVG, `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`, round caps and joins; body rect `x=5 y=11 w=14 h=10 rx=2.5`, shackle path `M8 11V7.5a4 4 0 0 1 8 0V11` |
 | Favicon | `frontend/icons/favicon.svg`: `64x64` viewBox, yellow rounded square `rx=19.2` in `#FFD43B`, ink `#17153B` lock at stroke-width `2.4` scaled `1.6` |
-| Browser theme color | `#17153b` on all 14 pages |
+| Browser theme color | `#17153b` on all 20 pages |
 | Tagline | "Your whole semester, locked in." |
 | Hero headline | "Start this semester locked in." in the current homepage copy; the page title pairs the wordmark with the tagline |
 
@@ -161,7 +161,7 @@ These appear as literals in page CSS. They are part of the shipped look, but the
 
 ## 4. Typography
 
-Loaded on all 14 pages from Google Fonts with `display=swap`:
+Loaded on 18 pages from Google Fonts with `display=swap`:
 
 ```text
 Atkinson Hyperlegible Next: wght 400;700

@@ -115,7 +115,7 @@ If lockedin files something in the wrong course or week, use **Move or rename**,
 
 - Your **CR** (class representative) can publish confirmed deadlines for the whole section.
 - Students can propose a deadline. It becomes confirmed after **3 classmates confirm it**, or immediately when the CR confirms it.
-- If two different dates are proposed for the same thing, lockedin flags the conflict and the CR decides. No more "kab hai quiz?" confusion.
+- If two different dates are proposed for the same thing, lockedin flags the conflict and the CR decides. No more confusion about when a quiz is due.
 
 ### Plan and reminders
 

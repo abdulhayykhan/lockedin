@@ -11,7 +11,7 @@ How to report a security vulnerability in lockedin, what is in scope, and the se
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp and backend, DUET phase-1 pilot |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-19 |
 
 ## Table of contents
 

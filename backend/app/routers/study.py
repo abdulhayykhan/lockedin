@@ -31,11 +31,6 @@ async def ask_study_tutor(
 ) -> dict[str, Any]:
     """Answer a student's question grounded in personal & shared section material."""
     profile = load_profile(db, user.uid)
-    if finals_prep.automatic_sections_paused(profile):
-        raise HTTPException(
-            status_code=409,
-            detail="Exam prep plans will be available next semester.",
-        )
     uni_id = profile["uniId"]
     passages = await retrieval.retrieve_study_context(
         db,
@@ -313,6 +308,11 @@ async def start_exam_prep(
 ) -> dict[str, Any]:
     """Start or refresh an Exam Prep revision plan and daily quiz for an exam date."""
     profile = load_profile(db, user.uid)
+    if finals_prep.automatic_sections_paused(profile):
+        raise HTTPException(
+            status_code=409,
+            detail="Exam prep plans will be available next semester.",
+        )
     uni_id = profile["uniId"]
     courses = load_user_courses(db, profile)
     course = next((c for c in courses if c["id"] == req.courseId), None)
@@ -384,7 +384,7 @@ async def start_exam_prep(
                 "uid": user.uid,
                 "uniId": uni_id,
                 "courseId": req.courseId,
-                "title": f"{req.examTitle} — Daily Prep Quiz",
+                "title": f"{req.examTitle} - Daily Prep Quiz",
                 "questions": [q.model_dump() for q in prep.dailyQuiz],
                 "createdAt": now,
             }
@@ -429,7 +429,7 @@ async def start_exam_prep(
         uni_id=uni_id,
         agent="Exam Prep",
         trigger="study.exam_prep",
-        input_summary=f"{course_label} — {req.examTitle} ({req.examDate})",
+        input_summary=f"{course_label} - {req.examTitle} ({req.examDate})",
         output_summary=f"Built {len(ep_doc['revisionDays'])}-day revision plan and daily quiz",
     )
     return {"examPlan": ep_doc}

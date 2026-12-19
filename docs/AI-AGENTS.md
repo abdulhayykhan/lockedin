@@ -11,7 +11,7 @@ The agent system specification for lockedin: the orchestration model, the comple
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin agent team on Google ADK, production and roadmap |
-| Last updated | 2026-12-13 |
+| Last updated | 2026-12-19 |
 
 ### Canonical sources
 

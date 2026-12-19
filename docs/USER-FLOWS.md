@@ -11,7 +11,7 @@ The complete flow reference for lockedin: every user journey from discovery to s
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
-| Last updated | 2026-12-13 |
+| Last updated | 2026-12-19 |
 
 ### Canonical sources
 

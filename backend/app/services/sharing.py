@@ -29,9 +29,11 @@ def normalize_section_scope(value: Any, visibility: str) -> Optional[str]:
 
 
 def section_scope_of(data: dict[str, Any]) -> Optional[str]:
-    """Explicit scope, or None for a legacy item with no stored choice."""
+    """Explicit scope, None for legacy, or "invalid" for a corrupt value."""
+    if "sectionScope" not in data or data.get("sectionScope") is None:
+        return None
     value = data.get("sectionScope")
-    return value if value in SECTION_SCOPES else None
+    return value if value in SECTION_SCOPES else "invalid"
 
 
 def _cohort_parts(section_id: Any, course_id: Any) -> Optional[tuple[str, int]]:
@@ -66,7 +68,7 @@ def can_access_section_item(
         return True
 
     scope = section_scope_of(data)
-    if scope == "own":
+    if scope in ("own", "invalid"):
         return False
     if scope is None and not finals_pack_legacy:
         return False
@@ -96,6 +98,7 @@ def can_access_finals_material(
     """
     if data.get("visibility") != "section":
         return False
-    if section_scope_of(data) == "own":
+    scope = section_scope_of(data)
+    if scope == "own":
         return data.get("sectionId") in set(member_section_ids or [])
-    return True
+    return scope in (None, "all")

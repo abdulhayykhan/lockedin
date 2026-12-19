@@ -20,7 +20,7 @@ from firebase_admin import firestore
 MAX_COURSES = 40
 MAX_SECTION_CODE_LEN = 10
 DUET_UNI_ID = "dawood-uet"
-# ABDI, 2026-12-18: DUET CS has sections A-D; AI, CY and DS were given
+# 2026-12-18: DUET CS has sections A-D; AI, CY and DS were given
 # as "2 sections a,b,c". An existing BSAI section C student proves C
 # exists, so AI/CY/DS are seeded A-C. This is DUET-only.
 DUET_SECTION_CODES = {

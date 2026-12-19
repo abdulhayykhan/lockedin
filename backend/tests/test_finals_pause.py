@@ -217,3 +217,30 @@ def test_calendar_and_study_automatic_surfaces_paused(client, db):
         in study_html
     )
     assert "automaticSectionsPaused" in study_js
+
+
+def test_tutor_stays_available_and_exam_prep_create_paused(client, db, monkeypatch):
+    _bsai5(db)
+    from app.agents import study_tutor
+    from app.models.study import StudyTutorResult
+
+    async def fake_tutor(question, passages, uid):
+        return StudyTutorResult(answer="SVM answer.", usedItemIds=[], confidence="high")
+
+    monkeypatch.setattr(study_tutor, "run", fake_tutor)
+    ask = client.post(
+        "/api/study/ask",
+        headers=auth("bsai5"),
+        json={"question": "What is SVM?", "courseId": "AI-3202"},
+    )
+    assert ask.status_code == 200, ask.text
+    exam = client.post(
+        "/api/study/exam-prep",
+        headers=auth("bsai5"),
+        json={
+            "courseId": "AI-3202",
+            "examTitle": "Final",
+            "examDate": "2027-01-05",
+        },
+    )
+    assert exam.status_code == 409, exam.text

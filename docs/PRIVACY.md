@@ -9,11 +9,11 @@ How lockedin collects, uses, shares, and protects student data. Written in plain
 | Field | Detail |
 | :--- | :--- |
 | Document | `docs/PRIVACY.md`, lockedin privacy policy |
-| Version | 1.0 |
+| Version | 1.1 |
 | Status | Living document, pilot draft |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-19 |
 
 ## Table of contents
 

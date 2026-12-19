@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-13 |
+| Last updated | 2026-12-19 |
 
 ## Conventions
 
@@ -34,6 +34,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Page load performance (2026-12-19): app pages now preload the shared sign-in and interface modules in parallel with the page module, instead of discovering them one import at a time. Assets stay immutable and versioned.
+
 - Probability and Statistics Finals Prep (2026-12-19): every topic now lists its exercise and question numbers under What to cover, and the Probability & Statistics Finals Exercise Pages file is linked as material on all 21 topics. The Professional Ethics Course Slides file is linked as material on all 25 Professional Ethics topics.
 
 - COAL Finals Prep material (2026-12-19): the 8086 Assembly Language Programming Cheat Sheet and A Beginner's Guide to Assembly Language Using emu8086 files no longer appear as topic material for Computer Organization and Assembly Language topics. The course material list is unchanged.
@@ -43,6 +45,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 - Get started checklist (2026-12-19): the Add a deadline step was replaced. Ask the tutor or make a quiz is now the third step, and Add your API key is the fourth, linking to the Connect your AI assistant panel on Profile and showing done once a primary key is connected.
 
 ### Fixed
+
+- Final audit fixes (2026-12-19): the Study tutor stays available during the temporary finals pause, while creating an Exam Prep plan is paused with the automatic sections. A corrupt section sharing scope now fails closed instead of being treated as a legacy share.
 
 - Vault upload timeout (2026-12-19): filing a large scanned PDF runs the organizer, safety check, and indexing inline and can take about a minute, but the upload request used the default 30 second timeout, so the student saw "The request took too long" while the server finished filing the item anyway. Ingest, retry, and visibility changes now get a three minute budget, and a timeout reloads the vault list with a still-filing message instead of a false failure.
 

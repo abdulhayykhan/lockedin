@@ -11,7 +11,7 @@ The product definition for lockedin: the problem, the users, the modules, what i
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-19 |
 
 ### Canonical sources
 
@@ -232,7 +232,7 @@ The table summarizes the core flows. Student-facing steps live in [USER-GUIDE.md
 | :--- | :--- |
 | Production | Live, real student data only; all demo and testing data removed |
 | Phase-1 pilot | Dawood University of Engineering and Technology (DUET), Karachi |
-| DUET catalog | 6 courses and 12 sections live, covering BSAI-5A and BSCS-5C |
+| DUET catalog | 104 selectable DUET sections and 29 BSAI courses for semesters 1 to 5 live |
 | Other universities | 12 further Karachi universities config-ready (13 total) |
 | Baseline users | 3 real DUET users at pilot start |
 

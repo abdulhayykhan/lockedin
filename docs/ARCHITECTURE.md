@@ -11,7 +11,7 @@ How lockedin is built and how its parts fit together in production. This documen
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin production system: webapp frontend, FastAPI backend, agent team, Firebase data layer |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-19 |
 
 ### Canonical sources
 
@@ -58,7 +58,7 @@ In scope: frontend, backend, agent runtime, data layer, AI providers, email deli
 
 ## 2. System context
 
-lockedin is a multi-tenant platform for Karachi university students. Thirteen universities are configuration-ready with verified email domains. Dawood University of Engineering and Technology (DUET) is the phase-1 pilot, with a live catalog of 6 courses and 12 sections covering BSAI-5A and BSCS-5C. Production carries real student data only.
+lockedin is a multi-tenant platform for Karachi university students. Thirteen universities are configuration-ready with verified email domains. Dawood University of Engineering and Technology (DUET) is the phase-1 pilot, with a live catalog of 104 selectable DUET sections and 29 BSAI courses for semesters 1 to 5. Production carries real student data only.
 
 | Actor or system | Relationship |
 | :--- | :--- |

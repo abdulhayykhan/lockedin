@@ -13,7 +13,7 @@ The rules for using lockedin during the DUET phase-1 pilot, written plainly and 
 | Status | Living document, pilot draft |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot and config-ready Karachi universities |
-| Last updated | 2026-12-11 |
+| Last updated | 2026-12-19 |
 
 ## Table of contents
 
