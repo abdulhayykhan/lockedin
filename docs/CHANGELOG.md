@@ -42,6 +42,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Temporary finals pause (2026-12-19): for DUET BSAI semester 5 students, the automatic Home sections (Weak topics, Today, Coming up, and Reminders) are temporarily hidden and scheduled planner, reminder, email, and deadline push work is paused through 9 January 2027, so Finals Prep is the focus during finals. Nothing is removed: the sections, code, plans, deadlines, and notifications stay in place and return on their own after finals or when the student moves to a new semester. Other students are unchanged.
+
 - Finals Prep dashboard card (2026-12-19): the Home card now shows an animated progress ring and bar, a countdown to finals, a daily pace line, tappable per-course progress chips that jump to that course, and a Continue button that opens the next topic's course. The Finals Prep page now has a sticky search, remaining and done filters, course tabs, expand and collapse controls, per-course progress rings, a jump to the next unfinished topic, animated topic ticks that keep your place, material chips, and a one-question-at-a-time assessment dialog with results and explanations.
 
 - Finals Prep topic material curated by hand (2026-12-19): each topic now links only the files checked for that topic, with no keyword matching. The Machine Learning Practical Lab Manual and the Complex Computing Problem file stay in the course material list but appear under no topic.

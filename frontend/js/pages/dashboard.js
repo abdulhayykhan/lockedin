@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261219-4";
-import { requireAuth } from "../lib/guard.js?v=20261219-4";
-import { deadlineRowElement } from "../lib/format.js?v=20261219-4";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-4";
+import { apiFetch } from "../lib/api.js?v=20261219-5";
+import { requireAuth } from "../lib/guard.js?v=20261219-5";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-5";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-5";
 
 initTheme();
 bindTopbarActions();
@@ -29,6 +29,16 @@ async function init() {
   document.getElementById("welcome-heading").textContent = fullName ? `${greeting}, ${fullName}` : greeting;
   document.getElementById("academic-meta").textContent =
     `${profile.degree}, semester ${profile.semester}, section ${profile.sectionName}`;
+
+  // Temporary finals pause: hide (never remove) the automatic
+  // sections. They return on their own after finals or a semester
+  // change, with their existing data untouched.
+  if (profile.automaticSectionsPaused) {
+    for (const id of ["weak-card", "today-card", "deadlines-card", "reminders-card"]) {
+      const card = document.getElementById(id);
+      if (card) card.hidden = true;
+    }
+  }
 
   const sectionsList = document.getElementById("sections-list");
   if ((profile.sectionIds || []).length) {

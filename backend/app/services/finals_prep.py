@@ -10,8 +10,10 @@ and the fallback before the pack is seeded.
 
 import json
 import re
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -22,6 +24,14 @@ PACK_ID = "duet-bsai-5-finals"
 PACK_UNI_ID = "dawood-uet"
 PACK_DEGREE = "BSAI"
 PACK_SEMESTER = 5
+# Finals run through 9 January 2027 (Asia/Karachi). Until then, the
+# automatic dashboard sections and scheduled planner/reminder work are
+# temporarily hidden/paused for these students. Nothing is removed:
+# the sections, code, plans, deadlines, and notifications all stay in
+# place and return on their own after this date, or sooner if the
+# student moves to a new semester.
+AUTOMATIC_PAUSE_END = date(2027, 1, 9)
+_KARACHI = ZoneInfo("Asia/Karachi")
 _SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "finals_prep_bsai5.json"
 _seed_cache: Optional[dict[str, Any]] = None
 
@@ -47,6 +57,23 @@ def eligible(profile: Optional[dict[str, Any]]) -> bool:
         and degree == PACK_DEGREE
         and semester == PACK_SEMESTER
     )
+
+
+def automatic_sections_paused(
+    profile: Optional[dict[str, Any]], *, now: Optional[datetime] = None
+) -> bool:
+    """True while automatic sections/work pause for Finals Prep students.
+
+    Applies only to the same DUET BSAI semester 5 cohort, through
+    9 January 2027 in Asia/Karachi. A semester change ends the pause
+    immediately because ``eligible`` no longer matches.
+    """
+    if not eligible(profile):
+        return False
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current.astimezone(_KARACHI).date() <= AUTOMATIC_PAUSE_END
 
 
 def require_eligible(profile: Optional[dict[str, Any]]) -> None:

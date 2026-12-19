@@ -20,6 +20,8 @@ from fastapi import APIRouter, Depends
 
 from app.auth import CurrentUser, get_current_user, get_db
 from app.routers import account, study, tracker
+from app.services import finals_prep
+from app.services.vault_store import load_profile
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +65,27 @@ async def dashboard_bootstrap(
 ) -> dict[str, Any]:
     """Deadlines, plan, notifications, activation, weak topics, rollover."""
     started = time.perf_counter()
+    try:
+        profile = load_profile(db, user.uid)
+    except Exception:  # noqa: BLE001 - panels below surface the real error
+        profile = None
+    if finals_prep.automatic_sections_paused(profile):
+        # Temporary finals pause: do not even load the automatic
+        # panels (loading the plan could lazily rebuild it). Their
+        # stored data is untouched and returns after finals.
+        activation, rollover = await asyncio.gather(
+            _panel("activation", lambda: tracker.get_activation_checklist(user=user, db=db)),
+            _panel("rollover", lambda: account.rollover_status(user=user, db=db)),
+        )
+        return {
+            "deadlines": {"deadlines": [], "conflicts": [], "clashWarnings": [], "paused": True},
+            "plan": {"plan": {"tasks": []}, "paused": True},
+            "notifications": {"notifications": [], "paused": True},
+            "activation": activation,
+            "weakTopics": {"courses": [], "paused": True},
+            "rollover": rollover,
+            "automaticSectionsPaused": True,
+        }
     deadlines, plan, notifications, activation, weak, rollover = await asyncio.gather(
         _panel("deadlines", lambda: tracker.get_deadlines(user=user, db=db)),
         _panel("plan", lambda: tracker.get_study_plan(user=user, db=db)),

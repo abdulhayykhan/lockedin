@@ -342,6 +342,9 @@ async def get_my_profile(
     from app.services import finals_prep as finals_prep_service
 
     profile["finalsPrepEligible"] = finals_prep_service.eligible(data)
+    profile["automaticSectionsPaused"] = (
+        finals_prep_service.automatic_sections_paused(data)
+    )
     return {"profile": profile}
 
 

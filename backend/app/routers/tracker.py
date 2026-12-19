@@ -21,7 +21,7 @@ from app.models.tracker import (
     ResolveConflictRequest,
     TaskToggleRequest,
 )
-from app.services import email_auth, flow_b, text_extract, tracker_service
+from app.services import email_auth, finals_prep, flow_b, text_extract, tracker_service
 from app.services.vault_store import load_profile, load_user_courses
 from app.rate_limit import budget_status, enforce_llm_rate_limit, write_rate_limit
 from app.services.user_flow import activation_checklist
@@ -974,6 +974,12 @@ async def run_scheduled_job(
                     break
                 last_seen = uid
                 if not profile.get("uniId") or profile.get("deleted"):
+                    skipped += 1
+                    continue
+                if finals_prep.automatic_sections_paused(profile):
+                    # Temporary finals pause: skip scheduled planner
+                    # and reminder work (including email) for this
+                    # cohort. Existing data is left untouched.
                     skipped += 1
                     continue
                 try:

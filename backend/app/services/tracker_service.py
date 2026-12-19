@@ -14,7 +14,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.agents import planner, reminder
 from app.agents.runs import record_run, utc_now
-from app.services import flow_b
+from app.services import finals_prep, flow_b
 from app.services.vault_store import load_user_courses
 
 logger = logging.getLogger(__name__)
@@ -482,6 +482,8 @@ async def sync_section_plans_and_reminders(
         profile = snap.to_dict() if snap.exists else None
         if not profile or profile.get("uniId") != uni_id or profile.get("deleted"):
             continue
+        if finals_prep.automatic_sections_paused(profile):
+            continue
         if member_uid in (section.get("archivedMemberUids") or []):
             continue
         try:
@@ -604,6 +606,8 @@ async def ensure_fresh_plan(
     plan = (snap.to_dict() or {}) if snap.exists else None
     if plan is None:
         return {"uid": uid, "summary": "No plan generated yet.", "tasks": []}
+    if finals_prep.automatic_sections_paused(profile):
+        return _without_past_tasks(plan)
     if not plan.get("stale") or _lazy_active.get():
         return _without_past_tasks(plan)
 
@@ -750,6 +754,8 @@ async def send_email_deadline_reminders(
     """
     from datetime import date, timedelta
 
+    if finals_prep.automatic_sections_paused(profile):
+        return {"sent": False, "reason": "finals_pause", "deadlineIds": []}
     if profile.get("emailDeadlineReminders") is not True:
         return {"sent": False, "reason": "not_opted_in", "deadlineIds": []}
     from app.services import safety as _safety

@@ -1,0 +1,153 @@
+"""Temporary finals pause: hide/pause automatic sections, never remove."""
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+from tests.conftest import auth
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _bsai5(db, uid="bsai5", semester=5):
+    db.collection("users").document(uid).set(
+        {
+            "uid": uid,
+            "email": f"{uid}@students.duet.edu.pk",
+            "uniId": "dawood-uet",
+            "uniName": "Dawood University of Engineering & Technology (DUET)",
+            "name": "Bsai Five",
+            "degree": "BSAI",
+            "semester": semester,
+            "sectionName": "A",
+            "sectionIds": [],
+            "courses": [],
+            "role": "student",
+            "onboarded": True,
+            "emailDeadlineReminders": True,
+        }
+    )
+    return db.collection("users").document(uid).get().to_dict()
+
+
+def test_pause_window_and_semester_change():
+    from app.services import finals_prep
+
+    profile = {
+        "uniId": "dawood-uet",
+        "degree": "BSAI",
+        "semester": 5,
+        "onboarded": True,
+    }
+    # 18:59 UTC on 9 Jan is 23:59 in Karachi: still paused.
+    assert finals_prep.automatic_sections_paused(
+        profile, now=datetime(2027, 1, 9, 18, 59, tzinfo=timezone.utc)
+    )
+    # 19:00 UTC is 10 Jan in Karachi: sections return on their own.
+    assert not finals_prep.automatic_sections_paused(
+        profile, now=datetime(2027, 1, 9, 19, 0, tzinfo=timezone.utc)
+    )
+    # A new semester ends the pause immediately.
+    assert not finals_prep.automatic_sections_paused(
+        {**profile, "semester": 6},
+        now=datetime(2026, 12, 20, tzinfo=timezone.utc),
+    )
+    assert not finals_prep.automatic_sections_paused(
+        {**profile, "degree": "BSCS"},
+        now=datetime(2026, 12, 20, tzinfo=timezone.utc),
+    )
+
+
+def test_profile_and_bootstrap_pause_without_deleting_data(client, db):
+    _bsai5(db)
+    db.collection("plans").document("bsai5").set(
+        {"uid": "bsai5", "tasks": [{"id": "t1", "title": "Old task"}], "stale": True}
+    )
+    db.collection("notifications").document("n1").set(
+        {"id": "n1", "uid": "bsai5", "title": "Old reminder"}
+    )
+
+    profile = client.get("/api/profile/me", headers=auth("bsai5")).json()["profile"]
+    assert profile["automaticSectionsPaused"] is True
+
+    boot = client.get("/api/dashboard/bootstrap", headers=auth("bsai5")).json()
+    assert boot["automaticSectionsPaused"] is True
+    assert boot["plan"]["paused"] is True
+    assert boot["notifications"]["paused"] is True
+    assert boot["weakTopics"]["paused"] is True
+    assert boot["deadlines"]["paused"] is True
+    # Stored data is untouched and the stale plan was not rebuilt.
+    assert db.collection("plans").document("bsai5").get().to_dict()["stale"] is True
+    assert db.collection("notifications").document("n1").get().exists
+
+
+def test_scheduled_jobs_skip_paused_cohort_only(client, db, monkeypatch, tracker_setup):
+    _bsai5(db)
+    from app.config import get_settings
+
+    secret = "test-scheduler-secret-123456"
+    monkeypatch.setattr(get_settings(), "scheduler_secret", secret)
+    for job in ("planner", "reminder"):
+        res = client.post(f"/api/jobs/{job}", headers={"X-Scheduler-Secret": secret})
+        assert res.status_code == 200, res.text
+        body = res.json()
+        # The three seeded non-BSAI students still process; BSAI 5 skips.
+        assert body["processedUsers"] >= 3
+        assert body["skippedUsers"] >= 1
+    assert not db.collection("plans").document("bsai5").get().exists
+
+
+def test_email_and_push_pause_and_defer(db, monkeypatch):
+    import asyncio
+
+    from app.config import get_settings
+    from app.services import safety, tracker_service, web_push
+
+    profile = _bsai5(db)
+    result = asyncio.run(
+        tracker_service.send_email_deadline_reminders(
+            db, uid="bsai5", profile=profile, settings=get_settings()
+        )
+    )
+    assert result == {"sent": False, "reason": "finals_pause", "deadlineIds": []}
+
+    monkeypatch.setattr(web_push, "push_configured", lambda: True)
+    assert not safety.queue_push(
+        db,
+        uid="bsai5",
+        uni_id="dawood-uet",
+        category="deadlines",
+        title="Deadline",
+        body="Due soon",
+    )
+    # An already queued deadline push is deferred, never dropped.
+    db.collection("pushOutbox").document("p1").set(
+        {
+            "id": "p1",
+            "uid": "bsai5",
+            "uniId": "dawood-uet",
+            "category": "deadlines",
+            "title": "Deadline",
+            "body": "Due soon",
+            "status": "queued",
+            "createdAt": "2026-12-19T00:00:00+00:00",
+        }
+    )
+    result = safety.process_push_outbox(db)
+    assert result["sent"] == 0
+    item = db.collection("pushOutbox").document("p1").get().to_dict()
+    assert item["status"] == "queued"
+    assert item["deliverAfter"]
+
+
+def test_dashboard_sections_hidden_not_removed():
+    html = (ROOT / "frontend" / "dashboard.html").read_text(encoding="utf-8")
+    js = (ROOT / "frontend" / "js" / "pages" / "dashboard.js").read_text(
+        encoding="utf-8"
+    )
+    for card_id in ("weak-card", "today-card", "deadlines-card", "reminders-card"):
+        assert f'id="{card_id}"' in html
+        assert f'"{card_id}"' in js
+    for heading in ("Weak topics", "Today", "Coming up", "Reminders"):
+        assert heading in html
+    assert "automaticSectionsPaused" in js
+    assert "card.hidden = true" in js

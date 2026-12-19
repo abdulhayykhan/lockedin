@@ -13,10 +13,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261219-4"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261219-4" />
-  <link rel="stylesheet" href="css/components.css?v=20261219-4" />
-  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-4" />
+  <script src="js/lib/theme-init.js?v=20261219-5"></script>
+  <link rel="stylesheet" href="css/base.css?v=20261219-5" />
+  <link rel="stylesheet" href="css/components.css?v=20261219-5" />
+  <link rel="stylesheet" href="css/pages/dashboard.css?v=20261219-5" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -179,7 +179,7 @@
         <div id="conflict-summary" class="stack"></div>
       </section>
 
-      <section class="card stack" aria-labelledby="weak-title">
+      <section class="card stack" id="weak-card" aria-labelledby="weak-title">
         <div class="card-head">
           <h2 id="weak-title">Weak topics</h2>
           <a href="/study" class="card-link">Study</a>
@@ -187,7 +187,7 @@
         <div id="weak-topics" class="stack"><p class="status-text">Loading weak topics…</p></div>
       </section>
 
-      <section class="card stack dash-today" aria-labelledby="today-title">
+      <section class="card stack dash-today" id="today-card" aria-labelledby="today-title">
         <div class="card-head">
           <h2 id="today-title">Today</h2>
           <a href="/calendar" class="card-link">Full plan</a>
@@ -195,7 +195,7 @@
         <div id="today-tasks" class="stack task-list"><p class="status-text">Loading your plan…</p></div>
       </section>
 
-      <section class="card stack" aria-labelledby="deadlines-title">
+      <section class="card stack" id="deadlines-card" aria-labelledby="deadlines-title">
         <div class="card-head">
           <h2 id="deadlines-title">Coming up</h2>
           <a href="/calendar" class="card-link">All deadlines</a>
@@ -203,7 +203,7 @@
         <ul id="upcoming-deadlines" class="deadline-list"><li class="status-text">Loading deadlines…</li></ul>
       </section>
 
-      <section class="card stack" aria-labelledby="reminders-title">
+      <section class="card stack" id="reminders-card" aria-labelledby="reminders-title">
         <h2 id="reminders-title">Reminders</h2>
         <p class="status-text">Reminders appear here in the app. Email reminders are off unless you turn them on in <a href="/profile">Profile</a>.</p>
         <div id="notifications-list" class="stack"><p class="status-text">Loading reminders…</p></div>
@@ -221,6 +221,6 @@
     </div>
   </main>
 
-  <script type="module" src="js/pages/dashboard.js?v=20261219-4"></script>
+  <script type="module" src="js/pages/dashboard.js?v=20261219-5"></script>
 </body>
 </html>

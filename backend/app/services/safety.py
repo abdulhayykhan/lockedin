@@ -21,6 +21,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.agents.runs import utc_now
 from app.config import get_settings
+from app.services import finals_prep
 
 BLOCKS = "blocks"
 REPORTS = "reports"
@@ -302,6 +303,8 @@ def queue_push(db, *, uid, uni_id, category, title, body):
     profile = snap.to_dict() if snap.exists else None
     if not profile:
         return False
+    if category in ("deadlines", "section") and finals_prep.automatic_sections_paused(profile):
+        return False
     prefs = default_notification_preferences(profile)
     if not prefs["categories"].get(category, {}).get("push"):
         return False
@@ -412,6 +415,18 @@ def process_push_outbox(db, *, limit=50):
         profile = user_snap.to_dict() if user_snap.exists else None
         if not profile or profile.get("deleted"):
             item["ref"].update({"status": "dropped_no_user"})
+            skipped += 1
+            continue
+        if item.get("category") in ("deadlines", "section") and finals_prep.automatic_sections_paused(profile):
+            # Defer, never drop: delivery resumes after the pause.
+            item["ref"].update(
+                {
+                    "status": "queued",
+                    "deliverAfter": (
+                        datetime.now(timezone.utc) + timedelta(days=1)
+                    ).isoformat(),
+                }
+            )
             skipped += 1
             continue
         prefs = default_notification_preferences(profile)
