@@ -269,6 +269,16 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
     ann_titles = [m for t in ann["topics"] for m in t["materialTitles"]]
     assert ann_titles and all(not m.startswith("Lab ") for m in ann_titles)
     assert "Introduction to Artificial Neural Networks" in ann_titles
+    ps = next(c for c in pack["courses"] if c["code"] == "NS-3012")
+    assert len(ps["topics"]) == 21
+    for topic in ps["topics"]:
+        assert "Probability & Statistics Finals Exercise Pages" in topic["materialTitles"]
+        assert any(line.startswith("Exercise practice:") for line in topic["detail"]), topic["id"]
+    assert "Exercise practice: Ex 4-2 Q2, Q3, Q8, Q10, Q14, Q23, Q26" in ps["topics"][8]["detail"]
+    assert "Exercise practice: Theory only, no exercise questions" in ps["topics"][0]["detail"]
+    pe = next(c for c in pack["courses"] if c["code"] == "SS-3014")
+    assert len(pe["topics"]) == 25
+    assert all("Professional Ethics Course Slides" in t["materialTitles"] for t in pe["topics"])
 
     _user(db, "owner2")
     _user(db, "reader2")

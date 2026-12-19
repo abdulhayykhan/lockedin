@@ -1818,10 +1818,13 @@
      "detail": [
       "Statistics, variable, data, data set and datum: meaning of each",
       "Random variable, population and sample",
-      "Descriptive vs inferential statistics with examples"
+      "Descriptive vs inferential statistics with examples",
+      "Exercise practice: Theory only, no exercise questions"
      ],
      "order": 1,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t02",
@@ -1829,10 +1832,13 @@
      "detail": [
       "Qualitative vs quantitative variables",
       "Discrete vs continuous quantitative data",
-      "Classifying given variables correctly"
+      "Classifying given variables correctly",
+      "Exercise practice: Ex 5-1 Q12-18"
      ],
      "order": 2,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t03",
@@ -1840,10 +1846,13 @@
      "detail": [
       "Random, systematic, stratified and cluster sampling",
       "Non-probability methods: convenience, voluntary response, purposive, snowball",
-      "Choosing the right method for a given situation"
+      "Choosing the right method for a given situation",
+      "Exercise practice: Theory only, no exercise questions"
      ],
      "order": 3,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t04",
@@ -1851,10 +1860,13 @@
      "detail": [
       "Categorical and grouped frequency distributions",
       "Range, class width, class limits, boundaries and midpoint",
-      "Tally, cumulative frequency and relative frequency"
+      "Tally, cumulative frequency and relative frequency",
+      "Exercise practice: Ex 2-1 all questions (done in class: Q8, Q10, Q16)"
      ],
      "order": 4,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t05",
@@ -1862,10 +1874,13 @@
      "detail": [
       "Histogram and frequency polygon",
       "Ogive for cumulative frequency",
-      "Bar graph, Pareto chart and pie chart with degrees and percent"
+      "Bar graph, Pareto chart and pie chart with degrees and percent",
+      "Exercise practice: Ex 2-2 Q1, Q9, Q13, Q14; Ex 2-3 Q4"
      ],
      "order": 5,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t06",
@@ -1873,10 +1888,13 @@
      "detail": [
       "Mean, median and mode for ungrouped data",
       "Modal class and midrange",
-      "Mean, median and mode for grouped data"
+      "Mean, median and mode for grouped data",
+      "Exercise practice: Ex 3-1 Q3, Q8, Q15"
      ],
      "order": 6,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t07",
@@ -1884,10 +1902,13 @@
      "detail": [
       "Range as the simplest measure of spread",
       "Variance and standard deviation: population vs sample",
-      "Grouped data formulas and correct symbols s and sigma"
+      "Grouped data formulas and correct symbols s and sigma",
+      "Exercise practice: Ex 3-2 Q6-13 (practice)"
      ],
      "order": 7,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t08",
@@ -1895,10 +1916,13 @@
      "detail": [
       "Sample space, outcome and event",
       "Classical, empirical and subjective probability",
-      "Complement rule, union and intersection of events"
+      "Complement rule, union and intersection of events",
+      "Exercise practice: Ex 4-1 Q9, Q10, Q12, Q13, Q14"
      ],
      "order": 8,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t09",
@@ -1906,10 +1930,13 @@
      "detail": [
       "Mutually exclusive events: P(A or B) = P(A) + P(B)",
       "Not mutually exclusive: subtract P(A and B)",
-      "Spotting overlap in word problems"
+      "Spotting overlap in word problems",
+      "Exercise practice: Ex 4-2 Q2, Q3, Q8, Q10, Q14, Q23, Q26"
      ],
      "order": 9,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t10",
@@ -1917,10 +1944,13 @@
      "detail": [
       "Independent vs dependent events",
       "Conditional probability P(B|A)",
-      "With and without replacement, at least one, tree diagrams"
+      "With and without replacement, at least one, tree diagrams",
+      "Exercise practice: Ex 4-1 Q29, Q31, Q33, Q34, Q36; Ex 4-3 Q2, Q3, Q7, Q8, Q16"
      ],
      "order": 10,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t11",
@@ -1928,10 +1958,13 @@
      "detail": [
       "Factorials and the counting rule",
       "Permutations: order matters",
-      "Combinations: order does not matter, repetition cases"
+      "Combinations: order does not matter, repetition cases",
+      "Exercise practice: Ex 4-4 Q1-19, Q28, Q30, Q35, Q37"
      ],
      "order": 11,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t12",
@@ -1939,10 +1972,13 @@
      "detail": [
       "Committee selection problems",
       "Defective items drawn from a batch",
-      "Card selection probability using combinations"
+      "Card selection probability using combinations",
+      "Exercise practice: Ex 4-5 Q1, Q2, Q6, Q10"
      ],
      "order": 12,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t13",
@@ -1950,10 +1986,13 @@
      "detail": [
       "Two requirements: probabilities between 0 and 1, sum equals 1",
       "Checking whether a given table is a valid distribution",
-      "Constructing a distribution from an experiment"
+      "Constructing a distribution from an experiment",
+      "Exercise practice: Ex 5-1 Q6-11, Q19, Q23, Q27, Q30"
      ],
      "order": 13,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t14",
@@ -1962,10 +2001,13 @@
       "Table columns: x, P(x), x.P(x) and (x - mean) squared . P(x)",
       "Mean = sum of x.P(x)",
       "Variance = sum of (x - mean) squared . P(x), standard deviation is its square root",
-      "Reading the mean as the expected value"
+      "Reading the mean as the expected value",
+      "Exercise practice: Ex 5-2 Q1, Q4"
      ],
      "order": 14,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t15",
@@ -1973,10 +2015,13 @@
      "detail": [
       "Binomial formula with n, x, p and q",
       "Exactly, at least, at most and fewer than wording",
-      "Flipping the success when the question asks the other side"
+      "Flipping the success when the question asks the other side",
+      "Exercise practice: Ex 5-3 Q2, Q3, Q4, Q5, Q7, Q9, Q13"
      ],
      "order": 15,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t16",
@@ -1984,12 +2029,14 @@
      "detail": [
       "Properties of the normal curve and skewed distributions",
       "Standard normal distribution and z scores",
-      "Table E areas: left, right, between and two tails"
+      "Table E areas: left, right, between and two tails",
+      "Exercise practice: Ex 6-1 Q6-14, Q20-39"
      ],
      "order": 16,
      "materialTitles": [
       "Cumulative Standard Normal Distribution Z-Table",
-      "Standard Normal Distribution Z Table"
+      "Standard Normal Distribution Z Table",
+      "Probability & Statistics Finals Exercise Pages"
      ]
     },
     {
@@ -1999,10 +2046,13 @@
       "Null and alternative hypotheses, stating the claim",
       "Type I and Type II errors",
       "Level of significance, critical value and critical region",
-      "Left, right and two tailed tests"
+      "Left, right and two tailed tests",
+      "Exercise practice: Ex 8-1 Q12, Q13"
      ],
      "order": 17,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t18",
@@ -2010,12 +2060,14 @@
      "detail": [
       "The five steps of hypothesis testing",
       "Computing the z test value",
-      "Decision and summary wording"
+      "Decision and summary wording",
+      "Exercise practice: Ex 8-2 Q2, Q4, Q7, Q10"
      ],
      "order": 18,
      "materialTitles": [
       "Cumulative Standard Normal Distribution Z-Table",
-      "Standard Normal Distribution Z Table"
+      "Standard Normal Distribution Z Table",
+      "Probability & Statistics Finals Exercise Pages"
      ]
     },
     {
@@ -2024,11 +2076,13 @@
      "detail": [
       "When to use the t test instead of z",
       "Properties of the t distribution and degrees of freedom",
-      "Table F critical values and the five steps"
+      "Table F critical values and the five steps",
+      "Exercise practice: Ex 8-3 Q3, Q6, Q8"
      ],
      "order": 19,
      "materialTitles": [
-      "Student t-Distribution Table"
+      "Student t-Distribution Table",
+      "Probability & Statistics Finals Exercise Pages"
      ]
     },
     {
@@ -2037,10 +2091,13 @@
      "detail": [
       "Scatter plot reading: direction and form",
       "Pearson correlation coefficient r and its range",
-      "Positive, negative and no linear relationship"
+      "Positive, negative and no linear relationship",
+      "Exercise practice: Ex 10-1 Q1-11, Q12-27 (parts a, b, e)"
      ],
      "order": 20,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     },
     {
      "id": "ns-3012-t21",
@@ -2048,10 +2105,13 @@
      "detail": [
       "Regression line y' = a + bx",
       "Formulas for slope b and intercept a",
-      "Predicting y for a given x using the line"
+      "Predicting y for a given x using the line",
+      "Exercise practice: Ex 10-2 Q12-27"
      ],
      "order": 21,
-     "materialTitles": []
+     "materialTitles": [
+      "Probability & Statistics Finals Exercise Pages"
+     ]
     }
    ],
    "questions": [
@@ -2842,7 +2902,9 @@
      ],
      "order": 1,
      "source": "slides 12-15",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t02",
@@ -2856,7 +2918,9 @@
      ],
      "order": 2,
      "source": "slides 10-11 and 16-21",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t03",
@@ -2869,7 +2933,9 @@
      ],
      "order": 3,
      "source": "slides 25-32",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t04",
@@ -2882,7 +2948,9 @@
      ],
      "order": 4,
      "source": "slides 33-36",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t05",
@@ -2897,7 +2965,9 @@
      ],
      "order": 5,
      "source": "slides 23, 37-41 and 58-60",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t06",
@@ -2909,7 +2979,9 @@
      ],
      "order": 6,
      "source": "slides 43-50",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t07",
@@ -2920,7 +2992,9 @@
      ],
      "order": 7,
      "source": "slides 51-53",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t08",
@@ -2933,7 +3007,9 @@
      ],
      "order": 8,
      "source": "slides 54-57",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t09",
@@ -2945,7 +3021,9 @@
      ],
      "order": 9,
      "source": "slides 61-63",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t10",
@@ -2958,7 +3036,9 @@
      ],
      "order": 10,
      "source": "slides 64-67",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t11",
@@ -2970,7 +3050,9 @@
      ],
      "order": 11,
      "source": "slides 68-70",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t12",
@@ -2981,7 +3063,9 @@
      ],
      "order": 12,
      "source": "slides 71-73",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t13",
@@ -2993,7 +3077,9 @@
      ],
      "order": 13,
      "source": "slides 74-76",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t14",
@@ -3005,7 +3091,9 @@
      ],
      "order": 14,
      "source": "slides 77-79",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t15",
@@ -3018,7 +3106,9 @@
      ],
      "order": 15,
      "source": "slides 80-85",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t16",
@@ -3031,7 +3121,9 @@
      ],
      "order": 16,
      "source": "slides 86-91",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t17",
@@ -3044,7 +3136,9 @@
      ],
      "order": 17,
      "source": "slides 92-97",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t18",
@@ -3057,7 +3151,9 @@
      ],
      "order": 18,
      "source": "slides 98-103",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t19",
@@ -3071,7 +3167,9 @@
      ],
      "order": 19,
      "source": "slides 104-109",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t20",
@@ -3084,7 +3182,9 @@
      ],
      "order": 20,
      "source": "slides 110-115",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t21",
@@ -3097,7 +3197,9 @@
      ],
      "order": 21,
      "source": "slides 116-121",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t22",
@@ -3110,7 +3212,9 @@
      ],
      "order": 22,
      "source": "slides 122-127",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t23",
@@ -3123,7 +3227,9 @@
      ],
      "order": 23,
      "source": "slides 128-133",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t24",
@@ -3136,7 +3242,9 @@
      ],
      "order": 24,
      "source": "slides 134-139",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     },
     {
      "id": "ss-3014-t25",
@@ -3150,7 +3258,9 @@
      ],
      "order": 25,
      "source": "slides 140-146",
-     "materialTitles": []
+     "materialTitles": [
+      "Professional Ethics Course Slides"
+     ]
     }
    ],
    "questions": [

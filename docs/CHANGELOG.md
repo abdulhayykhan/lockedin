@@ -34,6 +34,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Probability and Statistics Finals Prep (2026-12-19): every topic now lists its exercise and question numbers under What to cover, and the Probability & Statistics Finals Exercise Pages file is linked as material on all 21 topics. The Professional Ethics Course Slides file is linked as material on all 25 Professional Ethics topics.
+
 - ANN Finals Prep material (2026-12-19): lab files no longer appear as topic material for Artificial Neural Networks and Deep Learning topics. Theory files stay linked, and the course material list is unchanged.
 
 - Get started checklist (2026-12-19): the Add a deadline step was replaced. Ask the tutor or make a quiz is now the third step, and Add your API key is the fourth, linking to the Connect your AI assistant panel on Profile and showing done once a primary key is connected.
