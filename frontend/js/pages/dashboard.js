@@ -1,7 +1,7 @@
-import { apiFetch } from "../lib/api.js?v=20261219-7";
-import { requireAuth } from "../lib/guard.js?v=20261219-7";
-import { deadlineRowElement } from "../lib/format.js?v=20261219-7";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-7";
+import { apiFetch } from "../lib/api.js?v=20261219-8";
+import { requireAuth } from "../lib/guard.js?v=20261219-8";
+import { deadlineRowElement } from "../lib/format.js?v=20261219-8";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-8";
 
 initTheme();
 bindTopbarActions();

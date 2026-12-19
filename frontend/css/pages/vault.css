@@ -393,3 +393,16 @@ input[type="file"].input {
   .vault-layout { padding-bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom) + 2.5rem); }
   .vault-item .btn, .vault-items .btn { scroll-margin-bottom: calc(var(--tabbar-h, 64px) + 2rem); }
 }
+
+.vault-preview-card {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.vault-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}

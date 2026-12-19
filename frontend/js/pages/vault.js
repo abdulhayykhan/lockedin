@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-7";
-import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-7";
-import { requireAuth } from "../lib/guard.js?v=20261219-7";
+import { apiFetch } from "../lib/api.js?v=20261219-8";
+import { MAX_UPLOAD_BYTES, uploadStudyFile } from "../lib/upload.js?v=20261219-8";
+import { requireAuth } from "../lib/guard.js?v=20261219-8";
 import {
   bindTopbarActions,
   createEl,
@@ -9,13 +9,15 @@ import {
   reportAsyncError,
   safeExternalHref,
   showToast,
-} from "../lib/ui.js?v=20261219-7";
-import { renderAiBudget } from "../lib/quota.js?v=20261219-7";
+} from "../lib/ui.js?v=20261219-8";
+import { renderAiBudget } from "../lib/quota.js?v=20261219-8";
 
 initTheme();
 bindTopbarActions();
 
 const MAX_WEEK = 16;
+const LARGE_PDF_PREVIEW_BYTES = 5 * 1024 * 1024;
+const signedUrlCache = new Map();
 const EXTENSION_MIME = {
   pdf: "application/pdf",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -682,7 +684,61 @@ function renderDigest(item) {
   return sections;
 }
 
-async function renderPreview(item) {
+async function signedFileUrl(item) {
+  const cached = signedUrlCache.get(item.id);
+  if (cached && cached.expiresAt > Date.now()) return cached.url;
+  const { url } = await apiFetch(`/api/vault/items/${encodeURIComponent(item.id)}/download-url`);
+  const safeUrl = safeExternalHref(url, "");
+  if (!safeUrl) throw new Error("The preview link was not a safe web address.");
+  // Signed URLs live for five minutes. Reuse one briefly so closing and
+  // reopening an item does not repeat the permission and signing round trip.
+  signedUrlCache.set(item.id, { url: safeUrl, expiresAt: Date.now() + 4 * 60 * 1000 });
+  return safeUrl;
+}
+
+function renderLargePdfPrompt(item) {
+  const card = createEl("div", { className: "vault-preview-card stack" });
+  card.append(
+    createEl("h3", { className: "vault-subtitle", text: "Large PDF" }),
+    createEl("p", {
+      className: "status-text",
+      text: `${formatBytes(item.sizeBytes)} PDF. The preview is not loaded automatically, so this page stays fast. Load it here only when you need it, or open the PDF in a new tab.`,
+    })
+  );
+  const actions = createEl("div", { className: "vault-preview-actions" });
+  const loadButton = createEl("button", {
+    className: "btn btn-primary",
+    text: "Load preview",
+    attrs: { type: "button" },
+  });
+  loadButton.addEventListener("click", () => {
+    loadButton.disabled = true;
+    renderPreview(item, { force: true }).catch(reportAsyncError);
+  });
+  const openButton = createEl("button", {
+    className: "btn btn-secondary",
+    text: "Open PDF",
+    attrs: { type: "button" },
+  });
+  openButton.addEventListener("click", async () => {
+    openButton.disabled = true;
+    openButton.textContent = "Opening...";
+    try {
+      const safeUrl = await signedFileUrl(item);
+      window.open(safeUrl, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      showToast(`Could not open the PDF: ${err.message}`, "error");
+    } finally {
+      openButton.disabled = false;
+      openButton.textContent = "Open PDF";
+    }
+  });
+  actions.append(loadButton, openButton);
+  card.appendChild(actions);
+  el.dialogPreview.appendChild(card);
+}
+
+async function renderPreview(item, { force = false } = {}) {
   el.dialogPreview.replaceChildren();
   if (item.kind === "note") {
     const pre = document.createElement("pre");
@@ -707,21 +763,33 @@ async function renderPreview(item) {
     el.dialogPreview.appendChild(para);
     return;
   }
+  if (
+    item.mimeType === "application/pdf" &&
+    Number(item.sizeBytes || 0) > LARGE_PDF_PREVIEW_BYTES &&
+    !force
+  ) {
+    renderLargePdfPrompt(item);
+    return;
+  }
   const loading = document.createElement("p");
   loading.className = "status-text";
-  loading.textContent = "Loading preview…";
+  loading.textContent = item.sizeBytes ? `Loading preview (${formatBytes(item.sizeBytes)})...` : "Loading preview...";
   el.dialogPreview.appendChild(loading);
   try {
-    const { url } = await apiFetch(`/api/vault/items/${encodeURIComponent(item.id)}/download-url`);
+    const safeUrl = await signedFileUrl(item);
     if (state.openItemId !== item.id) return;
-    const safeUrl = safeExternalHref(url, "");
-    if (!safeUrl) throw new Error("The preview link was not a safe web address.");
     el.dialogPreview.replaceChildren();
     if (item.mimeType === "application/pdf") {
+      const status = createEl("p", {
+        className: "status-text",
+        text: "Loading the first pages...",
+      });
       const frame = document.createElement("iframe");
-      frame.src = safeUrl;
+      frame.src = `${safeUrl}#toolbar=1&navpanes=0&view=FitH`;
       frame.title = `Preview of ${item.title || "file"}`;
-      el.dialogPreview.appendChild(frame);
+      frame.loading = "lazy";
+      frame.addEventListener("load", () => status.remove(), { once: true });
+      el.dialogPreview.append(status, frame);
     } else if (item.mimeType?.startsWith("image/")) {
       const img = document.createElement("img");
       img.src = safeUrl;
@@ -827,6 +895,7 @@ function openItem(itemId) {
     filedInLabel(item),
     CATEGORY_LABELS[item.category] || "Other",
     formatDate(item.createdAt),
+    item.kind === "file" ? formatBytes(item.sizeBytes) : "",
     item.pinned ? "Pinned by CR" : "",
     visibilityLabel(item),
     item.contributorName

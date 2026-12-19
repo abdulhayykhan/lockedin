@@ -34,6 +34,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Large PDF preview (2026-12-19): PDFs larger than 5 MB no longer load automatically inside the Vault item dialog. The summary and file size show first, with Load preview and Open PDF actions, so opening a large scanned PDF stays fast. Signed preview links are reused briefly when an item is reopened.
+
 - Finals Prep what-to-cover bullets (2026-12-19): every one of the 153 topics now carries concise what-to-cover points, including all 40 Computer Organization and Assembly Language topics and the Probability and Statistics table-method topic that were empty. The curated bullets are overlaid onto the live pack on load, so appended topics keep their own points.
 
 - Vault upload error (2026-12-19): the first upload after storage quota reservations shipped failed with an internal server error because Firestore transaction reads return a generator of snapshots in production while the code expected a single snapshot. Both transaction helpers now normalize that read for every caller, and the test fake yields snapshots like production so the whole suite covers it.
