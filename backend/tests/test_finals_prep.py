@@ -265,6 +265,10 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
     assert all(not excluded.intersection(t["materialTitles"]) for t in topics)
     svm_kernel_topics = [t["id"] for t in topics if "SVM Kernels" in t["materialTitles"]]
     assert svm_kernel_topics == ["ai-3202-t19"]
+    ann = next(c for c in pack["courses"] if c["code"] == "AI-3203")
+    ann_titles = [m for t in ann["topics"] for m in t["materialTitles"]]
+    assert ann_titles and all(not m.startswith("Lab ") for m in ann_titles)
+    assert "Introduction to Artificial Neural Networks" in ann_titles
 
     _user(db, "owner2")
     _user(db, "reader2")

@@ -547,8 +547,7 @@
      "order": 1,
      "source": "p. 1",
      "materialTitles": [
-      "Introduction to Artificial Neural Networks",
-      "Lab 1 - Introduction to Artificial Neural Networks"
+      "Introduction to Artificial Neural Networks"
      ]
     },
     {
@@ -567,7 +566,6 @@
      "order": 2,
      "source": "pp. 2-4",
      "materialTitles": [
-      "Lab 2 - Activation Functions",
       "Introduction to Artificial Neural Networks"
      ]
     },
@@ -611,9 +609,7 @@
      "order": 4,
      "source": "pp. 5-9 and pp. 10-12",
      "materialTitles": [
-      "Introduction to Perceptron",
-      "Lab 3 - Perceptron for Linearly Separable Problem",
-      "Lab 4 - Perceptron for Non-Linearly Separable Problem"
+      "Introduction to Perceptron"
      ]
     },
     {
@@ -632,8 +628,7 @@
      "source": "pp. 12-14",
      "materialTitles": [
       "Back Propagation in ANN",
-      "Optimizers in Artificial Neural Networks",
-      "Lab 5 - Optimizers in Artificial Neural Network"
+      "Optimizers in Artificial Neural Networks"
      ]
     },
     {
@@ -655,10 +650,7 @@
      "order": 6,
      "source": "pp. 14-17",
      "materialTitles": [
-      "Types of Learning and Regularization",
-      "Lab 6 - Supervised Learning in Artificial Neural Networks",
-      "Lab 8 - Unsupervised Learning with KMeans",
-      "Lab 9 - Reinforcement Learning and CartPole"
+      "Types of Learning and Regularization"
      ]
     },
     {
@@ -676,8 +668,7 @@
      "order": 7,
      "source": "pp. 17-18",
      "materialTitles": [
-      "Types of Learning and Regularization",
-      "Lab 10 - Regularization in Artificial Neural Networks"
+      "Types of Learning and Regularization"
      ]
     },
     {
@@ -693,9 +684,7 @@
      ],
      "order": 8,
      "source": "pp. 18-19",
-     "materialTitles": [
-      "Lab 6 - Supervised Learning in Artificial Neural Networks"
-     ]
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t09",
@@ -754,8 +743,7 @@
      "order": 11,
      "source": "pp. 23-24 and pp. 32-35",
      "materialTitles": [
-      "Feature Scaling and Selection",
-      "Lab 8 - Unsupervised Learning with KMeans"
+      "Feature Scaling and Selection"
      ]
     },
     {
@@ -777,9 +765,7 @@
      ],
      "order": 12,
      "source": "pp. 24-27",
-     "materialTitles": [
-      "Lab 11 - Constructing a Convolutional Neural Network"
-     ]
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t13",
@@ -803,9 +789,7 @@
      ],
      "order": 13,
      "source": "pp. 27-30",
-     "materialTitles": [
-      "Lab 11 - Constructing a Convolutional Neural Network"
-     ]
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t14",
@@ -818,9 +802,7 @@
      ],
      "order": 14,
      "source": "pp. 30-32",
-     "materialTitles": [
-      "Lab 11 - Constructing a Convolutional Neural Network"
-     ]
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t15",
@@ -834,9 +816,7 @@
      ],
      "order": 15,
      "source": "p. 32",
-     "materialTitles": [
-      "Lab 11 - Constructing a Convolutional Neural Network"
-     ]
+     "materialTitles": []
     },
     {
      "id": "ai-3203-t16",
@@ -860,9 +840,7 @@
      ],
      "order": 16,
      "source": "pp. 35-38",
-     "materialTitles": [
-      "Lab 12 - Long Short-Term Memory (LSTM) Networks"
-     ]
+     "materialTitles": []
     }
    ],
    "questions": [

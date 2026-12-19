@@ -34,6 +34,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- ANN Finals Prep material (2026-12-19): lab files no longer appear as topic material for Artificial Neural Networks and Deep Learning topics. Theory files stay linked, and the course material list is unchanged.
+
 - Get started checklist (2026-12-19): the Add a deadline step was replaced. Ask the tutor or make a quiz is now the third step, and Add your API key is the fourth, linking to the Connect your AI assistant panel on Profile and showing done once a primary key is connected.
 
 ### Fixed
