@@ -1,5 +1,5 @@
-import { getUserProfile, waitForAuthState } from "./auth.js?v=20261219-6";
-import { createEl } from "./ui.js?v=20261219-6";
+import { getUserProfile, waitForAuthState } from "./auth.js?v=20261219-7";
+import { createEl, createNavIcon, FINALS_PREP_ICON_PATHS } from "./ui.js?v=20261219-7";
 
 /**
  * Guard a page: redirect signed-out users to login.html and
@@ -44,10 +44,9 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
     if (startGroup && !startGroup.querySelector("[data-finals-link]")) {
       const link = createEl("a", {
         className: "side-link",
-        text: "Finals Prep",
         attrs: { href: "/finals" },
         dataset: { finalsLink: "" },
-      });
+      }, [createNavIcon(FINALS_PREP_ICON_PATHS), createEl("span", { text: "Finals Prep" })]);
       if (window.location.pathname.startsWith("/finals")) link.setAttribute("aria-current", "page");
       startGroup.append(link);
     }
@@ -55,10 +54,9 @@ export async function requireAuth({ requireOnboarding = true } = {}) {
     if (sheetGrid && !sheetGrid.querySelector("[data-finals-link]")) {
       sheetGrid.append(createEl("a", {
         className: "sheet-link",
-        text: "Finals Prep",
         attrs: { href: "/finals" },
         dataset: { finalsLink: "" },
-      }));
+      }, [createNavIcon(FINALS_PREP_ICON_PATHS), createEl("span", { text: "Finals Prep" })]));
     }
   }
 

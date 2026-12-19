@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Added
+
+- Drive navigation link (2026-12-19): the app sidebar and phone More menu now include a Drive option that opens the shared Drive folder in a new tab. The Finals Prep navigation link now carries a graduation cap icon in the same outline style as the other navigation icons.
+
 ### Changed
 
 - Get started checklist (2026-12-19): the Add a deadline step was replaced. Ask the tutor or make a quiz is now the third step, and Add your API key is the fourth, linking to the Connect your AI assistant panel on Profile and showing done once a primary key is connected.

@@ -1,4 +1,4 @@
-import { signOutUser } from "./auth.js?v=20261219-6";
+import { signOutUser } from "./auth.js?v=20261219-7";
 
 const THEME_KEY = "lockedin_theme";
 
@@ -62,8 +62,67 @@ export function showToast(message, type = "info", options = {}) {
   return el;
 }
 
+/** Outline navigation icon matching the shared app shell icon style. */
+export function createNavIcon(paths) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+export const FINALS_PREP_ICON_PATHS = [
+  "M2 9l10-5 10 5-10 5Z",
+  "M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5",
+  "M22 9v5",
+];
+
+const DRIVE_FOLDER_URL =
+  "https://drive.google.com/drive/folders/1TsMhbKJCMl02MP4W8P5vHerMsGNgZ4dq?usp=drive_link";
+
+function addDriveNavLink() {
+  const attrs = {
+    href: DRIVE_FOLDER_URL,
+    target: "_blank",
+    rel: "noopener noreferrer",
+  };
+  const startGroup = document.querySelector(".app-sidebar .nav-group");
+  if (startGroup && !startGroup.querySelector("[data-drive-link]")) {
+    const link = createEl("a", {
+      className: "side-link",
+      attrs,
+      dataset: { driveLink: "" },
+    }, [createNavIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]), createEl("span", { text: "Drive" })]);
+    const studyLink = startGroup.querySelector('[href="/study"]');
+    if (studyLink) studyLink.after(link);
+    else startGroup.append(link);
+  }
+
+  const sheetGrid = document.querySelector("#more-sheet .sheet-grid");
+  if (sheetGrid && !sheetGrid.querySelector("[data-drive-link]")) {
+    const link = createEl("a", {
+      className: "sheet-link",
+      attrs,
+      dataset: { driveLink: "" },
+    }, [createNavIcon(["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"]), createEl("span", { text: "Drive" })]);
+    const studyLink = sheetGrid.querySelector('[href="/study"]');
+    if (studyLink) studyLink.after(link);
+    else sheetGrid.append(link);
+  }
+}
+
 /** Wire the shared shell: theme switches, sign out, and the phone "More" sheet. */
 export function bindTopbarActions() {
+  addDriveNavLink();
   document
     .querySelectorAll("#theme-toggle, [data-theme-toggle]")
     .forEach((btn) => btn.addEventListener("click", toggleTheme));
