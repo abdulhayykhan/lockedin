@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-14";
-import { requireAuth } from "../lib/guard.js?v=20261219-14";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261219-15";
+import { requireAuth } from "../lib/guard.js?v=20261219-15";
 import {
   bindTopbarActions,
   createEl,
@@ -7,10 +7,10 @@ import {
   initTheme,
   reportAsyncError,
   showToast,
-} from "../lib/ui.js?v=20261219-14";
-import { pendingInvitePath } from "../lib/invite.js?v=20261219-14";
-import { createSectionPicker } from "../lib/section-picker.js?v=20261219-14";
-import { renderByokPanel } from "../lib/byok.js?v=20261219-14";
+} from "../lib/ui.js?v=20261219-15";
+import { pendingInvitePath } from "../lib/invite.js?v=20261219-15";
+import { createSectionPicker } from "../lib/section-picker.js?v=20261219-15";
+import { renderByokPanel } from "../lib/byok.js?v=20261219-15";
 
 initTheme();
 bindTopbarActions();

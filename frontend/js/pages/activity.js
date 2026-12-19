@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261219-14";
-import { requireAuth } from "../lib/guard.js?v=20261219-14";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-14";
+import { apiFetch } from "../lib/api.js?v=20261219-15";
+import { requireAuth } from "../lib/guard.js?v=20261219-15";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261219-15";
 
 initTheme();
 bindTopbarActions();
@@ -46,10 +46,10 @@ function llmSourceLabel(r) {
 
 function runCard(r) {
   const failed = r.status === "failed" || /\b(fail|failed|error|needs review)\b/i.test(`${r.outputSummary || ""} ${r.inputSummary || ""}`);
-  const statusClass = failed
-    ? "status-conflict"
-    : r.undone ? "status-unconfirmed" : "status-confirmed";
-  const statusLabel = r.undone ? "Undone" : failed ? "Needs attention" : "Done";
+  let statusClass = "status-confirmed";
+  let statusLabel = "Done";
+  if (failed) { statusClass = "status-conflict"; statusLabel = "Needs attention"; }
+  if (r.undone) { statusClass = "status-unconfirmed"; statusLabel = "Undone"; }
   const actions = [];
   if (r.undoable && !r.undone) {
     actions.push(createEl("button", {

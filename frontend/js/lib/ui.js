@@ -1,4 +1,4 @@
-import { signOutUser } from "./auth.js?v=20261219-14";
+import { signOutUser } from "./auth.js?v=20261219-15";
 
 const THEME_KEY = "lockedin_theme";
 

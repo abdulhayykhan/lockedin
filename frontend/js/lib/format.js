@@ -1,5 +1,5 @@
 // Shared, plain-language formatting for deadlines and plans.
-import { createEl } from "./ui.js?v=20261219-14";
+import { createEl } from "./ui.js?v=20261219-15";
 
 export const STATUS_LABELS = {
   confirmed: "Confirmed",
@@ -18,7 +18,8 @@ const TYPE_LABELS = {
 };
 
 export function plural(count, singular, pluralForm) {
-  return `${count} ${Number(count) === 1 ? singular : pluralForm || `${singular}s`}`;
+  const word = Number(count) === 1 ? singular : pluralForm || singular + "s";
+  return count + " " + word;
 }
 
 export function typeLabel(type) {
