@@ -40,6 +40,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 - Vault upload timeout (2026-12-19): filing a large scanned PDF runs the organizer, safety check, and indexing inline and can take about a minute, but the upload request used the default 30 second timeout, so the student saw "The request took too long" while the server finished filing the item anyway. Ingest, retry, and visibility changes now get a three minute budget, and a timeout reloads the vault list with a still-filing message instead of a false failure.
 
+- Toasts above dialogs (2026-12-19): side notifications no longer hide behind an open dialog. Modal dialogs render in the browser top layer where no z-index can reach them, so the toast container is now hosted inside the open modal dialog on every page and returns to the page when the dialog closes.
 
 - Large PDF preview (2026-12-19): PDFs larger than 5 MB no longer load automatically inside the Vault item dialog. The summary and file size show first, with Load preview and Open PDF actions, so opening a large scanned PDF stays fast. Signed preview links are reused briefly when an item is reopened.
 

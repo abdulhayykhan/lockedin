@@ -1,4 +1,4 @@
-import { signOutUser } from "./auth.js?v=20261219-11";
+import { signOutUser } from "./auth.js?v=20261219-12";
 
 const THEME_KEY = "lockedin_theme";
 
@@ -22,6 +22,43 @@ export function toggleTheme() {
   window.localStorage.setItem(THEME_KEY, next);
 }
 
+let toastDialogObserver = null;
+
+/**
+ * Modal dialogs render in the browser top layer, above every z-index on the
+ * page, so a toast container on <body> always sits behind an open dialog.
+ * Hosting the container inside the open modal dialog puts the toast in that
+ * same top layer, above the dialog content and its backdrop.
+ */
+function topModalDialog() {
+  try {
+    const dialogs = document.querySelectorAll("dialog:modal");
+    return dialogs[dialogs.length - 1] || null;
+  } catch {
+    const dialogs = document.querySelectorAll("dialog[open]");
+    return dialogs[dialogs.length - 1] || null;
+  }
+}
+
+function placeToastContainer(container) {
+  const host = topModalDialog() || document.body;
+  if (container.parentElement !== host) host.appendChild(container);
+}
+
+/** Follow dialogs opening and closing after a toast already exists. */
+function watchToastDialogs() {
+  if (toastDialogObserver || typeof MutationObserver !== "function") return;
+  toastDialogObserver = new MutationObserver(() => {
+    const container = document.getElementById("toast-container");
+    if (container) placeToastContainer(container);
+  });
+  toastDialogObserver.observe(document.documentElement, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["open"],
+  });
+}
+
 /**
  * Show a toast. Pass `action` to add a button (e.g. Undo); the toast then stays
  * longer so keyboard and screen-reader users can reach it.
@@ -37,8 +74,9 @@ export function showToast(message, type = "info", options = {}) {
     container.className = "toast-container";
     container.setAttribute("role", "status");
     container.setAttribute("aria-live", "polite");
-    document.body.appendChild(container);
   }
+  watchToastDialogs();
+  placeToastContainer(container);
   const el = document.createElement("div");
   el.className = `toast toast-${type}`;
   const text = document.createElement("span");

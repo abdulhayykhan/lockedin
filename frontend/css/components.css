@@ -339,7 +339,10 @@ details > summary {
   display: grid;
   justify-items: center;
   gap: 0.5rem;
-  z-index: 100;
+  /* Above every page layer. Over modal dialogs the container is hosted
+     inside the open dialog (see showToast), because native modal dialogs
+     render in the top layer where no z-index can reach them. */
+  z-index: 1000;
   pointer-events: none;
 }
 

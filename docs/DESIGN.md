@@ -313,10 +313,10 @@ Component shadows outside the tokens:
 | :--- | :--- |
 | `40` | App topbar, tab bar, sidebar |
 | `50` | Public site header |
-| `100` | Toasts |
+| `1000` | Toasts |
 | `300` | Skip link |
 
-Native dialogs render in the top layer above all of these.
+Native modal dialogs render in the browser top layer above all of these, so the toast container is hosted inside the open modal dialog while one is open and returns to the body when it closes.
 
 ## 7. Gradients and texture
 
@@ -512,7 +512,7 @@ Each component follows the same specification template: purpose, anatomy and var
 
 | Element | Anatomy |
 | :--- | :--- |
-| Container | Fixed, `z-index: 100`, pointer-events none except on the toast; phones: `1rem` insets above the tab bar; from `1024px`: bottom right at `1.5rem` |
+| Container | Fixed, `z-index: 1000`, pointer-events none except on the toast; hosted inside the open modal dialog so it renders above the dialog and its backdrop, otherwise on the body; phones: `1rem` insets above the tab bar; from `1024px`: bottom right at `1.5rem` |
 | Toast | Ink pill-card, radius `--r-md`, padding `0.8rem 1rem`, max-width `440px`, white `0.93rem` text, `--shadow-2` |
 | Status dot | `8px`, before the text: highlighter for info, `#ff8a8f` for error, `#4fd39d` for success |
 | Timing | `4500ms` default; `10000ms` when the toast carries an action such as Undo |
