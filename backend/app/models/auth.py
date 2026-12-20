@@ -23,8 +23,9 @@ class SendCodeResponse(BaseModel):
     expiresInSeconds: int
     resendAfterSeconds: int = 45
     guidance: str = (
-        "Codes expire quickly and only the newest code works. Check spam "
-        "or junk, and give your university inbox a minute before resending."
+        "Codes expire quickly and only the newest code works. Check Junk/Spam "
+        "first, search for lockedin, mark the email Not junk, and give your "
+        "university inbox a minute before resending."
     )
 
 

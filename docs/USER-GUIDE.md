@@ -44,7 +44,7 @@ lockedin keeps your notes, deadlines, section, and study help in one place, so y
 4. You may optionally set a password (at least 8 characters) so future sign-ins are quicker. **Sign in with password** is available on the sign-in screen.
 5. If your university is not live on lockedin yet, verifying your email joins its waitlist. You will see only the waitlist page, and we will email you when your university opens. Signing in again shows that you have already joined.
 
-> 💡 **Code not arriving?** Check your spam or junk folder first, and give the university inbox a minute, university mail servers can be slow. Then use **Resend code**. Codes expire quickly and can only be used once, so always enter the newest code.
+> 💡 **Code not arriving?** Check your Junk or Spam folder first, search for **lockedin**, and mark the email as **Not junk**, and give the university inbox a minute, university mail servers can be slow. Then use **Resend code**. Codes expire quickly and can only be used once, so always enter the newest code.
 
 ### 2. Set up your profile
 
@@ -244,7 +244,7 @@ Every shared surface has **Report** and **Block**:
 ## ❓ FAQ and troubleshooting
 
 **My sign-in code never arrived.**
-Codes expire after 10 minutes, and the sign-in page shows a countdown plus how long to wait before resending. Check spam or junk, confirm you typed your university email correctly, wait a minute for the university mail server, then choose **Resend code**. Use only the newest code. A password is optional: you can set or change one later in **Profile**, and a 6-digit code always works as recovery.
+Codes expire after 10 minutes, and the sign-in page shows a countdown plus how long to wait before resending. Check Junk or Spam, search for **lockedin**, mark the email as **Not junk**, confirm you typed your university email correctly, wait a minute for the university mail server, then choose **Resend code**. Use only the newest code. A password is optional: you can set or change one later in **Profile**, and a 6-digit code always works as recovery.
 
 **My university email is rejected.**
 lockedin accepts verified email domains from 13 Karachi universities. Make sure you are using your official student address, not a personal one. DUET is the phase-1 pilot, so other campuses may have an empty catalog until their pilot starts.

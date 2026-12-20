@@ -240,6 +240,17 @@ def test_otp_subject_has_no_code_and_hash_is_hmac(db, monkeypatch):
         "sender@example.com", "alice@nu.edu.pk", "123456", "FAST", 10
     )
     assert "123456" not in msg["Subject"]
+    assert msg["Subject"] == "lockedin sign-in code"
+    assert msg["From"] == "lockedin <sender@example.com>"
+    assert msg["Reply-To"] == "lockedin <sender@example.com>"
+    assert msg["Auto-Submitted"] == "auto-generated"
+    plain = msg.get_body(("plain",)).get_content()
+    html = msg.get_body(("html",)).get_content()
+    assert "mark it as Not junk" in plain
+    assert "mark it as Not junk" in html
+    assert email_auth.sender_header("lockedin Support <sender@example.com>") == (
+        "lockedin Support <sender@example.com>"
+    )
     secret = email_auth._otp_secret(settings)
     assert secret
     digest = email_auth.hash_otp("salt", "123456", "alice@nu.edu.pk", secret)

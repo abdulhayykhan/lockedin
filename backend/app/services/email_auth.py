@@ -10,6 +10,8 @@ import smtplib
 import time
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
+from html import escape
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
@@ -143,6 +145,19 @@ async def verify_turnstile(
         )
 
 
+def sender_header(sender: str) -> str:
+    """Return a recognizable lockedin display name for transactional mail.
+
+    Brevo may use a technical login/sender address. A stable display name
+    helps students recognize the message in Inbox, Junk, or Spam and mark
+    it as not junk. An explicitly configured display name is preserved.
+    """
+    name, address = parseaddr((sender or "").strip())
+    if not address:
+        return (sender or "").strip()
+    return formataddr((name or "lockedin", address))
+
+
 def smtp_is_configured(settings: Settings) -> bool:
     """Return True when direct SMTP delivery is configured."""
     return bool(settings.smtp_host and settings.smtp_user and settings.smtp_password)
@@ -185,27 +200,33 @@ def hash_otp(salt: str, code: str, email: str = "", secret: str = "") -> str:
 def build_otp_message(sender: str, recipient: str, code: str, uni_name: str, ttl_minutes: int) -> EmailMessage:
     """Build a clean plain-text + HTML email without action links that trigger M365 filters."""
     msg = EmailMessage()
-    msg["Subject"] = "Your lockedin sign-in code"
-    msg["From"] = sender
+    msg["Subject"] = "lockedin sign-in code"
+    msg["From"] = sender_header(sender)
     msg["To"] = recipient
+    msg["Reply-To"] = sender_header(sender)
+    msg["Auto-Submitted"] = "auto-generated"
+    msg["X-Auto-Response-Suppress"] = "All"
 
     msg.set_content(
         f"Your lockedin sign-in code is: {code}\n\n"
         f"University: {uni_name}\n"
         f"Enter this 6-digit code on the lockedin sign-in page. "
         f"It expires in {ttl_minutes} minutes.\n\n"
+        "If this email landed in Junk or Spam, please mark it as Not junk "
+        "or Not spam so future lockedin codes reach your inbox.\n\n"
         f"If you did not request this code, you can ignore this email.\n"
     )
     msg.add_alternative(
         f"""\
 <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;color:#17153b;">
   <h2 style="margin-bottom:8px;">Sign in to lockedin</h2>
-  <p style="color:#4b5563;margin-top:0;">Use this 6-digit verification code for {uni_name}:</p>
+  <p style="color:#4b5563;margin-top:0;">Use this 6-digit verification code for {escape(uni_name)}:</p>
   <div style="font-size:32px;font-weight:700;letter-spacing:6px;padding:14px 18px;
               background:#f3f4f6;border-radius:10px;display:inline-block;margin:12px 0;">
     {code}
   </div>
   <p style="color:#4b5563;font-size:14px;">This code expires in {ttl_minutes} minutes.</p>
+  <p style="color:#4b5563;font-size:14px;">If this email landed in Junk or Spam, please mark it as Not junk or Not spam so future lockedin codes reach your inbox.</p>
   <p style="color:#6b7280;font-size:12px;">If you did not request this code, you can safely ignore this email.</p>
 </div>
 """,
@@ -221,7 +242,7 @@ def build_deadline_reminder_message(
     msg = EmailMessage()
     count = len(deadlines)
     msg["Subject"] = f"lockedin: {count} deadline{'s' if count != 1 else ''} due in the next 3 days"
-    msg["From"] = sender
+    msg["From"] = sender_header(sender)
     msg["To"] = recipient
     lines = []
     for deadline in deadlines:
@@ -288,7 +309,7 @@ def build_conflict_alert_message(
     msg = EmailMessage()
     count = len(conflicts)
     msg["Subject"] = f"lockedin: {count} deadline date{'s' if count != 1 else ''} {'need' if count != 1 else 'needs'} your decision"
-    msg["From"] = sender
+    msg["From"] = sender_header(sender)
     msg["To"] = recipient
     lines = []
     for conflict in conflicts:
@@ -789,7 +810,7 @@ def build_feedback_message(sender: str, feedback: dict[str, Any]) -> EmailMessag
     msg = EmailMessage()
     kind = "Issue" if feedback.get("type") == "issue" else "Suggestion"
     msg["Subject"] = f"lockedin {kind.lower()} report from {feedback.get('name') or 'a student'}"
-    msg["From"] = sender
+    msg["From"] = sender_header(sender)
     msg["To"] = FEEDBACK_RECIPIENT
     if feedback.get("email"):
         msg["Reply-To"] = str(feedback["email"])
@@ -815,7 +836,7 @@ def build_waitlist_launch_message(sender: str, record: dict[str, Any]) -> EmailM
     msg = EmailMessage()
     uni_name = record.get("uniName") or "your university"
     msg["Subject"] = f"lockedin is now live at {uni_name}"
-    msg["From"] = sender
+    msg["From"] = sender_header(sender)
     msg["To"] = str(record.get("email") or "")
     msg.set_content(
         f"Good news. lockedin is now live at {uni_name}.\n\n"

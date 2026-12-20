@@ -28,6 +28,18 @@
   margin-bottom: 1.5rem;
 }
 
+.auth-mail-notice {
+  display: block;
+  margin: 0;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--highlighter);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface-muted, var(--bg));
+  color: var(--text);
+  line-height: 1.45;
+}
+
 .auth-unis {
   margin-top: 0.75rem;
   border-top: 1px solid var(--border);

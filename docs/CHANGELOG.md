@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-20 |
+| Last updated | 2026-12-21 |
 
 ## Conventions
 
@@ -26,6 +26,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Sign-in code delivery (2026-12-21): the sign-in page now warns before and after requesting a code that it often lands in Junk or Spam, tells students to search for lockedin, and asks them to mark the email Not junk. Transactional email now uses a recognizable lockedin sender name, a clear sign-in subject without the code, matching plain-text and HTML bodies, and Not junk guidance in the email itself.
 - Production log review (2026-12-20): a failed Planner model call now falls back to a simple deterministic weekly plan so reminders still run, an upload whose search indexing fails queues for retry instead of staying ready but unsearchable, onboarding double submits no longer show an "already onboarded" error, and the Profile page no longer probes the admin API for every student.
 
 ### Changed

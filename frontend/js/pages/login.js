@@ -1,13 +1,13 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261220-3";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261221-1";
 import {
   getUserProfile,
   sendUniversitySignInCode,
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261220-3";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261220-3";
-import { pendingInvitePath } from "../lib/invite.js?v=20261220-3";
+} from "../lib/auth.js?v=20261221-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261221-1";
+import { pendingInvitePath } from "../lib/invite.js?v=20261221-1";
 
 initTheme();
 bindTopbarActions();
@@ -304,7 +304,7 @@ async function requestCode() {
       otpStep.hidden = false;
       codeRequestPanel.hidden = true;
       startCodeCountdown(res.expiresInSeconds, res.resendAfterSeconds);
-      statusEl.textContent = `6-digit sign-in code sent to ${email}. Check your inbox (and spam or junk) and enter it below. ${res.guidance || ""}`;
+      statusEl.textContent = `6-digit sign-in code sent to ${email}. Check Junk/Spam first, search for lockedin, mark the email Not junk, then enter the newest code below. ${res.guidance || ""}`;
       statusEl.className = "status-text status-ok";
       showToast("Verification code sent", "success");
       codeInput?.focus();
