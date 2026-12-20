@@ -324,6 +324,7 @@ async def assistant_chat(
             "week": passage.get("week"),
             "excerpt": passage["text"][:220],
             "visibility": passage.get("visibility", "private"),
+            "sectionScope": passage.get("sectionScope"),
         }
         name = contributor_name_for(
             db,

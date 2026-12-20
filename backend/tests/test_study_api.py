@@ -33,6 +33,7 @@ def study_setup(db, monkeypatch):
             "title": "AVL Trees Lecture",
             "visibility": "section",
             "sectionId": "BSCS-3A-CS2001",
+            "sectionScope": "all",
             "summary": "AVL trees maintain balance factor in {-1, 0, 1}.",
         }
     )
@@ -117,6 +118,7 @@ def test_study_tutor_cites_section_material_and_isolates_tenant(client, study_se
     assert "AVL" in data["answer"]
     assert len(data["sources"]) == 1
     assert data["sources"][0]["itemId"] == "item-avl"
+    assert data["sources"][0]["sectionScope"] == "all"
 
 
 def test_quiz_generate_and_score_updates_weak_topics(client, db, study_setup):
