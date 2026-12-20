@@ -32,12 +32,12 @@ def test_seed_pack_counts_and_final_ethics():
     pack = finals_prep.seed_pack()
     counts = {c["code"]: (len(c["topics"]), len(c["questions"])) for c in pack["courses"]}
     assert counts == {
-        "AI-3202": (22, 12),
-        "AI-3203": (16, 12),
-        "CS-3110": (40, 12),
-        "NS-3012": (21, 12),
-        "SS-3012": (29, 12),
-        "SS-3014": (32, 12),
+        "AI-3202": (22, 20),
+        "AI-3203": (16, 20),
+        "CS-3110": (40, 20),
+        "NS-3012": (21, 20),
+        "SS-3012": (29, 20),
+        "SS-3014": (32, 20),
     }
     ethics = next(c for c in pack["courses"] if c["code"] == "SS-3014")
     assert ethics["provisional"] is False
@@ -121,13 +121,42 @@ def test_quiz_scoring_and_attempt_record(client, db):
     res = client.post("/api/finals-prep/quiz/AI-3202", headers=auth("quizzer"), json={"answers": answers})
     assert res.status_code == 200, res.text
     data = res.json()
-    assert data["score"] == 11 and data["total"] == 12
+    assert data["score"] == 19 and data["total"] == 20
     assert data["results"][0]["correct"] is False
     assert data["results"][0]["explanation"]
 
     view = client.get("/api/finals-prep", headers=auth("quizzer")).json()
     attempt = view["courses"][0]["quizAttempt"]
-    assert attempt["score"] == 11 and attempt["bestScore"] == 11 and attempt["attempts"] == 1
+    assert attempt["score"] == 19 and attempt["bestScore"] == 19 and attempt["attempts"] == 1
+
+
+def test_quiz_best_score_resets_when_question_count_changes(client, db):
+    from app.services import finals_prep
+
+    _user(db, "legacyquizzer")
+    db.collection("finalsPrepProgress").document("legacyquizzer").set(
+        {
+            "uid": "legacyquizzer",
+            "doneTopicIds": [],
+            "quizAttempts": {
+                "AI-3202": {"score": 12, "total": 12, "bestScore": 12, "attempts": 3}
+            },
+        }
+    )
+    pack = finals_prep.seed_pack()
+    course = next(c for c in pack["courses"] if c["code"] == "AI-3202")
+    answers = [q["answerIndex"] for q in course["questions"]]
+    answers[:10] = [(answer + 1) % 4 for answer in answers[:10]]
+    res = client.post(
+        "/api/finals-prep/quiz/AI-3202",
+        headers=auth("legacyquizzer"),
+        json={"answers": answers},
+    )
+    assert res.status_code == 200, res.text
+    view = client.get("/api/finals-prep", headers=auth("legacyquizzer")).json()
+    attempt = view["courses"][0]["quizAttempt"]
+    assert attempt["score"] == 10 and attempt["total"] == 20
+    assert attempt["bestScore"] == 10 and attempt["attempts"] == 4
 
 
 def test_material_links_shared_only_and_download_gate(client, db):
@@ -201,7 +230,7 @@ def test_finals_copy_is_neutral():
 
     finals_js = (ROOT / "frontend/js/pages/finals.js").read_text(encoding="utf-8")
     dashboard_html = (ROOT / "frontend/dashboard.html").read_text(encoding="utf-8")
-    assert "${course.questions.length} questions." in finals_js
+    assert "${course.questions.length} challenging questions." in finals_js
     for text in (finals_js, dashboard_html, finals_prep.seed_pack()["subtitle"]):
         assert "No AI runs" not in text
         assert "BSAI semester 5" not in text
@@ -386,8 +415,8 @@ def test_stored_pack_picks_up_confirmed_ethics_update(client, db):
     assert ethics_view["topicCount"] == 32
     assert ethics_view["provisional"] is False
     assert ethics_view["note"] == ""
-    assert len(ethics_view["questions"]) == 12
-    assert "five tests" in ethics_view["questions"][-1]["question"]
+    assert len(ethics_view["questions"]) == 20
+    assert "five-tests" in ethics_view["questions"][-1]["question"]
 
 
 def test_pdf_preview_csp_allows_supabase_objects():

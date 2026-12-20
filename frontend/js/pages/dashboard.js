@@ -1,7 +1,7 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-1";
-import { requireAuth } from "../lib/guard.js?v=20261220-1";
-import { deadlineRowElement } from "../lib/format.js?v=20261220-1";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261220-1";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-2";
+import { requireAuth } from "../lib/guard.js?v=20261220-2";
+import { deadlineRowElement } from "../lib/format.js?v=20261220-2";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261220-2";
 
 initTheme();
 bindTopbarActions();
@@ -112,7 +112,7 @@ async function init() {
 
       const pace = document.getElementById("finals-card-pace");
       if (remaining === 0) {
-        pace.textContent = "Every topic is ticked. Keep it fresh with a short assessment.";
+        pace.textContent = "Every topic is ticked. Keep it fresh with a challenging course assessment.";
       } else if (daysToFinals > 0) {
         const perDay = Math.ceil(remaining / daysToFinals);
         pace.textContent = `${remaining} topics left. About ${perDay} a day gets you there before 28 December.`;

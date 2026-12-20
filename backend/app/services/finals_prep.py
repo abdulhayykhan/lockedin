@@ -214,10 +214,18 @@ def set_topic_done(db: Any, uid: str, topic_id: str, done: bool) -> dict[str, An
 def record_quiz_attempt(db: Any, uid: str, course_code: str, result: dict[str, Any]) -> None:
     progress = load_progress(db, uid)
     previous = progress["quizAttempts"].get(course_code) or {}
+    # A best score is only comparable within the same assessment size.
+    # When the curated assessment grows, start its best score again
+    # instead of presenting an old score as if it were out of the new total.
+    previous_best = (
+        int(previous.get("bestScore") or 0)
+        if int(previous.get("total") or 0) == int(result["total"])
+        else 0
+    )
     progress["quizAttempts"][course_code] = {
         **result,
         "attempts": int(previous.get("attempts") or 0) + 1,
-        "bestScore": max(int(previous.get("bestScore") or 0), int(result["score"])),
+        "bestScore": max(previous_best, int(result["score"])),
         "attemptedAt": utc_now(),
     }
     _progress_ref(db, uid).set({**progress, "uid": uid, "updatedAt": utc_now()})

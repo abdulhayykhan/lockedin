@@ -1,8 +1,8 @@
 {
  "packId": "duet-bsai-5-finals",
- "version": 3,
+ "version": 4,
  "title": "Finals Prep",
- "subtitle": "Finals, 28 December 2026 to 9 January 2027. Topics in order, shared material, and a short assessment for every course. Tick topics as you finish them.",
+ "subtitle": "Finals, 28 December 2026 to 9 January 2027. Topics in order, shared material, and a challenging 20-question assessment for every course. Tick topics as you finish them.",
  "uniId": "dawood-uet",
  "degree": "BSAI",
  "semester": 5,
@@ -370,159 +370,263 @@
    "questions": [
     {
      "id": "ai-3202-q01",
-     "question": "In Candidate Elimination, what do the S and G boundaries represent?",
+     "question": "In candidate elimination, a new positive example is inconsistent with one general boundary hypothesis but consistent with the specific boundary. What must happen?",
      "options": [
-      "Most specific and most general consistent hypotheses",
-      "Training and test sets",
-      "Slope and intercept",
-      "Support vectors and margin"
+      "Generalize the specific boundary until it covers every negative example",
+      "Delete the specific boundary",
+      "Remove the inconsistent general hypothesis and generalize the specific boundary only as needed",
+      "Keep both boundaries unchanged because positives never constrain the version space"
      ],
-     "answerIndex": 0,
-     "explanation": "S is the most specific boundary and G is the most general boundary of the version space.",
+     "answerIndex": 2,
+     "explanation": "A positive example removes hypotheses that do not cover it. The specific boundary is generalized only as much as needed to cover the positive.",
      "topic": "Concept Learning"
     },
     {
      "id": "ai-3202-q02",
-     "question": "Which scaling method transforms values to have mean 0 and standard deviation 1?",
+     "question": "A scaler is fitted on the full dataset before train-test splitting, and test accuracy rises slightly. Why is the estimate still not trustworthy?",
      "options": [
-      "Min-Max Normalization",
-      "Standardization",
-      "Label Encoding",
-      "One-Hot Encoding"
+      "Information about the test distribution leaked into training preprocessing",
+      "Scaling always destroys nonlinear patterns",
+      "The test set becomes labelled data",
+      "Gradient descent cannot use scaled features"
      ],
-     "answerIndex": 1,
-     "explanation": "Standardization, or Standard Scaler, centers data at mean 0 with unit variance.",
+     "answerIndex": 0,
+     "explanation": "Preprocessing parameters must be learned from training data only. Fitting on all data leaks test-set distribution information.",
      "topic": "Data Preprocessing"
     },
     {
      "id": "ai-3202-q03",
-     "question": "What problem can One-Hot Encoding create when all dummy columns are kept?",
+     "question": "A nominal city feature is label encoded as Karachi=0, Lahore=1, Islamabad=2 for a linear model. What false assumption is introduced?",
      "options": [
-      "Target leakage",
-      "Vanishing gradient",
-      "Dummy variable trap",
-      "Overfitting only"
+      "The model can no longer use intercepts",
+      "Every city must have the same frequency",
+      "The target becomes categorical",
+      "Cities have a meaningful order and equal spacing"
      ],
-     "answerIndex": 2,
-     "explanation": "Keeping all dummies creates perfect collinearity, called the dummy variable trap.",
+     "answerIndex": 3,
+     "explanation": "Label encoding imposes an artificial numeric order and distance on unordered categories. One-hot encoding avoids that assumption for a linear model.",
      "topic": "Encoding Techniques"
     },
     {
      "id": "ai-3202-q04",
-     "question": "In linear regression, what does a very large learning rate in gradient descent typically cause?",
+     "question": "Training loss decreases for several steps, then oscillates and explodes after feature values are multiplied by 1000. The most direct cause is:",
      "options": [
-      "Faster guaranteed convergence",
-      "No change in weights",
-      "Zero cost instantly",
-      "Overshooting and possible divergence"
+      "The model suddenly became a classifier",
+      "The effective gradient steps became too large for the curvature",
+      "The intercept was removed by scaling",
+      "Least squares no longer has a minimum"
      ],
-     "answerIndex": 3,
-     "explanation": "Too large a step overshoots the minimum and can diverge.",
+     "answerIndex": 1,
+     "explanation": "Large feature scales increase gradients and curvature, so a previously stable learning rate can overshoot and diverge.",
      "topic": "Linear Regression and Gradient Descent"
     },
     {
      "id": "ai-3202-q05",
-     "question": "Adjusted R-squared differs from R-squared because it:",
+     "question": "A model has training R2 of 0.99 and test R2 of -0.20. Which diagnosis and action fit best?",
      "options": [
-      "Always increases with any feature",
-      "Penalizes adding irrelevant features",
-      "Measures classification accuracy",
-      "Ignores number of features"
+      "Underfitting; make the model simpler",
+      "Overfitting; regularize, simplify, or get more representative data",
+      "Good generalization; deploy immediately",
+      "Data leakage in the target; increase model depth"
      ],
      "answerIndex": 1,
-     "explanation": "Adjusted R-squared penalizes extra features that do not improve the model.",
+     "explanation": "Near-perfect training performance with worse-than-mean test predictions is severe overfitting.",
      "topic": "Regression Metrics, Overfitting and Underfitting"
     },
     {
      "id": "ai-3202-q06",
-     "question": "Which regularization can drive some coefficients exactly to zero, doing feature selection?",
+     "question": "Two predictors are almost perfectly correlated and both may matter. Which penalty usually gives the more stable coefficient sharing?",
      "options": [
-      "Ridge (L2)",
-      "Dropout",
-      "Bagging",
-      "Lasso (L1)"
+      "Lasso, because it always keeps both",
+      "No penalty, because correlation removes variance",
+      "Lasso with a very large penalty",
+      "Ridge, because its squared penalty tends to shrink correlated coefficients together"
      ],
      "answerIndex": 3,
-     "explanation": "Lasso uses L1 penalty and can set coefficients to zero.",
+     "explanation": "Ridge spreads weight across correlated predictors. Lasso tends to select one and drive the other toward zero.",
      "topic": "Regularization: Ridge and Lasso"
     },
     {
      "id": "ai-3202-q07",
-     "question": "Why is log loss preferred over MSE for logistic regression?",
+     "question": "A logistic model gives odds of 4 to 1 for the positive class. What is the predicted probability, and what happens to odds if the logit increases by ln(2)?",
      "options": [
-      "MSE gives a non-convex cost with sigmoid",
-      "MSE is too fast",
-      "Log loss ignores probabilities",
-      "Sigmoid output is unbounded"
+      "0.80; odds double to 8 to 1",
+      "0.25; odds halve",
+      "0.80; probability doubles",
+      "0.40; odds become 6 to 1"
      ],
      "answerIndex": 0,
-     "explanation": "MSE with sigmoid is non-convex, while log loss is convex for logistic regression.",
+     "explanation": "Probability is 4/(4+1)=0.80. Adding ln(2) to log-odds multiplies odds by 2.",
      "topic": "Logistic Regression"
     },
     {
      "id": "ai-3202-q08",
-     "question": "For medical diagnosis where missing a disease is costly, which metric should be prioritized?",
+     "question": "A fraud model has TP=40, FP=60, FN=10, TN=9890. Which pair is correct?",
      "options": [
-      "Precision",
-      "Accuracy only",
-      "Recall",
-      "Specificity only"
+      "Precision 80%, recall 40%",
+      "Precision 99%, recall 40%",
+      "Precision 40%, recall 80%",
+      "Precision 40%, recall 99%"
      ],
      "answerIndex": 2,
-     "explanation": "Recall reduces false negatives, which matter most when missing disease is costly.",
+     "explanation": "Precision is 40/(40+60)=40%. Recall is 40/(40+10)=80%. Accuracy is misleading because negatives dominate.",
      "topic": "Classification Performance Metrics"
     },
     {
      "id": "ai-3202-q09",
-     "question": "The naive assumption in Naive Bayes is that features are:",
+     "question": "A word appears in spam training messages but never in ham. Without smoothing, one message containing it receives zero ham likelihood. The standard correction is:",
      "options": [
-      "Perfectly correlated",
-      "Always numerical",
-      "Identically distributed",
-      "Conditionally independent given the class"
+      "Remove the word from every message",
+      "Set the ham prior to zero",
+      "Replace Naive Bayes with KNN",
+      "Use Laplace smoothing so unseen events get a small nonzero probability"
      ],
      "answerIndex": 3,
-     "explanation": "Naive Bayes assumes conditional independence of features given the class.",
+     "explanation": "Laplace smoothing prevents one unseen feature value from eliminating a class completely.",
      "topic": "Naive Bayes Classifier"
     },
     {
      "id": "ai-3202-q10",
-     "question": "In ID3, the attribute chosen for a split is the one with:",
+     "question": "Income in rupees and age in years are used without scaling in KNN. Why can neighbours be meaningless even with a good k?",
      "options": [
-      "Highest Information Gain",
-      "Lowest entropy of the whole dataset",
-      "Largest number of values always",
-      "Smallest Gini of leaves only"
+      "KNN requires categorical targets",
+      "Income differences dominate Euclidean distance and almost hide age",
+      "KNN cannot handle two features",
+      "A larger k removes all distance effects"
      ],
-     "answerIndex": 0,
-     "explanation": "ID3 selects the attribute with maximum Information Gain.",
-     "topic": "Decision Tree Classifier and ID3"
+     "answerIndex": 1,
+     "explanation": "Distance-based models are scale sensitive. The large-range feature dominates unless features are scaled appropriately.",
+     "topic": "K-Nearest Neighbours, KNN"
     },
     {
      "id": "ai-3202-q11",
-     "question": "Random Forest reduces variance mainly by:",
+     "question": "A node has 9 positive and 3 negative examples. A split creates pure children. Approximately what is the information gain?",
      "options": [
-      "Using one deep tree",
-      "Sequentially reweighting errors",
-      "Bootstrap rows plus random feature sampling across many trees",
-      "Maximizing margin"
+      "0.19 bits",
+      "1.00 bit",
+      "0.81 bits",
+      "0 bits"
      ],
      "answerIndex": 2,
-     "explanation": "Bagging plus random features decorrelates trees and reduces variance.",
-     "topic": "Random Forest"
+     "explanation": "Parent entropy is about 0.81 bits. Pure children have zero weighted entropy, so information gain is about 0.81 bits.",
+     "topic": "Decision Tree Classifier and ID3"
     },
     {
      "id": "ai-3202-q12",
-     "question": "In soft margin SVM, a very large C means:",
+     "question": "A regression tree leaf contains target values 10, 12, 14, and 40. Under squared-error loss, what prediction minimizes leaf error?",
      "options": [
-      "More margin violations allowed",
-      "Strong penalty for violations, narrower margin focus",
-      "Less penalty for violations",
-      "Kernel is removed"
+      "Mean 19",
+      "Median 13",
+      "Maximum 40",
+      "Mode, which does not exist"
+     ],
+     "answerIndex": 0,
+     "explanation": "For squared error, the optimal constant prediction is the mean, (10+12+14+40)/4=19.",
+     "topic": "Decision Tree Regressor"
+    },
+    {
+     "id": "ai-3202-q13",
+     "question": "A deep tree memorizes noisy labels. Validation accuracy improves after cost-complexity pruning even though training accuracy falls. This indicates:",
+     "options": [
+      "The removed branches were fitting noise rather than generalizable structure",
+      "Pruning increased model variance",
+      "Validation data leaked into the leaves",
+      "The tree became a linear model"
+     ],
+     "answerIndex": 0,
+     "explanation": "Pruning trades a little training fit for lower variance and better generalization.",
+     "topic": "Pruning in Decision Trees"
+    },
+    {
+     "id": "ai-3202-q14",
+     "question": "Bagging many deep trees gives little improvement because every tree makes nearly the same errors. The limiting factor is:",
+     "options": [
+      "Trees are too shallow",
+      "Bootstrap samples contain no repeated rows",
+      "Base learners are highly correlated, so averaging cannot cancel much variance",
+      "Bagging only works for regression"
+     ],
+     "answerIndex": 2,
+     "explanation": "Bagging reduces variance most when base learners are diverse. Highly correlated errors survive averaging.",
+     "topic": "Ensemble Techniques and Bagging"
+    },
+    {
+     "id": "ai-3202-q15",
+     "question": "Why does random feature selection at each split help a random forest beyond ordinary bagging?",
+     "options": [
+      "It guarantees every tree is optimal",
+      "It decorrelates trees, making the ensemble average more effective",
+      "It removes the need for training data",
+      "It converts trees into support vectors"
      ],
      "answerIndex": 1,
-     "explanation": "Large C heavily penalizes slack violations.",
+     "explanation": "Feature randomness creates more diverse trees, reducing correlated errors in the ensemble.",
+     "topic": "Random Forest"
+    },
+    {
+     "id": "ai-3202-q16",
+     "question": "AdaBoost is trained on data with many mislabelled outliers. What risk grows as rounds continue?",
+     "options": [
+      "All sample weights become equal",
+      "The ensemble becomes a single stump",
+      "Boosting stops using weak learners",
+      "Weights focus increasingly on hard examples, including noise, and can overfit it"
+     ],
+     "answerIndex": 3,
+     "explanation": "AdaBoost increases weights on misclassified examples. Persistent label noise can therefore dominate later rounds.",
+     "topic": "Boosting and AdaBoost"
+    },
+    {
+     "id": "ai-3202-q17",
+     "question": "Increasing C in a soft-margin SVM generally has which effect?",
+     "options": [
+      "Wider margin and more tolerated violations",
+      "No effect if kernels are used",
+      "Narrower margin and stronger penalty for margin violations",
+      "All training points become support vectors"
+     ],
+     "answerIndex": 2,
+     "explanation": "Large C penalizes violations heavily, usually producing a narrower margin that fits training data more closely.",
+     "topic": "Support Vector Machine, SVM"
+    },
+    {
+     "id": "ai-3202-q18",
+     "question": "An RBF SVM has very large gamma and performs perfectly on training data but poorly on validation data. The likely reason is:",
+     "options": [
+      "The decision boundary is too smooth",
+      "Gamma removes support vectors",
+      "The margin becomes infinite",
+      "Each point has a tiny region of influence, causing a highly irregular boundary"
+     ],
+     "answerIndex": 3,
+     "explanation": "Large gamma makes the RBF kernel very local, which can memorize training points and generalize poorly.",
      "topic": "Soft Margin SVM, SVR and Kernels"
+    },
+    {
+     "id": "ai-3202-q19",
+     "question": "Two long crescent-shaped clusters are separated by a narrow empty gap. Which method and validation warning fit best?",
+     "options": [
+      "K-Means; silhouette near 1 proves crescents are spherical",
+      "DBSCAN can follow density-connected crescents; silhouette may still prefer compact separated clusters",
+      "Hierarchical clustering cannot use distance",
+      "DBSCAN requires the number of clusters in advance"
+     ],
+     "answerIndex": 1,
+     "explanation": "DBSCAN can recover non-spherical density-connected shapes. Silhouette favors compact, well-separated clusters and may not reflect crescent structure.",
+     "topic": "DBSCAN and Silhouette Score"
+    },
+    {
+     "id": "ai-3202-q20",
+     "question": "In an HMM, the observed symbols are known but the state sequence is hidden. Which statement is correct?",
+     "options": [
+      "The next state depends on the current state, and each observation depends on its state",
+      "The Markov property means observations are independent of states",
+      "Rewards determine transition probabilities",
+      "The hidden states must be directly labelled in training data"
+     ],
+     "answerIndex": 0,
+     "explanation": "An HMM has Markov transitions between hidden states and emission probabilities for observations given states.",
+     "topic": "Reinforcement Learning, Markov Models and HMM"
     }
    ]
   },
@@ -846,159 +950,263 @@
    "questions": [
     {
      "id": "ai-3203-q01",
-     "question": "What is the output range of the sigmoid activation function?",
+     "question": "Why can a single perceptron not learn XOR, while an MLP with one hidden layer can?",
      "options": [
-      "[0, 1] exclusive ends (0,1)",
-      "(-1, 1)",
-      "(-infinity, infinity)",
-      "[0, infinity)"
+      "XOR has too many classes",
+      "Perceptrons cannot use bias terms",
+      "XOR is not linearly separable, and hidden units can create a nonlinear representation",
+      "MLPs do not need training data"
      ],
-     "answerIndex": 0,
-     "explanation": "Sigmoid maps inputs to values between 0 and 1.",
-     "topic": "Activation Functions"
+     "answerIndex": 2,
+     "explanation": "No single straight boundary separates XOR. Hidden nonlinear units transform the inputs so the output layer can separate them.",
+     "topic": "Basics of ANN"
     },
     {
      "id": "ai-3203-q02",
-     "question": "Which activation suffers from the dying ReLU problem?",
+     "question": "A deep sigmoid network has gradients near zero in early layers. The main mathematical cause is:",
      "options": [
-      "Tanh",
-      "ReLU",
-      "Softmax",
-      "Sigmoid"
+      "Sigmoid derivatives are at most 0.25 and shrink when units saturate",
+      "Sigmoid outputs are always negative",
+      "Sigmoid has no derivative",
+      "Backpropagation skips early layers"
      ],
-     "answerIndex": 1,
-     "explanation": "ReLU units can become inactive for negative inputs and stop learning.",
+     "answerIndex": 0,
+     "explanation": "Repeated multiplication by small sigmoid derivatives, especially in saturated regions, causes vanishing gradients.",
      "topic": "Activation Functions"
     },
     {
      "id": "ai-3203-q03",
-     "question": "Which loss is robust to outliers because it grows linearly for large errors?",
+     "question": "For binary classification, why is cross-entropy usually preferred over mean squared error with a sigmoid output?",
      "options": [
-      "MSE",
-      "Binary Cross Entropy",
-      "MAE",
-      "Hinge Loss"
+      "Cross-entropy removes the need for labels",
+      "MSE cannot be differentiated",
+      "Cross-entropy always gives calibrated probabilities",
+      "Its gradient remains strong when a confident prediction is wrong, while sigmoid plus MSE can saturate"
      ],
-     "answerIndex": 2,
-     "explanation": "MAE penalizes large errors linearly, so it is less sensitive to outliers than MSE.",
+     "answerIndex": 3,
+     "explanation": "The sigmoid derivative can make MSE gradients tiny for saturated wrong predictions. Cross-entropy gives a more useful error signal.",
      "topic": "Loss Functions"
     },
     {
      "id": "ai-3203-q04",
-     "question": "Why can a single-layer perceptron not solve XOR?",
+     "question": "The perceptron learning rule is applied to non-linearly separable data. What should be expected?",
      "options": [
-      "XOR has too many inputs",
-      "Perceptron has no bias",
-      "XOR needs regression",
-      "XOR is not linearly separable"
+      "Guaranteed convergence to zero error",
+      "Weights may keep changing without finding a perfect separator",
+      "The bias must become infinite",
+      "It automatically becomes an MLP"
      ],
-     "answerIndex": 3,
-     "explanation": "XOR cannot be separated by a single straight decision boundary.",
+     "answerIndex": 1,
+     "explanation": "The perceptron convergence guarantee requires linear separability. Without it, updates can cycle.",
      "topic": "McCulloch-Pitts Neuron, Perceptron, SLP and MLP"
     },
     {
      "id": "ai-3203-q05",
-     "question": "In backpropagation, the error is propagated backward to:",
+     "question": "In backpropagation, the gradient for a weight is small mainly because the upstream error signal is near zero. Increasing only the learning rate is risky because:",
      "options": [
-      "Change the input data",
-      "Update weights and biases",
-      "Remove hidden layers",
-      "Increase the learning rate"
+      "It changes the loss function",
+      "It also amplifies gradients in layers that were already learning well and can destabilize training",
+      "It removes the need for activations",
+      "It makes all gradients equal"
      ],
      "answerIndex": 1,
-     "explanation": "Backpropagation computes gradients to update weights and biases.",
+     "explanation": "A global learning-rate increase affects every parameter, not only the layer with vanishing signal.",
      "topic": "Backpropagation and Forward Pass"
     },
     {
      "id": "ai-3203-q06",
-     "question": "Dropout helps regularization by:",
+     "question": "A model is pretrained by predicting masked words, then fine-tuned on 200 labelled reviews. This is best described as:",
      "options": [
-      "Adding more layers",
-      "Increasing learning rate",
-      "Removing the loss function",
-      "Randomly deactivating nodes during training"
+      "Pure supervised learning only",
+      "Reinforcement learning",
+      "Unsupervised clustering only",
+      "Self-supervised pretraining followed by supervised fine-tuning"
      ],
      "answerIndex": 3,
-     "explanation": "Dropout prevents co-dependence by randomly deactivating nodes in training.",
-     "topic": "Regularization"
+     "explanation": "Masked prediction creates labels from the data itself, then labelled data is used for the downstream task.",
+     "topic": "Types of Learning"
     },
     {
      "id": "ai-3203-q07",
-     "question": "Feature scaling is generally not needed for:",
+     "question": "Dropout is active during training but disabled at inference. Why is scaling needed in one of the phases?",
      "options": [
-      "Decision trees and random forest",
-      "KNN",
-      "Gradient descent models",
-      "Regularized models"
+      "To keep expected activation magnitude consistent between training and inference",
+      "To make the network deeper at test time",
+      "To prevent labels from leaking",
+      "To convert dropout into weight decay"
      ],
      "answerIndex": 0,
-     "explanation": "Tree based models split on thresholds and do not need scaling.",
-     "topic": "Feature Scaling"
+     "explanation": "Dropping units changes expected sums. Inverted dropout scales surviving activations during training so inference needs no change.",
+     "topic": "Regularization"
     },
     {
      "id": "ai-3203-q08",
-     "question": "In PCA, principal components are ordered by:",
+     "question": "A house-price model uses a sigmoid output and binary cross-entropy. What is the core mismatch?",
      "options": [
-      "Alphabetical order",
-      "Smallest eigenvalue first",
-      "Maximum variance explained",
-      "Number of features"
+      "Sigmoid outputs are always greater than 1",
+      "Regression cannot use neural networks",
+      "House prices are continuous, so a linear output with a regression loss is appropriate",
+      "Cross-entropy requires images"
      ],
      "answerIndex": 2,
-     "explanation": "PC1 captures maximum variance, followed by PC2 and so on.",
-     "topic": "Feature Selection, Dimensionality Reduction and PCA"
+     "explanation": "The output activation and loss must match the target type. Continuous prices need a regression head, usually linear.",
+     "topic": "Prediction: Regression and Classification"
     },
     {
      "id": "ai-3203-q09",
-     "question": "What does a CNN kernel do during convolution?",
+     "question": "Two classifiers have the same ROC AUC, but one is much worse at the chosen operating threshold. How is that possible?",
      "options": [
-      "Sorts pixels",
-      "Removes channels",
-      "Applies softmax",
-      "Slides over input, multiplies element by element and sums"
+      "AUC ignores false positives completely",
+      "Thresholds do not affect predictions",
+      "Both models must have identical confusion matrices",
+      "AUC evaluates ranking across thresholds, not performance at one threshold"
      ],
      "answerIndex": 3,
-     "explanation": "Convolution is element-wise multiplication and summation as the kernel slides.",
-     "topic": "Convolutional Neural Network, CNN"
+     "explanation": "AUC summarizes ranking quality over thresholds. A poor threshold can still produce poor precision or recall.",
+     "topic": "Evaluation Metrics"
     },
     {
      "id": "ai-3203-q10",
-     "question": "Max pooling over a window returns:",
+     "question": "Standardization statistics are computed on training data and then applied unchanged to test data. Why is this correct?",
      "options": [
-      "The maximum value",
-      "The average value",
-      "The sum",
-      "The minimum value"
+      "Test data should define the training distribution",
+      "It prevents test leakage and mimics deployment on unseen data",
+      "Scaling must make every feature binary",
+      "It guarantees no saturation"
      ],
-     "answerIndex": 0,
-     "explanation": "Max pooling keeps the largest value in each window.",
-     "topic": "Pooling"
+     "answerIndex": 1,
+     "explanation": "The transformation is part of the learned pipeline and must be fitted without test information.",
+     "topic": "Feature Scaling"
     },
     {
      "id": "ai-3203-q11",
-     "question": "In an RNN, memory of previous inputs is carried by:",
+     "question": "PCA keeps components explaining 95% of variance, yet classification accuracy drops sharply. The best explanation is:",
      "options": [
-      "The output layer only",
-      "The loss function",
-      "The hidden state",
-      "Padding"
+      "PCA always removes labels",
+      "95% variance means 95% accuracy",
+      "Variance and class relevance are not the same; low-variance components may carry the discriminative signal",
+      "PCA requires one-hot targets"
      ],
      "answerIndex": 2,
-     "explanation": "The hidden state carries information across time steps.",
-     "topic": "Recurrent Neural Networks, RNN"
+     "explanation": "PCA is unsupervised. Directions with large variance may be irrelevant, while small-variance directions may separate classes.",
+     "topic": "Feature Selection, Dimensionality Reduction and PCA"
     },
     {
      "id": "ai-3203-q12",
-     "question": "Which RNN variant uses forget, input and output gates with a cell state?",
+     "question": "A 32x32 image is convolved with a 5x5 kernel, stride 1, padding 2. What is the output size?",
      "options": [
-      "GRU",
-      "LSTM",
-      "Perceptron",
-      "CNN"
+      "32x32",
+      "28x28",
+      "30x30",
+      "36x36"
+     ],
+     "answerIndex": 0,
+     "explanation": "Output size is (32+4-5)/1+1=32 in each dimension.",
+     "topic": "Edge Detection and Kernel Operation"
+    },
+    {
+     "id": "ai-3203-q13",
+     "question": "Why does weight sharing in a CNN reduce parameters compared with a fully connected layer on pixels?",
+     "options": [
+      "The same kernel is reused across spatial positions instead of learning separate weights for every pixel connection",
+      "CNNs have no biases",
+      "Pooling removes all weights",
+      "Kernels are not trained"
+     ],
+     "answerIndex": 0,
+     "explanation": "A convolutional kernel is shared across locations, giving translation equivariance and far fewer parameters.",
+     "topic": "Convolutional Neural Network, CNN"
+    },
+    {
+     "id": "ai-3203-q14",
+     "question": "Max pooling is applied to a feature map. During backpropagation, gradient flows to:",
+     "options": [
+      "Every position equally",
+      "Only the smallest activation",
+      "Only the position that produced the maximum in each pooling window",
+      "No position, because pooling is not differentiable anywhere"
+     ],
+     "answerIndex": 2,
+     "explanation": "The max operation routes gradient to the argmax position and zero to the others in that window.",
+     "topic": "Pooling"
+    },
+    {
+     "id": "ai-3203-q15",
+     "question": "A flattened feature map has 7x7x64 values and connects to 128 FC units. How many weights are in that layer, excluding biases?",
+     "options": [
+      "57,344",
+      "401,408",
+      "3,136",
+      "896"
      ],
      "answerIndex": 1,
-     "explanation": "LSTM uses a cell state controlled by forget, input and output gates.",
+     "explanation": "7x7x64=3136 inputs. 3136x128=401,408 weights.",
+     "topic": "Fully Connected (FC) Layers"
+    },
+    {
+     "id": "ai-3203-q16",
+     "question": "A vanilla RNN struggles to use information from 200 steps earlier. The central training problem is:",
+     "options": [
+      "RNNs cannot process sequences longer than 10",
+      "The hidden state has no weights",
+      "Backpropagation through time uses no chain rule",
+      "Gradients through repeated time steps can vanish or explode"
+     ],
+     "answerIndex": 3,
+     "explanation": "Repeated multiplication by recurrent Jacobians over many steps causes vanishing or exploding gradients.",
      "topic": "Recurrent Neural Networks, RNN"
+    },
+    {
+     "id": "ai-3203-q17",
+     "question": "All hidden units in a layer are initialized with identical weights and biases. Why do they remain identical after gradient updates?",
+     "options": [
+      "The loss becomes zero",
+      "Dropout copies their weights",
+      "They receive identical gradients by symmetry, so nothing breaks the symmetry",
+      "The optimizer averages all layers"
+     ],
+     "answerIndex": 2,
+     "explanation": "Identical units compute the same activations and gradients. Random initialization is needed to break symmetry.",
+     "topic": "Backpropagation and Forward Pass"
+    },
+    {
+     "id": "ai-3203-q18",
+     "question": "Weight decay is increased until training and validation accuracy both become poor. This indicates:",
+     "options": [
+      "Perfect generalization",
+      "Data leakage",
+      "The model has too many parameters for inference",
+      "Underfitting from excessive regularization"
+     ],
+     "answerIndex": 3,
+     "explanation": "Too much penalty prevents the model from fitting useful structure, raising bias.",
+     "topic": "Regularization"
+    },
+    {
+     "id": "ai-3203-q19",
+     "question": "Gradient clipping is added to RNN training. What does it fix, and what does it not fix?",
+     "options": [
+      "It creates long-term memory by itself",
+      "It limits exploding gradient magnitude but does not solve vanishing gradients",
+      "It removes the need for BPTT",
+      "It makes hidden states independent"
+     ],
+     "answerIndex": 1,
+     "explanation": "Clipping caps large gradients for stability. Vanishing gradients need architectural or initialization remedies.",
+     "topic": "Recurrent Neural Networks, RNN"
+    },
+    {
+     "id": "ai-3203-q20",
+     "question": "A medical classifier has 99% accuracy but misses most positive cases because positives are rare. The most informative next check is:",
+     "options": [
+      "Recall, precision, and the confusion matrix for the positive class",
+      "Training loss only",
+      "Parameter count",
+      "Input image size"
+     ],
+     "answerIndex": 0,
+     "explanation": "Accuracy is dominated by the majority class. Positive-class recall and precision reveal the clinically important errors.",
+     "topic": "Evaluation Metrics"
     }
    ]
   },
@@ -1614,159 +1822,263 @@
    "questions": [
     {
      "id": "cs-3110-q01",
-     "question": "Which DOS function gets the system time in 8086 assembly?",
+     "question": "In 8086 real mode, DS=2000h and effective address from base plus index plus displacement is 0120h. What is the physical address?",
      "options": [
-      "INT 21h, AH = 2Ch",
-      "INT 21h, AH = 2Ah",
-      "INT 21h, AH = 09h",
-      "INT 21h, AH = 4Ch"
+      "21200h",
+      "20012h",
+      "20120h",
+      "02120h"
      ],
-     "answerIndex": 0,
-     "explanation": "AH = 2Ch with INT 21h returns the system time.",
-     "topic": "Get Time Function (INT 21h, AH = 2Ch)"
+     "answerIndex": 2,
+     "explanation": "Physical address is DS shifted left 4 bits plus offset: 20000h+0120h=20120h.",
+     "topic": "Base Plus Index Plus Relative (Displacement) Addressing"
     },
     {
      "id": "cs-3110-q02",
-     "question": "Which DOS function gets the system date?",
+     "question": "A program repeatedly accesses pages in a cycle slightly larger than available frames under LRU. What happens?",
      "options": [
-      "AH = 2Ch",
-      "AH = 2Ah",
-      "AH = 01h",
-      "AH = 02h"
+      "Every access can fault because the needed page was just evicted, causing thrashing",
+      "TLB hits guarantee no page faults",
+      "Virtual memory becomes physical memory",
+      "Page size automatically doubles"
      ],
-     "answerIndex": 1,
-     "explanation": "AH = 2Ah with INT 21h returns the system date.",
-     "topic": "Get Date Function (INT 21h, AH = 2Ah)"
+     "answerIndex": 0,
+     "explanation": "When the working set exceeds frames, LRU can evict the page needed next in a cyclic pattern, causing thrashing.",
+     "topic": "Virtual Memory with Diagram"
     },
     {
      "id": "cs-3110-q03",
-     "question": "RISC architectures are generally characterized by:",
+     "question": "After INT 21h with AH=2Ch, which register pair gives hours and minutes?",
      "options": [
-      "Complex variable length instructions",
-      "No registers",
-      "Simple instructions, often fixed length",
-      "Microcode for every instruction"
+      "DH=hours, DL=minutes",
+      "AL=hours, AH=minutes",
+      "BX=hours, CX=minutes",
+      "CH=hours, CL=minutes"
      ],
-     "answerIndex": 2,
-     "explanation": "RISC uses a small set of simple instructions.",
-     "topic": "RISC and CISC"
+     "answerIndex": 3,
+     "explanation": "DOS get time returns CH=hour, CL=minute, DH=second, DL=hundredths.",
+     "topic": "Get Time Function (INT 21h, AH = 2Ch)"
     },
     {
      "id": "cs-3110-q04",
-     "question": "Which instruction displays a $-terminated string in DOS?",
+     "question": "After CMP AX,BX with AX=8000h and BX=0001h, which interpretation is correct?",
      "options": [
-      "AH = 02h",
-      "AH = 01h",
-      "AH = 07h",
-      "AH = 09h"
+      "Both signed and unsigned AX are less",
+      "Unsigned AX is above BX, but signed AX is less than BX",
+      "ZF is set",
+      "No flags change"
      ],
-     "answerIndex": 3,
-     "explanation": "AH = 09h displays a string ending with $.",
-     "topic": "Output - Displaying a String (AH = 09h)"
+     "answerIndex": 1,
+     "explanation": "8000h is large unsigned but negative signed. Unsigned and signed conditional jumps therefore disagree.",
+     "topic": "Conditional (Branch) Instructions"
     },
     {
      "id": "cs-3110-q05",
-     "question": "AH = 01h in INT 21h does what?",
+     "question": "A code block is used 50 times. Replacing a procedure with a macro mainly trades:",
      "options": [
-      "Exits program",
-      "Reads a character with echo",
-      "Displays a character",
-      "Gets date"
+      "Smaller code for slower execution",
+      "Larger assembled code for avoiding CALL and RET overhead",
+      "Stack use for interrupt use",
+      "Registers for segments"
      ],
      "answerIndex": 1,
-     "explanation": "AH = 01h reads a character and echoes it.",
-     "topic": "Input - Taking a Character with Echo (AH = 01h)"
+     "explanation": "Macros expand inline at each use, increasing code size but avoiding call overhead. Procedures share one body.",
+     "topic": "Macros and Procedures with Examples"
     },
     {
      "id": "cs-3110-q06",
-     "question": "ADC is used in multi-byte addition to:",
+     "question": "A five-stage pipeline has a branch hazard that inserts two bubble cycles. Why does speedup fall below five even with many instructions?",
      "options": [
-      "Ignore carry",
-      "Subtract with borrow",
-      "Multiply bytes",
-      "Add with carry from previous byte"
+      "Pipelines cannot execute branches",
+      "Each instruction still takes five full cycles of throughput",
+      "Hazards remove the ALU",
+      "Bubbles waste issue slots, so throughput is below one instruction per cycle during stalls"
      ],
      "answerIndex": 3,
-     "explanation": "ADC adds the carry flag into the next byte addition.",
-     "topic": "Multi-Byte Arithmetic - Addition using ADD and ADC"
+     "explanation": "Pipelining improves throughput, but stalls and bubbles reduce completed instructions per cycle.",
+     "topic": "Pipelining"
     },
     {
      "id": "cs-3110-q07",
-     "question": "After CMP, JE jumps when:",
+     "question": "To write AL to parallel port 0378h, why is DX loaded first instead of using OUT 0378h,AL?",
      "options": [
-      "ZF = 1, operands equal",
-      "CF = 1",
-      "SF = 1",
-      "OF = 1"
+      "Immediate port addresses in IN and OUT are limited to 8 bits, so larger ports need DX",
+      "AL cannot hold port data",
+      "OUT only works with memory",
+      "DX stores the byte being written"
      ],
      "answerIndex": 0,
-     "explanation": "JE is jump if equal, taken when ZF = 1.",
-     "topic": "Conditional and Unconditional Branching"
+     "explanation": "The immediate form supports ports 00h to FFh. DX is used for 16-bit port addresses.",
+     "topic": "IN and OUT Instructions (Parallel Port Example: MOV DX, 0378h, OUT DX, AL and IN AL, DX)"
     },
     {
      "id": "cs-3110-q08",
-     "question": "The LOOP instruction decrements and checks which register?",
+     "question": "Adding 7Fh and 01h in an 8-bit signed operation gives 80h. Which flags matter most for detecting signed overflow?",
      "options": [
-      "AX",
-      "BX",
-      "CX",
-      "DX"
+      "CF only",
+      "ZF is set",
+      "OF is set because positive plus positive produced a negative result",
+      "SF alone proves overflow"
      ],
      "answerIndex": 2,
-     "explanation": "LOOP decrements CX and jumps while CX is not zero.",
-     "topic": "Loops - LOOP and CX"
+     "explanation": "Signed overflow occurs when same-sign operands produce the opposite sign. OF records that condition.",
+     "topic": "Signed Arithmetic"
     },
     {
      "id": "cs-3110-q09",
-     "question": "CALL and RET work together using:",
+     "question": "Given VAL DW 1234h in little-endian memory, what byte is at OFFSET VAL and what does LEA BX,VAL load?",
      "options": [
-      "The data segment only",
-      "Interrupt vector",
-      "Flags only",
-      "The stack to save return address"
+      "12h; BX gets 1234h",
+      "34h; BX gets 1234h",
+      "12h; BX gets the address of VAL",
+      "34h; BX gets the address of VAL"
      ],
      "answerIndex": 3,
-     "explanation": "CALL pushes return address on stack, RET pops it.",
-     "topic": "Procedures and Stack - CALL and RET"
+     "explanation": "Little-endian storage places low byte 34h first. LEA loads the effective address, not the stored word.",
+     "topic": "Data Definitions and Data Transfer - DB, DW, Variables, Constants, MOV between Registers and Memory, LEA and OFFSET, INC and DEC"
     },
     {
      "id": "cs-3110-q10",
-     "question": "LEA is used to:",
+     "question": "A $-terminated string prints extra garbage after the intended text. The most likely cause is:",
      "options": [
-      "Load effective address of a variable",
-      "Add two numbers",
-      "Compare strings",
-      "Exit program"
+      "AH should be 02h for strings",
+      "The terminating $ is missing or DX does not point to the string start",
+      "INT 21h cannot print letters",
+      "The string is in the code segment only"
      ],
-     "answerIndex": 0,
-     "explanation": "LEA loads the offset address into a register.",
-     "topic": "Data Definitions and Data Transfer - LEA and OFFSET"
+     "answerIndex": 1,
+     "explanation": "DOS AH=09h prints from DS:DX until it finds $. A missing terminator or wrong pointer causes extra output.",
+     "topic": "Output - Displaying a String (AH = 09h), Displaying a Single Character (AH = 02h), Newline (0Dh, 0Ah), Displaying Hello, Name, Roll No, Department and Semester"
     },
     {
      "id": "cs-3110-q11",
-     "question": "TEST instruction is commonly used for:",
+     "question": "Byte F6h is interpreted as signed 8-bit and unsigned 8-bit. The values are:",
      "options": [
-      "Division",
-      "String copy",
-      "Masking and checking bits without changing operand",
-      "Pushing flags"
+      "-246 and 10",
+      "118 and 246",
+      "-10 and 246",
+      "-10 and 118"
      ],
      "answerIndex": 2,
-     "explanation": "TEST does AND for flags without storing result, useful for masking.",
-     "topic": "Logical and Bit Manipulation - TEST, Masking"
+     "explanation": "Unsigned F6h is 246. Signed two complement value is 246-256=-10.",
+     "topic": "Number Systems - Binary, Decimal and Hexadecimal Conversions, Signed and Unsigned Interpretation and Displaying Hexadecimal Constants in Decimal"
     },
     {
      "id": "cs-3110-q12",
-     "question": "Pipelining improves performance by:",
+     "question": "When adding 32-bit numbers in two 16-bit halves, why must ADC be used for the high half?",
      "options": [
-      "Executing one instruction fully before fetching next",
-      "Overlapping fetch, decode and execute stages",
-      "Removing ALU",
-      "Increasing memory size only"
+      "It adds the carry generated by the low-half ADD",
+      "It converts the result to decimal",
+      "It clears CF before addition",
+      "It performs multiplication by 2"
+     ],
+     "answerIndex": 0,
+     "explanation": "ADC includes the carry flag from the low addition, preserving the full multi-word result.",
+     "topic": "Multi-Byte Arithmetic - Addition using ADD and ADC, Subtraction using SUB and SBB, Carry, Borrow and Overflow Cases, 16-Bit Result and Absolute Difference using NEG"
+    },
+    {
+     "id": "cs-3110-q13",
+     "question": "After MUL BX when AX holds the multiplicand, where is the 32-bit product stored?",
+     "options": [
+      "DX:AX, with DX as high word",
+      "AX only",
+      "BX:CX",
+      "Stack top"
+     ],
+     "answerIndex": 0,
+     "explanation": "16-bit MUL produces a 32-bit product in DX:AX.",
+     "topic": "Multiplication and Division - MUL, DIV, Quotient and Remainder"
+    },
+    {
+     "id": "cs-3110-q14",
+     "question": "CMP AL,AL is executed. Which result and flag state follow?",
+     "options": [
+      "AL becomes zero and ZF=1",
+      "AL is unchanged and CF=1",
+      "AL is unchanged and ZF=1",
+      "AL doubles and SF=1"
+     ],
+     "answerIndex": 2,
+     "explanation": "CMP performs subtraction for flags but discards the result. Equal operands set ZF.",
+     "topic": "Flags - CF, ZF, SF and OF after ADD, SUB, AND, OR, XOR and CMP, Displaying Flags using PUSHF and POP"
+    },
+    {
+     "id": "cs-3110-q15",
+     "question": "To test whether bit 3 of AL is set without changing AL, the correct instruction pattern is:",
+     "options": [
+      "AND AL,08h",
+      "TEST AL,08h",
+      "OR AL,08h",
+      "XOR AL,08h"
      ],
      "answerIndex": 1,
-     "explanation": "Pipelining overlaps stages of different instructions.",
-     "topic": "Pipelining"
+     "explanation": "TEST performs AND for flags only and leaves AL unchanged. ZF indicates whether the masked bit was zero.",
+     "topic": "Logical and Bit Manipulation - AND, OR, XOR, TEST, Masking, Setting, Clearing and Toggling Bits, Even or Odd using Logical Operation, Counting Number of 1 Bits, Power of 2 Check and Reversing Bits using Shift and Rotate"
+    },
+    {
+     "id": "cs-3110-q16",
+     "question": "CX starts at 0 and a LOOP instruction is reached. How many iterations occur before CX becomes zero again, ignoring other changes?",
+     "options": [
+      "0",
+      "1",
+      "255",
+      "65536"
+     ],
+     "answerIndex": 3,
+     "explanation": "LOOP decrements CX first. Starting from 0 wraps to FFFFh, so the loop runs 65536 times.",
+     "topic": "Loops - LOOP and CX, Printing A to Z and a to z, Numbers 1 to 10, Next 15 ASCII Characters, Sum of First N Numbers and Factorial"
+    },
+    {
+     "id": "cs-3110-q17",
+     "question": "A procedure pushes BX, changes BX, then executes RET without popping BX. What goes wrong?",
+     "options": [
+      "BX is restored automatically",
+      "The stack pointer increases by 4",
+      "RET pops the saved BX value as the return address",
+      "CALL becomes a jump to DOS"
+     ],
+     "answerIndex": 2,
+     "explanation": "RET expects the return address on top of stack. Leaving BX there corrupts the return flow.",
+     "topic": "Procedures and Stack - CALL and RET, Addition, Subtraction and Input Procedures, PUSH and POP"
+    },
+    {
+     "id": "cs-3110-q18",
+     "question": "SI points to a DW array. To move from element 2 to element 3, SI must increase by:",
+     "options": [
+      "1 byte",
+      "4 bytes",
+      "Depends on the value stored",
+      "2 bytes"
+     ],
+     "answerIndex": 3,
+     "explanation": "Each DW element occupies 2 bytes, so word-array indexing advances SI by 2 per element.",
+     "topic": "Arrays and Addressing in Code - Array Indexing using SI, Immediate, Register, Direct, Register Indirect, Based, Indexed and Based-Indexed Addressing, Processing a 3x3 Matrix"
+    },
+    {
+     "id": "cs-3110-q19",
+     "question": "MOVSB copies bytes backward unexpectedly and SI and DI decrease. The likely flag state is:",
+     "options": [
+      "CF=1, so bytes are copied with carry",
+      "DF=1, so string instructions auto-decrement",
+      "ZF=1, so copying stops",
+      "OF=1, so segments reverse"
+     ],
+     "answerIndex": 1,
+     "explanation": "STD sets DF, making string instructions decrement SI and DI. CLD is needed for forward copying.",
+     "topic": "String Handling - Length of a $-Terminated String, Counting Vowels and Consonants, Comparing Two Strings and First Mismatch Position, String Instructions MOVSB, CMPSB and SCASB using SI, DI and Direction Flag (CLD and STD)"
+    },
+    {
+     "id": "cs-3110-q20",
+     "question": "A system has a fast CPU but one shared bus for instruction fetch and data access. The main performance problem is:",
+     "options": [
+      "Fetch and data transfers contend for the same path, creating a von Neumann bottleneck",
+      "The ALU cannot add",
+      "Registers become memory",
+      "Address lines carry data values"
+     ],
+     "answerIndex": 0,
+     "explanation": "A shared bus serializes instruction and data transfers, limiting bandwidth despite a fast processor.",
+     "topic": "Buses - Advantages and Disadvantages"
     }
    ]
   },
@@ -2081,158 +2393,262 @@
    "questions": [
     {
      "id": "ns-3012-q01",
-     "question": "A sample is best defined as:",
+     "question": "Which variable is discrete quantitative rather than continuous or qualitative?",
      "options": [
-      "A subset of the population",
-      "The entire population",
-      "A single datum only",
-      "A qualitative variable"
+      "Temperature in degrees",
+      "Blood type",
+      "Number of defective items in a batch",
+      "Satisfaction rated low, medium, high"
      ],
-     "answerIndex": 0,
-     "explanation": "A sample is a subset selected from the population.",
-     "topic": "Basic concepts"
-    },
-    {
-     "id": "ns-3012-q02",
-     "question": "Height measured in centimeters is which type of variable?",
-     "options": [
-      "Qualitative nominal",
-      "Quantitative continuous",
-      "Quantitative discrete",
-      "Categorical"
-     ],
-     "answerIndex": 1,
-     "explanation": "Height can take any value in a range, so it is continuous.",
+     "answerIndex": 2,
+     "explanation": "A count of defective items takes separated integer values, so it is discrete quantitative.",
      "topic": "Classification of variables and data"
     },
     {
-     "id": "ns-3012-q03",
-     "question": "In stratified sampling, the population is first divided into:",
+     "id": "ns-3012-q02",
+     "question": "A survey samples only students present in the library at noon to estimate all students study habits. The biggest threat is:",
      "options": [
-      "Clusters only",
-      "Convenience groups",
-      "Strata, then samples taken from each",
-      "Ordered lists only"
+      "Selection bias because the sample frame excludes many students",
+      "Random error only",
+      "Too much stratification",
+      "The population is infinite"
      ],
-     "answerIndex": 2,
-     "explanation": "Stratified sampling divides into strata and samples from each.",
+     "answerIndex": 0,
+     "explanation": "Library users at noon are not representative of all students, so estimates can be systematically biased.",
      "topic": "Sampling methods"
     },
     {
-     "id": "ns-3012-q04",
-     "question": "The median is the value that:",
+     "id": "ns-3012-q03",
+     "question": "A class has frequency 18 out of 120 observations. Its relative frequency and percentage are:",
      "options": [
-      "Occurs most often",
-      "Is the average of extremes",
-      "Is sum divided by count",
-      "Splits ordered data into two equal halves"
+      "0.18 and 18%",
+      "6.67 and 667%",
+      "0.015 and 1.5%",
+      "0.15 and 15%"
      ],
      "answerIndex": 3,
-     "explanation": "Median is the middle value of ordered data.",
-     "topic": "Measures of central tendency"
+     "explanation": "Relative frequency is 18/120=0.15, which is 15%.",
+     "topic": "Frequency distributions"
+    },
+    {
+     "id": "ns-3012-q04",
+     "question": "Why is a histogram inappropriate for nominal categories such as blood type?",
+     "options": [
+      "Histograms cannot show frequencies",
+      "Bars would imply ordered numeric intervals and continuity between categories",
+      "Blood type has too many values",
+      "Nominal data must use a scatter plot"
+     ],
+     "answerIndex": 1,
+     "explanation": "Histograms are for quantitative intervals. Nominal categories need a bar chart with separated bars.",
+     "topic": "Graphs"
     },
     {
      "id": "ns-3012-q05",
-     "question": "If P(A) = 0.3, then P(not A) by complement rule is:",
+     "question": "Dataset: 2, 3, 3, 4, 100. Which statement is correct?",
      "options": [
-      "0.3",
-      "0.7",
-      "1.3",
-      "0"
+      "Mean and median are both 3",
+      "Mean is 22.4 and median is 3, so the outlier pulls the mean upward",
+      "Median is 22.4",
+      "Mode is 100"
      ],
      "answerIndex": 1,
-     "explanation": "Complement probability is 1 minus 0.3, which is 0.7.",
-     "topic": "Probability basics"
+     "explanation": "The mean is 112/5=22.4. The median remains 3 and is resistant to the outlier.",
+     "topic": "Measures of central tendency"
     },
     {
      "id": "ns-3012-q06",
-     "question": "Events are mutually exclusive if they:",
+     "question": "Two datasets have the same mean, but one has much larger standard deviation. That dataset has:",
      "options": [
-      "Always occur together",
-      "Are independent",
-      "Have same probability",
-      "Cannot occur at the same time"
+      "Values more tightly clustered",
+      "A larger sample size necessarily",
+      "No outliers",
+      "Values more spread out around the mean"
      ],
      "answerIndex": 3,
-     "explanation": "Mutually exclusive events cannot happen together.",
-     "topic": "Addition rules"
+     "explanation": "Standard deviation measures typical distance from the mean. Larger values mean greater spread.",
+     "topic": "Measures of variation"
     },
     {
      "id": "ns-3012-q07",
-     "question": "How many permutations are there of 5 items taken 2 at a time, order matters?",
+     "question": "An event has probability 0.37. The probability that it does not occur is:",
      "options": [
-      "20",
-      "10",
-      "25",
-      "120"
+      "0.63",
+      "0.37",
+      "1.37",
+      "0.073"
      ],
      "answerIndex": 0,
-     "explanation": "P(5,2) = 5 x 4 = 20.",
-     "topic": "Counting rules: permutations, combinations"
+     "explanation": "Complement probability is 1-0.37=0.63.",
+     "topic": "Probability basics"
     },
     {
      "id": "ns-3012-q08",
-     "question": "A discrete probability distribution must satisfy that probabilities sum to:",
+     "question": "P(A)=0.5, P(B)=0.4, and P(A and B)=0.2. P(A or B) equals:",
      "options": [
-      "0",
-      "0.5",
-      "1",
-      "n"
+      "0.9",
+      "0.2",
+      "0.7",
+      "1.1"
      ],
      "answerIndex": 2,
-     "explanation": "All probabilities in a distribution sum to 1.",
-     "topic": "Discrete probability distributions"
+     "explanation": "Use P(A)+P(B)-P(A and B)=0.5+0.4-0.2=0.7.",
+     "topic": "Addition rules"
     },
     {
      "id": "ns-3012-q09",
-     "question": "In binomial distribution, q equals:",
+     "question": "A bag has 3 red and 2 blue balls. Two are drawn without replacement. P(both red) is:",
      "options": [
-      "p",
-      "n - p",
-      "x",
-      "1 - p"
+      "9/25",
+      "3/5",
+      "1/2",
+      "6/20 = 3/10"
      ],
      "answerIndex": 3,
-     "explanation": "q is probability of failure, equal to 1 - p.",
-     "topic": "Binomial distribution"
+     "explanation": "P(first red)=3/5 and P(second red given first red)=2/4, so product is 6/20=3/10.",
+     "topic": "Multiplication rules"
     },
     {
      "id": "ns-3012-q10",
-     "question": "The standard normal distribution has mean and standard deviation:",
+     "question": "How many distinct committees of 3 can be chosen from 10 students if order does not matter?",
      "options": [
-      "Mean 0, SD 1",
-      "Mean 1, SD 0",
-      "Mean 0, SD 0",
-      "Mean 100, SD 15"
+      "720",
+      "120",
+      "30",
+      "1000"
      ],
-     "answerIndex": 0,
-     "explanation": "Standard normal has mean 0 and standard deviation 1.",
-     "topic": "Normal distribution"
+     "answerIndex": 1,
+     "explanation": "Combinations: 10 choose 3 = 120.",
+     "topic": "Counting rules"
     },
     {
      "id": "ns-3012-q11",
-     "question": "A Type I error occurs when we:",
+     "question": "From 5 men and 4 women, a committee of 3 is chosen at random. P(all women) is:",
      "options": [
-      "Fail to reject a false null",
-      "Accept alternative always",
-      "Reject a true null hypothesis",
-      "Use wrong table"
+      "12/84 = 1/7",
+      "3/9",
+      "4/84 = 1/21",
+      "4/9"
      ],
      "answerIndex": 2,
-     "explanation": "Type I error is rejecting a true null hypothesis.",
-     "topic": "Hypothesis testing basics"
+     "explanation": "Favourable choices are 4 choose 3=4. Total choices are 9 choose 3=84, giving 1/21.",
+     "topic": "Probability using combinations"
     },
     {
      "id": "ns-3012-q12",
-     "question": "A Pearson r close to -0.9 indicates:",
+     "question": "Which set can be a valid probability distribution for x=0,1,2?",
      "options": [
-      "Strong positive linear relationship",
-      "Strong negative linear relationship",
-      "No relationship",
-      "Weak positive relationship"
+      "0.2, 0.3, 0.5",
+      "0.2, 0.5, 0.4",
+      "-0.1, 0.6, 0.5",
+      "0.3, 0.3, 0.3"
+     ],
+     "answerIndex": 0,
+     "explanation": "Probabilities must be nonnegative and sum to 1. Only 0.2+0.3+0.5=1.",
+     "topic": "Discrete probability distributions"
+    },
+    {
+     "id": "ns-3012-q13",
+     "question": "X takes 0, 2, 4 with probabilities 0.5, 0.3, 0.2. E(X) and Var(X) are:",
+     "options": [
+      "E=1.4, Var=2.44",
+      "E=2.0, Var=4.0",
+      "E=1.4, Var=4.4",
+      "E=0.7, Var=1.22"
+     ],
+     "answerIndex": 0,
+     "explanation": "E(X)=0+0.6+0.8=1.4. E(X^2)=0+1.2+3.2=4.4, so Var=4.4-1.4^2=2.44.",
+     "topic": "Mean, variance and standard deviation of a probability distribution, table method"
+    },
+    {
+     "id": "ns-3012-q14",
+     "question": "For n=5, p=0.5, P(exactly 3 successes) is:",
+     "options": [
+      "0.5",
+      "0.125",
+      "0.3125",
+      "0.625"
+     ],
+     "answerIndex": 2,
+     "explanation": "5 choose 3 times 0.5^5 =10/32=0.3125.",
+     "topic": "Binomial distribution"
+    },
+    {
+     "id": "ns-3012-q15",
+     "question": "Scores are normal with mean 70 and SD 10. A score of 90 has z-score and approximate percentile:",
+     "options": [
+      "z=1, about 84th percentile",
+      "z=2, about 97.7th percentile",
+      "z=20, about 99th percentile",
+      "z=0.5, about 69th percentile"
      ],
      "answerIndex": 1,
-     "explanation": "r near -1 means strong negative linear relationship.",
+     "explanation": "z=(90-70)/10=2. About 97.7% of a normal distribution lies below z=2.",
+     "topic": "Normal distribution"
+    },
+    {
+     "id": "ns-3012-q16",
+     "question": "For a normal distribution, approximately what percentage lies within 2 standard deviations of the mean?",
+     "options": [
+      "68%",
+      "90%",
+      "99.7%",
+      "95%"
+     ],
+     "answerIndex": 3,
+     "explanation": "The empirical rule gives about 95% within 2 standard deviations.",
+     "topic": "Normal distribution"
+    },
+    {
+     "id": "ns-3012-q17",
+     "question": "A test rejects a true null hypothesis. This is:",
+     "options": [
+      "Type II error",
+      "Power",
+      "Type I error",
+      "A correct decision"
+     ],
+     "answerIndex": 2,
+     "explanation": "Rejecting a true null hypothesis is a Type I error, with probability controlled by alpha.",
+     "topic": "Hypothesis testing basics"
+    },
+    {
+     "id": "ns-3012-q18",
+     "question": "Sample mean 52, population mean under H0 is 50, population SD 10, n=100. The z statistic is:",
+     "options": [
+      "0.2",
+      "20",
+      "0.02",
+      "2.0"
+     ],
+     "answerIndex": 3,
+     "explanation": "Standard error is 10/sqrt(100)=1, so z=(52-50)/1=2.",
+     "topic": "z test for a mean"
+    },
+    {
+     "id": "ns-3012-q19",
+     "question": "Why is a t distribution used instead of z when population SD is unknown and sample size is small?",
+     "options": [
+      "It makes every result significant",
+      "It accounts for extra uncertainty from estimating SD with the sample",
+      "It requires categorical data",
+      "It removes the need for a null hypothesis"
+     ],
+     "answerIndex": 1,
+     "explanation": "Estimating sigma from a small sample adds uncertainty, reflected in heavier t tails and degrees of freedom.",
+     "topic": "t test for a mean"
+    },
+    {
+     "id": "ns-3012-q20",
+     "question": "A regression line is y=3+0.8x and r=0.9. Which interpretation is valid?",
+     "options": [
+      "About 81% of variation in y is explained by the linear relationship with x",
+      "x causes y with 90% certainty",
+      "The slope is 0.9",
+      "Predictions far outside the x range are safe"
+     ],
+     "answerIndex": 0,
+     "explanation": "r^2=0.81, so about 81% of y variation is explained linearly. Correlation alone does not prove causation.",
      "topic": "Correlation"
     }
    ]
@@ -2695,158 +3111,262 @@
    "questions": [
     {
      "id": "ss-3012-q01",
-     "question": "A premise is:",
+     "question": "Which question is mainly about validity rather than truth of premises?",
      "options": [
-      "A statement providing support for a conclusion",
-      "The conclusion of an argument",
-      "A question",
-      "An exclamation"
+      "Are the premises factually correct?",
+      "Is the speaker trustworthy?",
+      "If the premises were true, would the conclusion have to follow?",
+      "Is the conclusion popular?"
      ],
-     "answerIndex": 0,
-     "explanation": "Premises are reasons given to support the conclusion.",
-     "topic": "Premise"
+     "answerIndex": 2,
+     "explanation": "Validity concerns the logical connection between premises and conclusion, not whether premises are actually true.",
+     "topic": "Logic"
     },
     {
      "id": "ss-3012-q02",
-     "question": "Which sentence is a statement?",
+     "question": "An advertisement says everyone is buying a phone, so it must be the best. A critical thinker first notices:",
      "options": [
-      "Close the door",
-      "The Moon is made of cheese",
-      "What time is it?",
-      "Wow!"
+      "Popularity is being used as evidence of quality without independent support",
+      "The phone has a high price",
+      "The conclusion is certainly false",
+      "No argument is present"
      ],
-     "answerIndex": 1,
-     "explanation": "It is declarative and either true or false, even though false.",
-     "topic": "Statements"
+     "answerIndex": 0,
+     "explanation": "The claim relies on bandwagon appeal. Popularity does not by itself prove quality.",
+     "topic": "Critical Thinking"
     },
     {
      "id": "ss-3012-q03",
-     "question": "Deductive reasoning moves from:",
+     "question": "In “Since the bridge is closed, we should leave earlier,” the premise is:",
      "options": [
-      "Specific to general, probable conclusion",
-      "Feelings to conclusion",
-      "General to specific, guaranteed conclusion if premises true",
-      "Example to analogy only"
+      "We should leave earlier",
+      "Leaving earlier is always wise",
+      "Traffic is unpredictable",
+      "The bridge is closed"
      ],
-     "answerIndex": 2,
-     "explanation": "Deduction goes general to specific with guaranteed truth if premises are true.",
-     "topic": "Deductive vs Inductive Reasoning"
+     "answerIndex": 3,
+     "explanation": "“Since” introduces the supporting reason: the bridge is closed.",
+     "topic": "Premise"
     },
     {
      "id": "ss-3012-q04",
-     "question": "An argument is valid when:",
+     "question": "Which use of logic is most directly concerned with testing whether evidence supports a scientific hypothesis?",
      "options": [
-      "Premises are actually true",
-      "Conclusion is popular",
-      "Premises are emotional",
-      "Conclusion logically follows from premises"
+      "Choosing a favourite colour",
+      "Analyzing inference from observations to a hypothesis",
+      "Memorizing definitions",
+      "Designing a poster"
      ],
-     "answerIndex": 3,
-     "explanation": "Validity is about structure, conclusion following from premises.",
-     "topic": "Validity"
+     "answerIndex": 1,
+     "explanation": "Scientific reasoning uses logic to judge whether observations support or undermine hypotheses.",
+     "topic": "Scope of Logic"
     },
     {
      "id": "ss-3012-q05",
-     "question": "A sound argument is one that is:",
+     "question": "A quick gut feeling turns out correct once. Why does that not make intuition a reliable reasoning method by itself?",
      "options": [
-      "Inductive and strong",
-      "Valid with actually true premises",
-      "Valid with false premises",
-      "Cogent"
+      "Intuition is always false",
+      "Reliability requires a repeatable process that can be checked, not one lucky outcome",
+      "Feelings cannot occur during reasoning",
+      "Only deductive arguments can be correct"
      ],
      "answerIndex": 1,
-     "explanation": "Soundness requires validity plus true premises.",
-     "topic": "Soundness"
+     "explanation": "A single success does not show a method is dependable. Logical reasoning exposes steps and evidence for checking.",
+     "topic": "Logical Reasoning vs Intuition"
     },
     {
      "id": "ss-3012-q06",
-     "question": "Which word is a conclusion indicator?",
+     "question": "Which sentence is a statement in logic?",
      "options": [
-      "Because",
-      "Since",
-      "Given that",
-      "Therefore"
+      "Close the door.",
+      "Is the door closed?",
+      "What a beautiful door!",
+      "The door is closed."
      ],
      "answerIndex": 3,
-     "explanation": "Therefore signals the conclusion.",
-     "topic": "Identifying Premises and Conclusions"
+     "explanation": "Only the declarative sentence has a truth value. Commands, questions, and exclamations are not statements.",
+     "topic": "Statements"
     },
     {
      "id": "ss-3012-q07",
-     "question": "An enthymeme is an argument with:",
+     "question": "“It is raining” and “Rain is falling” in the same context express:",
      "options": [
-      "An implicit unstated premise",
-      "No conclusion",
-      "Only questions",
-      "False dilemma"
+      "The same proposition because they have the same truth-conditional content",
+      "Different propositions because wording differs",
+      "No proposition",
+      "A valid argument"
      ],
      "answerIndex": 0,
-     "explanation": "Enthymemes leave a premise unstated.",
-     "topic": "Enthymemes and Hidden Premises"
+     "explanation": "A proposition is the content expressed, not the exact wording.",
+     "topic": "Propositions"
     },
     {
      "id": "ss-3012-q08",
-     "question": "Modus Tollens has the form:",
+     "question": "Which option is an argument rather than a mere explanation?",
      "options": [
-      "If P then Q, P, therefore Q",
-      "Either A or B, not A, therefore B",
-      "If P then Q, not Q, therefore not P",
-      "All A are C, all B are C, therefore A is B"
+      "The road is wet because it rained.",
+      "She smiled because she was happy.",
+      "Exercise improves health, so students should exercise regularly.",
+      "The machine stopped after the power failed."
      ],
      "answerIndex": 2,
-     "explanation": "Modus Tollens denies the consequent to deny the antecedent.",
-     "topic": "Types of Arguments by Structure or Form"
+     "explanation": "The second gives a reason to support a conclusion. The others mainly explain why something happened.",
+     "topic": "Arguments"
     },
     {
      "id": "ss-3012-q09",
-     "question": "Affirming the Consequent is:",
+     "question": "Every observed swan in a large sample is white, so probably all swans are white. This is:",
      "options": [
-      "A valid form",
-      "An informal fallacy about popularity",
-      "Same as Modus Ponens",
-      "A formal fallacy: If A then B, B, so A"
+      "Deductive and valid",
+      "A formal fallacy only",
+      "Sound by definition",
+      "Inductive and not guaranteed"
      ],
      "answerIndex": 3,
-     "explanation": "Inferring A from B in If A then B is invalid.",
-     "topic": "Types of Formal Fallacies"
+     "explanation": "Induction moves from observed cases to a general probable conclusion, so new evidence can overturn it.",
+     "topic": "Deductive vs Inductive Reasoning"
     },
     {
      "id": "ss-3012-q10",
-     "question": "Attacking the person instead of the argument is:",
+     "question": "All fish can fly. Salmon are fish. Therefore salmon can fly. The argument is:",
      "options": [
-      "Ad Hominem",
-      "Straw Man",
-      "False Cause",
-      "Hasty Generalization"
+      "Invalid because the conclusion is false",
+      "Valid in form but unsound because a premise is false",
+      "Sound",
+      "Inductive and cogent"
      ],
-     "answerIndex": 0,
-     "explanation": "Ad Hominem attacks the person, not the argument.",
-     "topic": "Types of Informal Fallacies"
+     "answerIndex": 1,
+     "explanation": "The form guarantees the conclusion if premises were true. False premises make it unsound, not invalid.",
+     "topic": "Validity"
     },
     {
      "id": "ss-3012-q11",
-     "question": "Seeking only information that supports existing beliefs is:",
+     "question": "A sound argument must have:",
      "options": [
-      "Anchoring Bias",
-      "Availability Heuristic",
-      "Confirmation Bias",
-      "Overconfidence Bias"
+      "True conclusion only",
+      "Popular premises",
+      "Valid form and true premises",
+      "Inductive strength"
      ],
      "answerIndex": 2,
-     "explanation": "Confirmation bias favors supporting evidence and ignores opposing evidence.",
-     "topic": "Common Cognitive Biases"
+     "explanation": "Soundness requires both validity and actually true premises.",
+     "topic": "Soundness"
     },
     {
      "id": "ss-3012-q12",
-     "question": "Lexical ambiguity occurs when:",
+     "question": "An inductive argument is strong but one key premise is false. It is:",
      "options": [
-      "A statement lacks clear boundaries",
-      "A word has multiple meanings, such as bank",
-      "Language is persuasive",
-      "A phrase is repeated"
+      "Not cogent, because cogency also requires true premises",
+      "Cogent",
+      "Valid and sound",
+      "Deductive"
+     ],
+     "answerIndex": 0,
+     "explanation": "Cogency requires inductive strength plus true premises.",
+     "topic": "Cogency"
+    },
+    {
+     "id": "ss-3012-q13",
+     "question": "“The policy should be adopted because it reduces cost and improves safety.” The conclusion is:",
+     "options": [
+      "The policy should be adopted",
+      "It reduces cost",
+      "It improves safety",
+      "Cost and safety matter"
+     ],
+     "answerIndex": 0,
+     "explanation": "The reasons support the claim that the policy should be adopted.",
+     "topic": "Identifying Premises and Conclusions"
+    },
+    {
+     "id": "ss-3012-q14",
+     "question": "“He is a citizen, so he can vote.” The hidden premise needed is:",
+     "options": [
+      "Voting is enjoyable",
+      "He is old enough to drive",
+      "All citizens can vote",
+      "Citizens never break laws"
+     ],
+     "answerIndex": 2,
+     "explanation": "The conclusion follows only if citizenship is assumed to confer voting eligibility.",
+     "topic": "Enthymemes and Hidden Premises"
+    },
+    {
+     "id": "ss-3012-q15",
+     "question": "The server is down, logs show a power failure, and no other fault is present, so power failure best explains the outage. This is mainly:",
+     "options": [
+      "Deductive",
+      "Abductive",
+      "Categorical syllogism",
+      "Appeal to popularity"
      ],
      "answerIndex": 1,
-     "explanation": "Lexical ambiguity is one word with multiple meanings.",
+     "explanation": "Abduction infers the best explanation for observed evidence.",
+     "topic": "Types of Arguments by Logic-Direction"
+    },
+    {
+     "id": "ss-3012-q16",
+     "question": "If P then Q. Not Q. Therefore not P. This form is:",
+     "options": [
+      "Affirming the consequent",
+      "Denying the antecedent",
+      "Undistributed middle",
+      "Modus tollens"
+     ],
+     "answerIndex": 3,
+     "explanation": "Modus tollens denies the consequent to validly deny the antecedent.",
+     "topic": "Types of Arguments by Structure or Form"
+    },
+    {
+     "id": "ss-3012-q17",
+     "question": "A new drug worked in a trial of 20 similar patients, so it will probably help similar patients. The argument is mainly:",
+     "options": [
+      "Purely deductive",
+      "An ad hominem",
+      "Statistical or inductive",
+      "A definition"
+     ],
+     "answerIndex": 2,
+     "explanation": "It generalizes probabilistically from sample evidence to similar cases.",
+     "topic": "Types of Arguments by Content or Aim"
+    },
+    {
+     "id": "ss-3012-q18",
+     "question": "If a student studies, they pass. Sara passed. Therefore Sara studied. This commits:",
+     "options": [
+      "Modus ponens",
+      "Denying the antecedent",
+      "Begging the question",
+      "Affirming the consequent"
+     ],
+     "answerIndex": 3,
+     "explanation": "Passing could have other causes. Inferring the antecedent from the consequent is invalid.",
+     "topic": "Types of Formal Fallacies"
+    },
+    {
+     "id": "ss-3012-q19",
+     "question": "“Do not listen to his climate argument; he failed mathematics in school.” The main fallacy is:",
+     "options": [
+      "Straw man",
+      "Ad hominem",
+      "False dilemma",
+      "Appeal to authority"
+     ],
+     "answerIndex": 1,
+     "explanation": "The attack targets the person rather than the evidence for the claim.",
+     "topic": "Types of Informal Fallacies"
+    },
+    {
+     "id": "ss-3012-q20",
+     "question": "“I saw the man with the telescope” is ambiguous mainly because:",
+     "options": [
+      "The phrase can attach to the seeing or to the man, creating syntactic ambiguity",
+      "Telescope has two dictionary meanings",
+      "It is a command",
+      "It has no proposition"
+     ],
+     "answerIndex": 0,
+     "explanation": "The structure allows two readings: using a telescope to see, or seeing a man who has one.",
      "topic": "Ambiguity"
     }
    ]
@@ -3346,158 +3866,262 @@
    "questions": [
     {
      "id": "ss-3014-q01",
-     "question": "An action can be legal but still:",
+     "question": "A company follows the law but knowingly hides a product risk from customers. The best ethical judgement is:",
      "options": [
-      "Unethical",
-      "Always ethical",
-      "Impossible",
-      "A moral standard"
+      "Ethical because legal compliance is enough",
+      "Unethical only if a court convicts",
+      "Legally compliant may still be unethical because customers are denied material information",
+      "Ethics does not apply to business"
      ],
-     "answerIndex": 0,
-     "explanation": "Legal and ethical are different, legal actions may be unethical.",
+     "answerIndex": 2,
+     "explanation": "Law is a minimum standard. Hiding material risk violates honesty and respect for informed choice.",
      "topic": "What is Ethics"
     },
     {
      "id": "ss-3014-q02",
-     "question": "Values in conflict example from the course is:",
+     "question": "An employee values loyalty to a manager but also honesty to customers. The manager asks her to hide a defect. What is the core issue?",
      "options": [
-      "Speed vs cost only",
-      "Loyalty vs honesty",
-      "Height vs weight",
-      "Profit vs profit"
+      "A values conflict where loyalty is being used against honesty and customer safety",
+      "A scheduling problem",
+      "A lack of technical skill",
+      "Proof that values never guide action"
      ],
-     "answerIndex": 1,
-     "explanation": "Loyalty versus honesty is a named values conflict.",
+     "answerIndex": 0,
+     "explanation": "The case pits loyalty against honesty and responsibility. Ethical action requires resolving that conflict, not obeying automatically.",
      "topic": "Examining Values, Attitudes and Values in Conflict"
     },
     {
      "id": "ss-3014-q03",
-     "question": "The first step in the six-step ethical decision-making process is to:",
+     "question": "Before judging a confidentiality case, moral reasoning requires separating:",
      "options": [
-      "Act immediately",
-      "Reflect only",
-      "Identify the issue",
-      "Choose stakeholders"
+      "Opinions from popularity",
+      "Law from all consequences",
+      "Intentions from outcomes completely",
+      "Facts, values, stakeholders, responsibilities, and consequences"
      ],
-     "answerIndex": 2,
-     "explanation": "The process starts by identifying the issue.",
-     "topic": "Ethical Decision-Making"
+     "answerIndex": 3,
+     "explanation": "Moral reasoning is structured: establish facts, identify values and stakeholders, then assess responsibilities and consequences.",
+     "topic": "Moral Reasoning"
     },
     {
      "id": "ss-3014-q04",
-     "question": "Aristotle's Golden Mean places courage between:",
+     "question": "A hiring manager wants to appoint a qualified relative. Which step best protects fairness before deciding?",
      "options": [
-      "Honesty and loyalty",
-      "Duty and consequences",
-      "Equality and equity",
-      "Cowardice and recklessness"
+      "Hide the relationship",
+      "Disclose the conflict and use an independent, criteria-based process",
+      "Appoint quickly before others apply",
+      "Ask the relative to withdraw without review"
      ],
-     "answerIndex": 3,
-     "explanation": "Courage is the mean between cowardice and recklessness.",
-     "topic": "Aristotle and Virtue Ethics"
+     "answerIndex": 1,
+     "explanation": "Disclosure and independent evaluation manage conflict of interest and protect fair selection.",
+     "topic": "Ethical Decision-Making"
     },
     {
      "id": "ss-3014-q05",
-     "question": "Kant's duty ethics requires that we:",
+     "question": "Speaking up about customer harm despite fear, without reckless exaggeration, best reflects Aristotle idea of:",
      "options": [
-      "Maximize happiness only",
-      "Treat people with dignity, not only as a means",
-      "Follow self-interest",
-      "Avoid all rules"
+      "Ethical egoism",
+      "Courage as a mean between cowardice and recklessness",
+      "Natural law only",
+      "Utilitarian calculation only"
      ],
      "answerIndex": 1,
-     "explanation": "Kant stresses respect for persons and universal duty.",
-     "topic": "Immanuel Kant and Duty Ethics"
+     "explanation": "Virtue ethics treats courage as a practiced mean between deficiency and excess.",
+     "topic": "Aristotle and Virtue Ethics"
     },
     {
      "id": "ss-3014-q06",
-     "question": "Utilitarianism judges actions by:",
+     "question": "Under natural law reasoning, a policy that predictably causes serious avoidable harm is suspect because:",
      "options": [
-      "Character habits only",
-      "Natural law only",
-      "Personal benefit only",
-      "Greatest overall happiness and least harm"
+      "Only consequences for profit matter",
+      "Rules are valid only if popular",
+      "Virtue is irrelevant",
+      "Reason should guide action toward human well-being and avoidance of harm"
      ],
      "answerIndex": 3,
-     "explanation": "Utilitarianism focuses on consequences for overall happiness.",
-     "topic": "Utilitarianism"
+     "explanation": "Aquinas links moral principles to reason, human flourishing, truth, and avoiding harm.",
+     "topic": "Thomas Aquinas and Natural Law"
     },
     {
      "id": "ss-3014-q07",
-     "question": "Equity compared with equality focuses on:",
+     "question": "Cheating in an exam is wrong for Kant mainly because:",
      "options": [
-      "Identical treatment always",
-      "No rules",
-      "Fairness based on needs and opportunities",
-      "Profit"
+      "The maxim cannot be universalized and treats others unfairly as means to personal advantage",
+      "It usually lowers total happiness",
+      "It breaks a school rule only",
+      "It shows poor habits only"
      ],
-     "answerIndex": 2,
-     "explanation": "Equity aims at fair outcomes, not always identical treatment.",
-     "topic": "Theories of Justice"
+     "answerIndex": 0,
+     "explanation": "Kant tests whether the principle could be a universal law and whether persons are respected as ends.",
+     "topic": "Immanuel Kant and Duty Ethics"
     },
     {
      "id": "ss-3014-q08",
-     "question": "Sharing a customer's phone number without consent mainly raises which issue?",
+     "question": "Funds can repair dangerous lab equipment or upgrade a staff lounge. A utilitarian analysis most strongly favours:",
      "options": [
-      "Piracy",
-      "Unfair competition",
-      "Defamation",
-      "Privacy"
+      "The lounge because staff deserve comfort",
+      "Whichever option leaders prefer",
+      "Repairing equipment because preventing serious harm produces greater overall well-being",
+      "Ignoring consequences"
      ],
-     "answerIndex": 3,
-     "explanation": "Sharing personal information without consent is a privacy issue.",
-     "topic": "Privacy"
+     "answerIndex": 2,
+     "explanation": "Utilitarianism compares overall consequences impartially. Preventing serious injury outweighs added comfort.",
+     "topic": "Utilitarianism"
     },
     {
      "id": "ss-3014-q09",
-     "question": "Marketing a partly recycled product as fully eco-friendly is an example of:",
+     "question": "A profitable decision deceives customers but increases total short-term welfare. Which contrast is sharpest?",
      "options": [
-      "Greenwashing",
-      "Whistleblowing",
-      "Stewardship",
-      "Intergenerational justice"
+      "Both theories always approve deception",
+      "Virtue ethics ignores character",
+      "Natural law only counts profit",
+      "Kant objects to deception as a duty violation, while a simple utilitarian calculation might be tempted by net benefit"
      ],
-     "answerIndex": 0,
-     "explanation": "Sustainability claims must be true and verifiable, overstating them is greenwashing.",
-     "topic": "Sustainable Development"
+     "answerIndex": 3,
+     "explanation": "Duty ethics forbids using customers through deception. A narrow consequence calculation can miss that constraint.",
+     "topic": "Comparing Ethical Theories"
     },
     {
      "id": "ss-3014-q10",
-     "question": "Under PECA as amended in January 2025, spreading false information can lead to:",
+     "question": "Which action fits ethical egoism rather than selfish impulse?",
      "options": [
-      "No penalty",
-      "Up to 3 years jail and a Rs2 million fine",
-      "Only a warning",
-      "A GDPR fine"
+      "Taking a bribe for immediate gain",
+      "Refusing a bribe because protecting long-term reputation and career serves one rational self-interest",
+      "Helping others only when forced",
+      "Ignoring all future consequences"
      ],
      "answerIndex": 1,
-     "explanation": "The amended PECA sets up to 3 years jail and a Rs2 million fine for false information.",
-     "topic": "Cyber Laws"
+     "explanation": "Ethical egoism concerns rational long-term self-interest, not every immediate desire.",
+     "topic": "Ethical Egoism"
     },
     {
      "id": "ss-3014-q11",
-     "question": "Johnson and Johnson recalling 31 million Tylenol bottles is presented as:",
+     "question": "Giving extra support to a disadvantaged applicant so both can compete fairly is closest to:",
      "options": [
-      "Abuse of power",
-      "Ethical egoism",
-      "People before profit in ethical leadership",
-      "Unfair competition"
+      "Strict equality of treatment",
+      "Favouritism",
+      "Equity aimed at fair opportunity",
+      "Ethical egoism"
      ],
      "answerIndex": 2,
-     "explanation": "The recall is the ethical leadership case of putting people before profit.",
-     "topic": "Ethical Leadership"
+     "explanation": "Equity adjusts support to relevant disadvantage so opportunity is genuinely fair.",
+     "topic": "Theories of Justice"
     },
     {
      "id": "ss-3014-q12",
-     "question": "What are the five tests included in the ethics toolkit before taking action?",
+     "question": "A professional code conflicts with a manager instruction to mislead a client. The employee should:",
      "options": [
-      "Legal, fairness, headline, future and mirror tests",
-      "Profit, speed, cost, loyalty and power tests",
-      "Duty, virtue, justice, egoism and natural law tests",
-      "Privacy, hacking, fraud, piracy and defamation tests"
+      "Refuse the misleading act and use proper reporting channels",
+      "Follow the manager because hierarchy overrides ethics",
+      "Mislead only slightly",
+      "Wait until the client complains"
      ],
      "answerIndex": 0,
-     "explanation": "The closing toolkit is the legal, fairness, headline, future and mirror tests.",
+     "explanation": "Professional codes protect clients and society. An instruction does not erase that responsibility.",
+     "topic": "Codes of Ethics"
+    },
+    {
+     "id": "ss-3014-q13",
+     "question": "Sharing a customer phone number with a partner company without consent is primarily a problem of:",
+     "options": [
+      "Privacy and confidentiality",
+      "Piracy",
+      "Unfair competition only",
+      "Defamation"
+     ],
+     "answerIndex": 0,
+     "explanation": "Personal information requires consent and responsible use. Unauthorized sharing breaches privacy.",
+     "topic": "Privacy"
+    },
+    {
+     "id": "ss-3014-q14",
+     "question": "A security tester accesses a system beyond the agreed scope and finds a serious flaw. The ethical position is:",
+     "options": [
+      "Fully ethical because the flaw is real",
+      "Ethical if no data was copied",
+      "The finding matters, but exceeding authorized scope is still an ethical and possibly legal breach",
+      "Only the system owner acted wrongly"
+     ],
+     "answerIndex": 2,
+     "explanation": "Authorization defines ethical testing boundaries. Good results do not retroactively authorize access.",
+     "topic": "Hacking"
+    },
+    {
+     "id": "ss-3014-q15",
+     "question": "A company delays a known critical patch and customers are breached. The ethical failure is best described as:",
+     "options": [
+      "Customers should expect all breaches",
+      "Shared responsibility was neglected through unreasonable delay",
+      "Security is only a technical issue",
+      "No duty exists before an attack"
+     ],
+     "answerIndex": 1,
+     "explanation": "Cybersecurity is a responsibility to stakeholders. Ignoring known serious risk is negligent.",
+     "topic": "Cybersecurity"
+    },
+    {
+     "id": "ss-3014-q16",
+     "question": "Inflating revenue figures to attract investors is fraud because it involves:",
+     "options": [
+      "Honest forecasting error",
+      "Normal competition",
+      "A privacy breach only",
+      "Intentional misrepresentation for financial gain"
+     ],
+     "answerIndex": 3,
+     "explanation": "Fraud requires dishonest misrepresentation, here to obtain investment under false pretences.",
+     "topic": "Fraud"
+    },
+    {
+     "id": "ss-3014-q17",
+     "question": "Using unlicensed software across a company mainly violates:",
+     "options": [
+      "Privacy law only",
+      "Defamation rules",
+      "Copyright and licensing obligations",
+      "Natural law only"
+     ],
+     "answerIndex": 2,
+     "explanation": "Software piracy infringes intellectual property and licence terms.",
+     "topic": "Piracy and Intellectual Property"
+    },
+    {
+     "id": "ss-3014-q18",
+     "question": "Volkswagen Dieselgate is a corporate ethics case because the company:",
+     "options": [
+      "Made a harmless engineering mistake",
+      "Charged high prices",
+      "Used foreign suppliers",
+      "Deliberately deceived regulators and customers about emissions"
+     ],
+     "answerIndex": 3,
+     "explanation": "The scandal involved intentional deception, violating honesty, accountability, and social responsibility.",
+     "topic": "Corporate Ethics"
+    },
+    {
+     "id": "ss-3014-q19",
+     "question": "Posting a damaging claim about a person without verifying it is ethically risky because:",
+     "options": [
+      "Online speech has no consequences",
+      "False statements can harm reputation and create defamation liability",
+      "Only celebrities have reputations",
+      "Truth never matters online"
+     ],
+     "answerIndex": 1,
+     "explanation": "Responsible communication requires truthfulness and care before publishing reputation-harming claims.",
+     "topic": "Online Defamation"
+    },
+    {
+     "id": "ss-3014-q20",
+     "question": "Before acting on a doubtful instruction, the five-tests toolkit asks whether the action passes:",
+     "options": [
+      "Legal, fairness, headline, future, and mirror tests",
+      "Profit, speed, cost, loyalty, and power tests",
+      "Duty, virtue, justice, egoism, and natural law tests",
+      "Privacy, hacking, fraud, piracy, and defamation tests"
+     ],
+     "answerIndex": 0,
+     "explanation": "The toolkit checks legality, fairness, public scrutiny, future consequences, and self-respect.",
      "topic": "Workplace Ethics"
     }
    ]

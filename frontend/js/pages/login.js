@@ -1,13 +1,13 @@
-import { ApiError, apiFetch } from "../lib/api.js?v=20261220-1";
+import { ApiError, apiFetch } from "../lib/api.js?v=20261220-2";
 import {
   getUserProfile,
   sendUniversitySignInCode,
   signInWithUniversityPassword,
   verifyUniversitySignInCode,
   waitForAuthState,
-} from "../lib/auth.js?v=20261220-1";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261220-1";
-import { pendingInvitePath } from "../lib/invite.js?v=20261220-1";
+} from "../lib/auth.js?v=20261220-2";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261220-2";
+import { pendingInvitePath } from "../lib/invite.js?v=20261220-2";
 
 initTheme();
 bindTopbarActions();

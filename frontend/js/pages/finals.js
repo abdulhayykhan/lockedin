@@ -1,6 +1,6 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-1";
-import { requireAuth } from "../lib/guard.js?v=20261220-1";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261220-1";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-2";
+import { requireAuth } from "../lib/guard.js?v=20261220-2";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261220-2";
 
 initTheme();
 bindTopbarActions();
@@ -378,8 +378,8 @@ function quizSection(course) {
       createEl("p", {
         className: "status-text",
         text: attempt
-          ? `Last score: ${attempt.score} of ${attempt.total}. Best: ${attempt.bestScore} of ${attempt.total}. Attempts: ${attempt.attempts}.`
-          : `${course.questions.length} questions.`,
+          ? `${course.questions.length} challenging questions. Last score: ${attempt.score} of ${attempt.total}. Best: ${attempt.bestScore} of ${attempt.total}. Attempts: ${attempt.attempts}.`
+          : `${course.questions.length} challenging questions.`,
       }),
     ]),
     startBtn,
