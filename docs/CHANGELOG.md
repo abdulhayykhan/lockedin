@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-20 |
 
 ## Conventions
 
@@ -23,6 +23,11 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Verified | Every entry was checked on the live service, not only in code |
 
 ## Unreleased
+
+### Changed
+
+- Professional Ethics Finals Prep (2026-12-20): the confirmed final topic list now has 32 topics, ending with Workplace Ethics and the five-tests ethics toolkit, and every topic links the updated Professional Ethics Lecture Slides. The assessment now covers the new topics. The pack now has 160 topics in total.
+- PDF preview (2026-12-20): the content security policy now allows PDF objects from Supabase Storage, so inline previews are no longer blocked in the browser.
 
 ### Changed
 

@@ -26,7 +26,7 @@ def _user(db, uid, *, degree="BSAI", semester=5, uni="dawood-uet", role="student
     )
 
 
-def test_seed_pack_counts_and_provisional_ethics():
+def test_seed_pack_counts_and_final_ethics():
     from app.services import finals_prep
 
     pack = finals_prep.seed_pack()
@@ -37,11 +37,12 @@ def test_seed_pack_counts_and_provisional_ethics():
         "CS-3110": (40, 12),
         "NS-3012": (21, 12),
         "SS-3012": (29, 12),
-        "SS-3014": (25, 12),
+        "SS-3014": (32, 12),
     }
     ethics = next(c for c in pack["courses"] if c["code"] == "SS-3014")
-    assert ethics["provisional"] is True
-    assert "Provisional" in ethics["note"]
+    assert ethics["provisional"] is False
+    assert ethics["note"] == ""
+    assert ethics["topics"][-1]["title"] == "Workplace Ethics"
     for course in pack["courses"]:
         orders = [t["order"] for t in course["topics"]]
         assert orders == sorted(orders)
@@ -62,7 +63,7 @@ def test_only_bsai_semester5_duet_can_open_pack(client, db):
     res = client.get("/api/finals-prep", headers=auth("bsai5"))
     assert res.status_code == 200, res.text
     data = res.json()
-    assert data["totalTopics"] == 153
+    assert data["totalTopics"] == 160
     assert data["doneTopics"] == 0
     assert data["nextTopic"]["courseCode"] == "AI-3202"
     # Answers never ship with the pack; they come back after submitting.
@@ -178,15 +179,15 @@ def test_admin_append_topic_and_seed_idempotent(client, db):
     res = client.post(
         "/api/admin/finals-prep/topics",
         headers=auth("boss"),
-        json={"courseCode": "SS-3014", "title": "Cyber Laws", "detail": "Added after confirmation."},
+        json={"courseCode": "SS-3014", "title": "Extra Topic", "detail": "Added after confirmation."},
     )
     assert res.status_code == 200, res.text
     # Re-seeding never wipes the appended topic.
     assert finals_prep.ensure_pack_seeded(db)["seeded"] is False
     view = client.get("/api/finals-prep", headers=auth("student5")).json()
     ethics = next(c for c in view["courses"] if c["code"] == "SS-3014")
-    assert ethics["topicCount"] == 26
-    assert ethics["topics"][-1]["title"] == "Cyber Laws"
+    assert ethics["topicCount"] == 33
+    assert ethics["topics"][-1]["title"] == "Extra Topic"
 
     assert client.post(
         "/api/admin/finals-prep/topics",
@@ -256,7 +257,7 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
 
     pack = finals_prep.seed_pack()
     topics = [t for c in pack["courses"] for t in c["topics"]]
-    assert len(topics) == 153
+    assert len(topics) == 160
     assert all(isinstance(t.get("materialTitles"), list) for t in topics)
     excluded = {
         "Machine Learning Practical Lab Manual",
@@ -277,8 +278,8 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
     assert "Exercise practice: Ex 4-2 Q2, Q3, Q8, Q10, Q14, Q23, Q26" in ps["topics"][8]["detail"]
     assert "Exercise practice: Theory only, no exercise questions" in ps["topics"][0]["detail"]
     pe = next(c for c in pack["courses"] if c["code"] == "SS-3014")
-    assert len(pe["topics"]) == 25
-    assert all("Professional Ethics Course Slides" in t["materialTitles"] for t in pe["topics"])
+    assert len(pe["topics"]) == 32
+    assert all(t["materialTitles"] == ["Professional Ethics Lecture Slides"] for t in pe["topics"])
     coal = next(c for c in pack["courses"] if c["code"] == "CS-3110")
     coal_titles = [m for t in coal["topics"] for m in t["materialTitles"]]
     assert "8086 Assembly Language Programming Cheat Sheet" not in coal_titles
@@ -321,7 +322,7 @@ def test_every_topic_has_what_to_cover_bullets(client, db):
 
     pack = finals_prep.seed_pack()
     topics = [t for c in pack["courses"] for t in c["topics"]]
-    assert len(topics) == 153
+    assert len(topics) == 160
     for topic in topics:
         detail = topic.get("detail") or []
         assert len(detail) >= 2, topic["id"]
@@ -366,3 +367,30 @@ def test_private_own_file_not_in_shared_material(client, db):
     titles = [m["title"] for m in ml["material"]]
     assert "section notes" in titles
     assert "private notes" not in titles
+
+
+def test_stored_pack_picks_up_confirmed_ethics_update(client, db):
+    from app.services import finals_prep
+
+    _user(db, "reader4")
+    stored = finals_prep.seed_pack()
+    ethics = next(c for c in stored["courses"] if c["code"] == "SS-3014")
+    ethics["topics"] = ethics["topics"][:25]
+    ethics["provisional"] = True
+    ethics["note"] = "Provisional list"
+    ethics["questions"] = ethics["questions"][:1]
+    db.collection("finalsPrepPacks").document(finals_prep.PACK_ID).set(stored)
+    view = client.get("/api/finals-prep", headers=auth("reader4")).json()
+    ethics_view = next(c for c in view["courses"] if c["code"] == "SS-3014")
+    assert view["totalTopics"] == 160
+    assert ethics_view["topicCount"] == 32
+    assert ethics_view["provisional"] is False
+    assert ethics_view["note"] == ""
+    assert len(ethics_view["questions"]) == 12
+    assert "five tests" in ethics_view["questions"][-1]["question"]
+
+
+def test_pdf_preview_csp_allows_supabase_objects():
+    vercel = (ROOT / "vercel.json").read_text(encoding="utf-8")
+    assert "object-src https://*.supabase.co" in vercel
+    assert "object-src 'none'" not in vercel

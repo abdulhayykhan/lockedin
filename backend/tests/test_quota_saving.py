@@ -41,7 +41,7 @@ def test_finals_summary_does_not_scan_material(db, monkeypatch):
     }
     body = finals_prep.summary(db, uid="student", profile=profile)
     assert body["eligible"] is True
-    assert body["totalTopics"] == 153
+    assert body["totalTopics"] == 160
     assert body["doneTopics"] == 0
 
 

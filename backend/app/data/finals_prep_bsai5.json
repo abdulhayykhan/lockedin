@@ -1,6 +1,6 @@
 {
  "packId": "duet-bsai-5-finals",
- "version": 2,
+ "version": 3,
  "title": "Finals Prep",
  "subtitle": "Finals, 28 December 2026 to 9 January 2027. Topics in order, shared material, and a short assessment for every course. Tick topics as you finish them.",
  "uniId": "dawood-uet",
@@ -2854,8 +2854,8 @@
   {
    "code": "SS-3014",
    "title": "Professional Ethics",
-   "note": "Provisional list from the available slides, ending at Ethics in a Globalised World. Later outline topics are not included until they are confirmed, so this list may grow.",
-   "provisional": true,
+   "note": "",
+   "provisional": false,
    "topics": [
     {
      "id": "ss-3014-t01",
@@ -2867,7 +2867,7 @@
      "order": 1,
      "source": "slides 12-15",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2883,7 +2883,7 @@
      "order": 2,
      "source": "slides 10-11 and 16-21",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2898,7 +2898,7 @@
      "order": 3,
      "source": "slides 25-32",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2913,7 +2913,7 @@
      "order": 4,
      "source": "slides 33-36",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2930,7 +2930,7 @@
      "order": 5,
      "source": "slides 23, 37-41 and 58-60",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2944,7 +2944,7 @@
      "order": 6,
      "source": "slides 43-50",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2957,7 +2957,7 @@
      "order": 7,
      "source": "slides 51-53",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2972,7 +2972,7 @@
      "order": 8,
      "source": "slides 54-57",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -2986,7 +2986,7 @@
      "order": 9,
      "source": "slides 61-63",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3001,7 +3001,7 @@
      "order": 10,
      "source": "slides 64-67",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3015,7 +3015,7 @@
      "order": 11,
      "source": "slides 68-70",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3028,7 +3028,7 @@
      "order": 12,
      "source": "slides 71-73",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3042,7 +3042,7 @@
      "order": 13,
      "source": "slides 74-76",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3056,7 +3056,7 @@
      "order": 14,
      "source": "slides 77-79",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3071,7 +3071,7 @@
      "order": 15,
      "source": "slides 80-85",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3086,7 +3086,7 @@
      "order": 16,
      "source": "slides 86-91",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3101,7 +3101,7 @@
      "order": 17,
      "source": "slides 92-97",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3116,7 +3116,7 @@
      "order": 18,
      "source": "slides 98-103",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3132,7 +3132,7 @@
      "order": 19,
      "source": "slides 104-109",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3147,7 +3147,7 @@
      "order": 20,
      "source": "slides 110-115",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3162,7 +3162,7 @@
      "order": 21,
      "source": "slides 116-121",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3177,7 +3177,7 @@
      "order": 22,
      "source": "slides 122-127",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3192,7 +3192,7 @@
      "order": 23,
      "source": "slides 128-133",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3207,7 +3207,7 @@
      "order": 24,
      "source": "slides 134-139",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
      ]
     },
     {
@@ -3223,7 +3223,123 @@
      "order": 25,
      "source": "slides 140-146",
      "materialTitles": [
-      "Professional Ethics Course Slides"
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t26",
+     "title": "Ethics in Law and Politics",
+     "detail": [
+      "Rule of law, integrity, conflict of interest, accountability and transparency, corruption",
+      "Legal is the minimum, ethical conduct requires more than following the law",
+      "Pakistan case: Panama Papers leak, Supreme Court disqualified the sitting Prime Minister in 2017 under Article 62(1)(f)",
+      "International case: Odebrecht, 788 million dollars in bribes across borders",
+      "Headline case: Watergate, abuse of office and cover-up, no office is above the law",
+      "Class reflection: government contract, bidder is a relative with a weaker bid"
+     ],
+     "order": 26,
+     "source": "slides 148-156",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t27",
+     "title": "Environmental Ethics",
+     "detail": [
+      "Stewardship, precautionary principle, polluter pays, intergenerational justice, climate justice",
+      "Pakistan case: 2022 floods, 33 million people affected",
+      "International case: BP Deepwater Horizon oil spill, 18.7 billion dollar civil settlement",
+      "Headline case: Bhopal gas leak, safety systems not working, poorest residents paid the price",
+      "Class reflection: factory releasing untreated waste into a river to protect profits"
+     ],
+     "order": 27,
+     "source": "slides 157-165",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t28",
+     "title": "Sustainable Development",
+     "detail": [
+      "Economic, social and environmental pillars",
+      "Sustainable Development Goals, 17 goals adopted by the UN in 2015 for 2030",
+      "Corporate sustainability and honest ESG reporting, greenwashing",
+      "Pakistan case: ranked 140th of 166 in the 2025 SDG Index",
+      "International case: only 35 percent of global SDG targets on track or making moderate progress, UN 2025",
+      "Headline case: Volkswagen Dieselgate as greenwashing, sustainability claims must be true and verifiable",
+      "Class reflection: marketing a partly recycled product as fully eco-friendly"
+     ],
+     "order": 28,
+     "source": "slides 166-175",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t29",
+     "title": "Cyber Laws",
+     "detail": [
+      "Cybercrime, data protection, jurisdiction, electronic evidence, balancing rights and freedom of expression",
+      "Pakistan case: PECA amended January 2025, up to 3 years jail and Rs2 million fine for false information, new National Cyber Crime Investigation Agency",
+      "International case: 746 million euro GDPR fine on Amazon, 2021",
+      "Headline case: Facebook and Cambridge Analytica, data of up to 87 million users harvested without consent",
+      "Class reflection: colleague sending threatening messages from an anonymous account, why deleting the messages is a mistake"
+     ],
+     "order": 29,
+     "source": "slides 176-184",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t30",
+     "title": "Power and Politics",
+     "detail": [
+      "Legitimate power, abuse of power, favouritism, obedience to authority, checks and balances",
+      "Pakistan case: Transparency International Corruption Perceptions Index score 28 of 100, 136th place",
+      "Research case: Milgram experiment, 65 percent gave the maximum 450-volt shock when told by an authority figure",
+      "Headline case: Enron collapse, hidden debts, culture where questioning senior leaders was risky",
+      "Class reflection: senior manager asks a junior employee to change figures in a report"
+     ],
+     "order": 30,
+     "source": "slides 185-194",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t31",
+     "title": "Ethical Leadership",
+     "detail": [
+      "Role modelling, integrity, fairness, servant leadership, courage",
+      "Pakistan case: Abdul Sattar Edhi, 500-vehicle ambulance fleet, trust earned by action",
+      "International case: Johnson and Johnson Tylenol recall, 31 million bottles, people before profit",
+      "Headline case: Boeing 737 MAX, two crashes, 346 deaths, production pressure and concealment",
+      "Class reflection: shipped product with a safety defect, admitting it will cost the company"
+     ],
+     "order": 31,
+     "source": "slides 195-203",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
+     ]
+    },
+    {
+     "id": "ss-3014-t32",
+     "title": "Workplace Ethics",
+     "detail": [
+      "Respect and dignity, confidentiality, conflict of interest, whistleblowing, fair treatment",
+      "Pakistan case: Baldia factory fire, Ali Enterprises, 255+ workers died",
+      "International case: Wells Fargo, 3 billion dollar settlement, millions of unauthorised accounts opened under sales pressure",
+      "Headline case: Uber harassment blog by Susan Fowler, complaints ignored, code of conduct enforcement",
+      "Quick quiz points: whistleblowing through safe channels, why Wells Fargo employees opened unauthorised accounts",
+      "Closing revision, your ethics toolkit, five tests before you act: legal test, fairness test, headline test, future test, mirror test"
+     ],
+     "order": 32,
+     "source": "slides 204-212",
+     "materialTitles": [
+      "Professional Ethics Lecture Slides"
      ]
     }
    ],
@@ -3308,19 +3424,6 @@
     },
     {
      "id": "ss-3014-q07",
-     "question": "Ethical egoism is best described as:",
-     "options": [
-      "Acting in your own long-term interest",
-      "Doing whatever you want",
-      "Ignoring yourself",
-      "Following majority"
-     ],
-     "answerIndex": 0,
-     "explanation": "Ethical egoism stresses long-term self-interest, not impulse.",
-     "topic": "Ethical Egoism"
-    },
-    {
-     "id": "ss-3014-q08",
      "question": "Equity compared with equality focuses on:",
      "options": [
       "Identical treatment always",
@@ -3333,7 +3436,7 @@
      "topic": "Theories of Justice"
     },
     {
-     "id": "ss-3014-q09",
+     "id": "ss-3014-q08",
      "question": "Sharing a customer's phone number without consent mainly raises which issue?",
      "options": [
       "Piracy",
@@ -3346,43 +3449,56 @@
      "topic": "Privacy"
     },
     {
-     "id": "ss-3014-q10",
-     "question": "Guessing a colleague's password to access email is an example of:",
+     "id": "ss-3014-q09",
+     "question": "Marketing a partly recycled product as fully eco-friendly is an example of:",
      "options": [
-      "Unauthorised access, hacking",
-      "Authorised access",
-      "Corporate ethics",
-      "Fair competition"
+      "Greenwashing",
+      "Whistleblowing",
+      "Stewardship",
+      "Intergenerational justice"
      ],
      "answerIndex": 0,
-     "explanation": "Access without authorisation is hacking.",
-     "topic": "Hacking"
+     "explanation": "Sustainability claims must be true and verifiable, overstating them is greenwashing.",
+     "topic": "Sustainable Development"
+    },
+    {
+     "id": "ss-3014-q10",
+     "question": "Under PECA as amended in January 2025, spreading false information can lead to:",
+     "options": [
+      "No penalty",
+      "Up to 3 years jail and a Rs2 million fine",
+      "Only a warning",
+      "A GDPR fine"
+     ],
+     "answerIndex": 1,
+     "explanation": "The amended PECA sets up to 3 years jail and a Rs2 million fine for false information.",
+     "topic": "Cyber Laws"
     },
     {
      "id": "ss-3014-q11",
-     "question": "Installing one licensed copy on 20 computers raises which issue?",
+     "question": "Johnson and Johnson recalling 31 million Tylenol bottles is presented as:",
      "options": [
-      "Privacy only",
-      "Online defamation",
-      "Piracy and intellectual property",
-      "Globalised world"
+      "Abuse of power",
+      "Ethical egoism",
+      "People before profit in ethical leadership",
+      "Unfair competition"
      ],
      "answerIndex": 2,
-     "explanation": "Unauthorised copying violates licensing and copyright.",
-     "topic": "Piracy and Intellectual Property"
+     "explanation": "The recall is the ethical leadership case of putting people before profit.",
+     "topic": "Ethical Leadership"
     },
     {
      "id": "ss-3014-q12",
-     "question": "Volkswagen Dieselgate, with cheating software in 11 million vehicles, is a case of:",
+     "question": "What are the five tests included in the ethics toolkit before taking action?",
      "options": [
-      "Cyber ethics",
-      "Corporate ethics failure",
-      "Hacking by teens",
-      "Fair competition"
+      "Legal, fairness, headline, future and mirror tests",
+      "Profit, speed, cost, loyalty and power tests",
+      "Duty, virtue, justice, egoism and natural law tests",
+      "Privacy, hacking, fraud, piracy and defamation tests"
      ],
-     "answerIndex": 1,
-     "explanation": "Dieselgate is presented under corporate ethics.",
-     "topic": "Corporate Ethics"
+     "answerIndex": 0,
+     "explanation": "The closing toolkit is the legal, fairness, headline, future and mirror tests.",
+     "topic": "Workplace Ethics"
     }
    ]
   }

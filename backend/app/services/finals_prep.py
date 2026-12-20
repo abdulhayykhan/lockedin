@@ -100,11 +100,11 @@ def seed_pack() -> dict[str, Any]:
 def load_pack(db: Any) -> dict[str, Any]:
     """Stored pack if seeded (admin appends live there), else the seed.
 
-    Curated seed fields (subtitle, the hand-checked topic-to-material
-    links and the what-to-cover bullets) always win over the stored copy,
-    so fixing them in the seed takes effect without rewriting the live
-    pack or losing appended topics. Appended topics are not in the seed,
-    so they keep their own bullets.
+    Curated seed courses always win over the stored copy, so a confirmed
+    topic list, material link, what-to-cover or assessment update in the
+    seed takes effect without rewriting the live pack. Admin-appended
+    topics are not in the seed, so they are kept after the curated topics
+    with their own bullets.
     """
     cached = _pack_cache.get(id(db))
     if cached and cached[0] > time.monotonic():
@@ -118,18 +118,24 @@ def load_pack(db: Any) -> dict[str, Any]:
         if data.get("courses"):
             seed = seed_pack()
             data["subtitle"] = seed.get("subtitle", data.get("subtitle", ""))
-            seed_topics = {
-                topic["id"]: topic
-                for course in seed.get("courses", [])
-                for topic in course.get("topics", [])
-            }
-            for course in data.get("courses", []):
-                for topic in course.get("topics", []):
-                    seed_topic = seed_topics.get(topic.get("id"))
-                    if seed_topic is not None:
-                        topic["materialTitles"] = seed_topic.get("materialTitles", [])
-                        if seed_topic.get("detail"):
-                            topic["detail"] = seed_topic["detail"]
+            # Curated seed courses win (topics, note, provisional flag and
+            # assessment), so a confirmed topic list update reaches the
+            # live pack. Admin-appended topics, whose ids are not in the
+            # seed, are kept after the curated topics.
+            stored_courses = {c.get("code"): c for c in data.get("courses", [])}
+            merged = []
+            for seed_course in seed.get("courses", []):
+                stored = stored_courses.pop(seed_course.get("code"), {})
+                seed_ids = {t.get("id") for t in seed_course.get("topics", [])}
+                appended = [
+                    t for t in stored.get("topics", []) if t.get("id") not in seed_ids
+                ]
+                course = copy.deepcopy(seed_course)
+                course["topics"] = copy.deepcopy(seed_course.get("topics", [])) + appended
+                merged.append(course)
+            merged.extend(stored_courses.values())
+            data["courses"] = merged
+            data["version"] = seed.get("version", data.get("version"))
             _pack_cache[id(db)] = (time.monotonic() + _PACK_CACHE_TTL, copy.deepcopy(data))
             return data
     pack = seed_pack()
