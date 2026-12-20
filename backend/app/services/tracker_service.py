@@ -302,9 +302,45 @@ async def rebuild_plan_for_user(
             "stale": True,
         }
     else:
-        plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
+        try:
+            plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
+            plan_summary = plan_result.summary
+            tasks = [t.model_dump() for t in plan_result.tasks]
+        except Exception:  # noqa: BLE001 - a provider outage must not kill reminders
+            # Observed 2026-12-20: one student's Planner LLM call failed
+            # in both the planner and reminder jobs, so he got no plan
+            # update and no reminders at all. Fall back to a simple
+            # deterministic rotation over his courses and deadlines;
+            # the next successful run replaces it.
+            logger.exception("Planner failed for %s; using deterministic fallback plan", uid)
+            from datetime import date as _date, timedelta as _td
+            start = _date.fromisoformat(today)
+            tasks = []
+            for index, course in enumerate(courses[:7]):
+                tasks.append({
+                    "id": f"fallback-{index + 1}",
+                    "date": (start + _td(days=index % 7)).isoformat(),
+                    "title": f"Review {course.get('title') or course.get('code') or 'course material'}",
+                    "courseId": course.get("code"),
+                    "deadlineId": None,
+                    "durationMins": 60,
+                    "priority": "medium",
+                    "done": False,
+                })
+            for deadline in (deadlines + group_deadlines)[:7]:
+                due = str(deadline.get("dueAt") or today)[:10]
+                tasks.append({
+                    "id": f"fallback-deadline-{deadline.get('id')}",
+                    "date": due if due >= today else today,
+                    "title": f"Prepare for {deadline.get('title') or 'deadline'}",
+                    "courseId": deadline.get("courseId"),
+                    "deadlineId": deadline.get("id"),
+                    "durationMins": 60,
+                    "priority": "high",
+                    "done": False,
+                })
+            plan_summary = "Your weekly study plan."
         now = utc_now()
-        tasks = [t.model_dump() for t in plan_result.tasks]
         # Preserve done state across rebuilds: a plan refresh must never
         # resurrect work the student already finished.
         existing_tasks = (existing_plan or {}).get("tasks") or []
@@ -358,7 +394,7 @@ async def rebuild_plan_for_user(
         plan_doc = {
             "uid": uid,
             "uniId": uni_id,
-            "summary": plan_summary_for_tasks(plan_result.summary, tasks),
+            "summary": plan_summary_for_tasks(plan_summary, tasks),
             "tasks": tasks,
             "clashWarnings": flow_b.clash_warnings(deadlines + group_deadlines),
             "inputHash": input_hash,

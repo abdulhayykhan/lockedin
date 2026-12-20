@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Fixed
+
+- Production log review (2026-12-20): a failed Planner model call now falls back to a simple deterministic weekly plan so reminders still run, an upload whose search indexing fails queues for retry instead of staying ready but unsearchable, onboarding double submits no longer show an "already onboarded" error, and the Profile page no longer probes the admin API for every student.
+
 ### Changed
 
 - Finals Prep assessments (2026-12-20): every course assessment now has 20 challenging questions, replacing the earlier 12-question sets. Questions use scenarios, calculations, code tracing, and close distractors across the confirmed topic lists, with explanations after submission. Best scores restart for the new assessment size so an old score is never shown as if it were out of 20.

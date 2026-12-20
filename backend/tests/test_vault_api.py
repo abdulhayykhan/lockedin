@@ -126,7 +126,10 @@ def test_embedding_failure_does_not_lose_item(client, db, fake_storage, stubs):
     stubs.embed_error = RuntimeError("quota")
     body = client.post("/api/vault/ingest", json=upload(fake_storage), headers=auth("alice")).json()
     item = db.all("vaultItems")[body["item"]["id"]]
-    assert item["status"] == "ready" and item["chunkCount"] == 0
+    # Indexing failure must not park a ready-but-unsearchable item forever:
+    # it queues for retry so search/tutor retrieval eventually works.
+    assert item["status"] == "queued_retry" and item["chunkCount"] == 0
+    assert db.all("ingestRetryQueue")[body["item"]["id"]]["status"] == "queued"
     assert "search indexing failed" in runs_by_agent(db)["Orchestrator"]["outputSummary"]
 
 

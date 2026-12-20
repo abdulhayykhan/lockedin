@@ -1,5 +1,5 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-2";
-import { requireAuth } from "../lib/guard.js?v=20261220-2";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-3";
+import { requireAuth } from "../lib/guard.js?v=20261220-3";
 import {
   bindTopbarActions,
   createEl,
@@ -7,10 +7,10 @@ import {
   initTheme,
   reportAsyncError,
   showToast,
-} from "../lib/ui.js?v=20261220-2";
-import { pendingInvitePath } from "../lib/invite.js?v=20261220-2";
-import { createSectionPicker } from "../lib/section-picker.js?v=20261220-2";
-import { renderByokPanel } from "../lib/byok.js?v=20261220-2";
+} from "../lib/ui.js?v=20261220-3";
+import { pendingInvitePath } from "../lib/invite.js?v=20261220-3";
+import { createSectionPicker } from "../lib/section-picker.js?v=20261220-3";
+import { renderByokPanel } from "../lib/byok.js?v=20261220-3";
 
 initTheme();
 bindTopbarActions();
@@ -229,6 +229,14 @@ form?.addEventListener("submit", async (e) => {
     showToast("You're all set", "success");
     saveBtn.textContent = "Saved";
   } catch (err) {
+    // A double submit, refresh, or second tab can land here after the
+    // first request already saved the profile. That is success, not an
+    // error to show the student.
+    if (/already onboarded/i.test(err.message || "")) {
+      showToast("You're all set", "success");
+      window.location.replace("/dashboard");
+      return;
+    }
     let message = err.message;
     try {
       const detail = JSON.parse(err.body || "{}").detail;

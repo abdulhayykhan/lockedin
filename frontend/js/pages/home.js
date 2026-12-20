@@ -48,7 +48,7 @@ const healthStatus = document.getElementById("health-status");
 healthBtn?.addEventListener("click", async () => {
   healthStatus.textContent = "Checking…";
   try {
-    const { apiFetch } = await import("../lib/api.js?v=20261220-2");
+    const { apiFetch } = await import("../lib/api.js?v=20261220-3");
     const data = await apiFetch("/api/health", { auth: false });
     healthStatus.textContent = `All systems running (${data.service}).`;
   } catch (err) {
@@ -128,7 +128,7 @@ if (authCtas.length) {
   // If auth never resolves, fall back to the signed-out CTAs already in the
   // HTML rather than leaving them dimmed forever.
   const fallback = window.setTimeout(showSignedOutCtas, 8000);
-  import("../lib/auth.js?v=20261220-2")
+  import("../lib/auth.js?v=20261220-3")
     .then(async ({ getUserProfile, waitForAuthState }) => {
       const render = async () => {
         window.clearTimeout(fallback);

@@ -683,7 +683,7 @@ async def ingest_vault_item(
             logger.warning("Embedding failed: %s", exc)
 
     attempts = _previous_attempts + 1
-    if result is not None:
+    if result is not None and not index_error:
         final_status = "ready"
     elif attempts >= MAX_INGEST_ATTEMPTS:
         final_status = "needs_review"
@@ -705,7 +705,11 @@ async def ingest_vault_item(
             "attempts": attempts,
             "maxAttempts": MAX_INGEST_ATTEMPTS,
             "nextRetryAt": next_retry,
-            "reason": "AI filing paused, likely quota. Your file is saved and queued for retry.",
+            "reason": (
+                "Search indexing paused, likely quota. Your file is saved and queued for retry."
+                if index_error else
+                "AI filing paused, likely quota. Your file is saved and queued for retry."
+            ),
         }
         db.collection(INGEST_RETRY_QUEUE).document(item_id).set(
             {

@@ -1,6 +1,6 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-2";
-import { getStoredUser, storeSession } from "../lib/session.js?v=20261220-2";
-import { requireAuth } from "../lib/guard.js?v=20261220-2";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261220-3";
+import { getStoredUser, storeSession } from "../lib/session.js?v=20261220-3";
+import { requireAuth } from "../lib/guard.js?v=20261220-3";
 import {
   bindTopbarActions,
   createEl,
@@ -9,9 +9,9 @@ import {
   reportAsyncError,
   safeHref,
   showToast,
-} from "../lib/ui.js?v=20261220-2";
-import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261220-2";
-import { renderByokPanel } from "../lib/byok.js?v=20261220-2";
+} from "../lib/ui.js?v=20261220-3";
+import { createSectionPicker, normalizeSectionCode } from "../lib/section-picker.js?v=20261220-3";
+import { renderByokPanel } from "../lib/byok.js?v=20261220-3";
 
 initTheme();
 bindTopbarActions();
@@ -679,9 +679,9 @@ async function init() {
   // is interactive first; each panel already shows its own loading state.
   const loadSecondary = () => {
     void Promise.allSettled([loadCr(), loadPasswordStatus(), loadPreferences(), loadRollover(), loadReport(), loadSafety()]);
-    apiFetch("/api/admin/overview")
-      .then((admin) => { if (admin) document.getElementById("admin-card").hidden = false; })
-      .catch(() => null); // non-admins get 403: card stays hidden
+    // /api/profile/me already carries isAdmin; probing the admin API
+    // here made every non-admin Profile load log a 403.
+    if (profile.isAdmin) document.getElementById("admin-card").hidden = false;
   };
   if ("requestIdleCallback" in window) requestIdleCallback(loadSecondary, { timeout: 1500 });
   else setTimeout(loadSecondary, 300);
