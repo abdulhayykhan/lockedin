@@ -39,7 +39,7 @@ CAPS = {
 # every collection on every click; each tab now loads only what it shows
 # and reuses that bounded snapshot briefly within a warm instance.
 _LOAD_CACHE: dict[tuple[int, Any, tuple[str, ...]], tuple[float, dict[str, Any]]] = {}
-_LOAD_CACHE_TTL = 600.0
+_LOAD_CACHE_TTL = 15.0
 
 
 def _rows(db: Any, collection: str, cap: Optional[int] = None) -> tuple[list[dict[str, Any]], bool]:

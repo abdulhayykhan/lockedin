@@ -37,7 +37,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 PENDING_STATUSES = ("pending", "pending_university_admin")
 _ADMIN_READ_CACHE: dict[tuple[int, str, str], tuple[float, Any]] = {}
-_ADMIN_READ_TTL = 600.0
+_ADMIN_READ_TTL = 15.0
 
 
 def _cached_admin_read(db: Any, kind: str, uni_id: str, loader: Any) -> Any:
