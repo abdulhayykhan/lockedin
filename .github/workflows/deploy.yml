@@ -53,8 +53,12 @@ jobs:
       # pip-audit itself was installed above from requirements-tools-lock.txt.
       # --no-deps: requirements-lock.txt already pins every transitive
       # dependency, so no resolution (or extra downloads) is needed.
+      # CVE-2026-137940 (Pillow ImageMath integer divide crash) has no fixed
+      # PyPI release yet; 13.1.0 is the named fix. lockedin never imports
+      # PIL or ImageMath, Pillow is only a transitive dependency. Remove
+      # the ignore when Pillow 13.1.0 is pinned.
       - name: Audit Python dependencies for known vulnerabilities
-        run: pip-audit --no-deps -r requirements-lock.txt
+        run: pip-audit --no-deps -r requirements-lock.txt --ignore-vuln CVE-2026-137940
 
       - name: Set up Node 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
