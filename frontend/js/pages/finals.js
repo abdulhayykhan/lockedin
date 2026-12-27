@@ -1,6 +1,6 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261221-1";
-import { requireAuth } from "../lib/guard.js?v=20261221-1";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261221-1";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261227-1";
+import { requireAuth } from "../lib/guard.js?v=20261227-1";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261227-1";
 
 initTheme();
 bindTopbarActions();
@@ -16,6 +16,47 @@ const state = {
 
 function percent(done, total) {
   return total ? Math.round((done / total) * 100) : 0;
+}
+
+function examLabel(course) {
+  if (!course?.examAt) return "";
+  const when = new Date(course.examAt);
+  const date = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Karachi",
+  }).format(when);
+  const time = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Karachi",
+  }).format(when);
+  return `${date}, ${time}`;
+}
+
+function paperBadge(course) {
+  if (!course?.examAt) return "";
+  if (course.paperDone) return "Paper done";
+  if (course.daysUntil === 0) return "Paper today";
+  if (course.daysUntil === 1) return "Tomorrow";
+  return `In ${course.daysUntil} days`;
+}
+
+function countdownText(data) {
+  const paper = data.nextPaper;
+  if (!paper) return "Finals complete";
+  if (paper.daysUntil === 0) return `${paper.courseTitle} paper today`;
+  if (paper.daysUntil === 1) return `${paper.courseTitle} tomorrow`;
+  return `${paper.courseTitle} in ${paper.daysUntil} days`;
+}
+
+function paceText(data) {
+  const paper = data.nextPaper;
+  if (!paper) return "Every paper is done. Keep the material for revision.";
+  if (paper.remainingTopics === 0) {
+    return `${paper.courseTitle} topics are all ticked. Revise with its assessment before the paper.`;
+  }
+  if (paper.daysUntil === 0) {
+    return `Paper today. Revise your ${paper.remainingTopics} remaining ${paper.courseTitle} topics and take its assessment.`;
+  }
+  const perDay = Math.ceil(paper.remainingTopics / paper.daysUntil);
+  return `${paper.remainingTopics} ${paper.courseTitle} topics left before the paper. About ${perDay} a day gets you there.`;
 }
 
 function progressBar(done, total, label) {
@@ -69,7 +110,7 @@ function recompute() {
     course.topicCount = course.topics.length;
     data.doneTopics += course.doneCount;
     data.totalTopics += course.topicCount;
-    if (!data.nextTopic) {
+    if (!data.nextTopic && !course.paperDone) {
       const next = course.topics.find((topic) => !topic.done);
       if (next) {
         data.nextTopic = {
@@ -81,6 +122,19 @@ function recompute() {
       }
     }
   }
+  const upcoming = data.courses.find((course) => course.examAt && !course.paperDone);
+  data.nextPaper = upcoming
+    ? {
+        courseCode: upcoming.code,
+        courseTitle: upcoming.title,
+        examAt: upcoming.examAt,
+        daysUntil: upcoming.daysUntil,
+        topicCount: upcoming.topicCount,
+        doneCount: upcoming.doneCount,
+        remainingTopics: upcoming.topicCount - upcoming.doneCount,
+      }
+    : null;
+  data.finalsComplete = !upcoming && data.courses.length > 0;
 }
 
 function topicMatches(topic) {
@@ -115,10 +169,7 @@ function renderHero() {
   const data = state.data;
   const overall = document.getElementById("finals-overall");
   const pct = percent(data.doneTopics, data.totalTopics);
-  const today = new Date();
-  const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const days = Math.round((new Date(2026, 11, 28) - startOfDay) / 86400000);
-  const countdown = days > 1 ? `${days} days to finals` : days === 1 ? "Finals start tomorrow" : "Finals are on";
+  const countdown = countdownText(data);
   const remaining = data.totalTopics - data.doneTopics;
 
   const nextBtn = createEl("button", {
@@ -150,6 +201,7 @@ function renderHero() {
             ? `Next: ${data.nextTopic.courseCode} - ${data.nextTopic.topicTitle}`
             : "Every topic is ticked. Revise with the assessments.",
         ]),
+        createEl("p", { className: "status-text", text: paceText(data) }),
         createEl("p", {
           className: "status-text",
           text: remaining
@@ -175,11 +227,12 @@ function renderToolbar() {
     allBtn,
     ...state.data.courses.map((course) => {
       const btn = createEl("button", {
-        className: `finals-tab${state.course === course.code ? " is-active" : ""}`,
-        attrs: { type: "button", "aria-pressed": String(state.course === course.code), title: course.title },
+        className: `finals-tab${state.course === course.code ? " is-active" : ""}${course.paperDone ? " is-paper-done" : ""}${state.data.nextPaper?.courseCode === course.code ? " is-next-paper" : ""}`,
+        attrs: { type: "button", "aria-pressed": String(state.course === course.code), title: `${course.title}. Paper ${examLabel(course)}. ${paperBadge(course)}` },
       }, [
         createEl("strong", { text: course.code }),
-        createEl("span", { text: `${percent(course.doneCount, course.topicCount)}%` }),
+        createEl("span", { text: examLabel(course) }),
+        createEl("span", { text: course.paperDone ? "Paper done" : `${percent(course.doneCount, course.topicCount)}%` }),
       ]);
       btn.addEventListener("click", () => {
         state.course = course.code;
@@ -412,6 +465,12 @@ function courseCard(course) {
     createEl("div", { className: "finals-course-title" }, [
       createEl("h2", { text: `${course.code} - ${course.title}` }),
       createEl("p", { className: "status-text", text: `${course.doneCount} of ${course.topicCount} topics done` }),
+      course.examAt
+        ? createEl("p", { className: "finals-exam-line" }, [
+            createEl("span", { className: `badge finals-exam-badge${course.paperDone ? " is-paper-done" : ""}`, text: paperBadge(course) }),
+            createEl("span", { text: `Paper ${examLabel(course)}` }),
+          ])
+        : createEl("span", {}),
     ]),
   ];
   if (course.provisional) headerChildren.push(createEl("span", { className: "badge", text: "Provisional list" }));
@@ -445,7 +504,7 @@ function courseCard(course) {
   }
 
   return createEl("section", {
-    className: `card stack finals-course${expanded ? " is-expanded" : ""}`,
+    className: `card stack finals-course${expanded ? " is-expanded" : ""}${course.paperDone ? " is-paper-done" : ""}${state.data.nextPaper?.courseCode === course.code ? " is-next-paper" : ""}`,
     attrs: { id: `course-${course.code}` },
   }, children);
 }

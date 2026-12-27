@@ -409,3 +409,14 @@
   .finals-course-chip { min-height: 44px; padding: 0.45rem 0.55rem; }
   .finals-card-bar { margin-top: 0.75rem; }
 }
+
+.finals-chip-exam {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.finals-course-chip.is-next-paper { border-color: var(--accent); background: var(--accent-soft); }
+.finals-course-chip.is-paper-done { opacity: 0.65; }

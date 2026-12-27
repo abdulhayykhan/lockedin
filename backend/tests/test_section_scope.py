@@ -239,7 +239,8 @@ def test_finals_material_respects_explicit_scope_and_keeps_legacy(client, db):
         db.collection("vaultItems").document(item_id).set(data)
 
     view = client.get("/api/finals-prep", headers=auth("reader5")).json()
-    material_ids = {m["id"] for m in view["courses"][0]["material"]}
+    ml = next(c for c in view["courses"] if c["code"] == "AI-3202")
+    material_ids = {m["id"] for m in ml["material"]}
     assert material_ids == {"all-ml", "legacy-ml"}
     for item_id, expected in (("own-ml", 404), ("all-ml", 200), ("legacy-ml", 200)):
         res = client.get(

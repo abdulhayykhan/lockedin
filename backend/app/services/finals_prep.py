@@ -313,7 +313,89 @@ def course_material(
     return grouped
 
 
-def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
+def _exam_at(course: dict[str, Any]) -> Optional[datetime]:
+    raw = course.get("examAt")
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_KARACHI)
+    return parsed.astimezone(_KARACHI)
+
+
+def _ordered_courses(pack: dict[str, Any]) -> list[dict[str, Any]]:
+    """Courses in official paper order; undated courses keep their place last."""
+    dated = [c for c in pack.get("courses", []) if _exam_at(c) is not None]
+    undated = [c for c in pack.get("courses", []) if _exam_at(c) is None]
+    return sorted(dated, key=lambda c: _exam_at(c)) + undated
+
+
+def _paper_fields(course: dict[str, Any], today: date) -> dict[str, Any]:
+    """Paper state for one course, by Asia/Karachi calendar day.
+
+    The datesheet gives a start time and onwards, with no end time, so a
+    paper counts as done only from the next Karachi day. On the paper day
+    itself it stays the next paper all day.
+    """
+    exam = _exam_at(course)
+    if exam is None:
+        return {"examAt": None, "daysUntil": None, "paperDone": False}
+    days = (exam.date() - today).days
+    return {
+        "examAt": exam.isoformat(),
+        "daysUntil": days,
+        "paperDone": days < 0,
+    }
+
+
+def _karachi_today(now: Optional[datetime]) -> date:
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current.astimezone(_KARACHI).date()
+
+
+def _next_paper(courses: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """First course whose paper day has not passed, in paper order."""
+    for course in courses:
+        if course.get("examAt") and not course.get("paperDone"):
+            return {
+                "courseCode": course["code"],
+                "courseTitle": course["title"],
+                "examAt": course["examAt"],
+                "daysUntil": course["daysUntil"],
+                "topicCount": course["topicCount"],
+                "doneCount": course["doneCount"],
+                "remainingTopics": course["topicCount"] - course["doneCount"],
+            }
+    return None
+
+
+def _next_topic(courses: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """First incomplete topic of the nearest upcoming paper.
+
+    Courses whose paper day has passed are skipped, so focus moves to the
+    next paper on its own. If that course is fully ticked, the following
+    upcoming course supplies the next topic.
+    """
+    for course in courses:
+        if course.get("paperDone"):
+            continue
+        for topic in course.get("topics", []):
+            if not topic.get("done"):
+                return {
+                    "courseCode": course["code"],
+                    "courseTitle": course["title"],
+                    "topicId": topic["id"],
+                    "topicTitle": topic["title"],
+                }
+    return None
+
+
+def pack_view(db: Any, *, uid: str, profile: dict[str, Any], now: Optional[datetime] = None) -> dict[str, Any]:
     """Full Finals Prep payload for one eligible student."""
     require_eligible(profile)
     pack = load_pack(db)
@@ -322,11 +404,11 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
     codes = {c["code"] for c in pack.get("courses", [])}
     material = course_material(db, uid=uid, course_codes=codes, profile=profile)
 
+    today = _karachi_today(now)
     courses = []
     total_topics = 0
     total_done = 0
-    next_topic = None
-    for course in pack.get("courses", []):
+    for course in _ordered_courses(pack):
         items = material.get(course["code"], [])
         topics = []
         done_count = 0
@@ -347,13 +429,6 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
                     "materialIds": material_ids,
                 }
             )
-            if next_topic is None and not done:
-                next_topic = {
-                    "courseCode": course["code"],
-                    "courseTitle": course["title"],
-                    "topicId": topic["id"],
-                    "topicTitle": topic["title"],
-                }
         questions = [
             {
                 "id": q["id"],
@@ -376,11 +451,14 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
                 "material": items,
                 "questions": questions,
                 "quizAttempt": attempt,
+                **_paper_fields(course, today),
             }
         )
         total_topics += len(topics)
         total_done += done_count
 
+    next_paper = _next_paper(courses)
+    next_topic = _next_topic(courses)
     return {
         "eligible": True,
         "packId": PACK_ID,
@@ -390,10 +468,12 @@ def pack_view(db: Any, *, uid: str, profile: dict[str, Any]) -> dict[str, Any]:
         "totalTopics": total_topics,
         "doneTopics": total_done,
         "nextTopic": next_topic,
+        "nextPaper": next_paper,
+        "finalsComplete": next_paper is None and bool(courses),
     }
 
 
-def summary(db: Any, *, uid: str, profile: Optional[dict[str, Any]]) -> dict[str, Any]:
+def summary(db: Any, *, uid: str, profile: Optional[dict[str, Any]], now: Optional[datetime] = None) -> dict[str, Any]:
     """Dashboard card payload. Ineligible students simply get eligible false."""
     if not eligible(profile):
         return {"eligible": False}
@@ -402,37 +482,40 @@ def summary(db: Any, *, uid: str, profile: Optional[dict[str, Any]]) -> dict[str
     pack = load_pack(db)
     progress = load_progress(db, uid)
     done_ids = set(progress["doneTopicIds"])
+    today = _karachi_today(now)
     courses = []
     total_topics = 0
     done_topics = 0
-    next_topic = None
-    for course in pack.get("courses", []):
+    view_courses = []
+    for course in _ordered_courses(pack):
         topics = sorted(course.get("topics", []), key=lambda t: t.get("order", 0))
         done_count = sum(1 for topic in topics if topic["id"] in done_ids)
         total_topics += len(topics)
         done_topics += done_count
-        if next_topic is None:
-            for topic in topics:
-                if topic["id"] not in done_ids:
-                    next_topic = {
-                        "courseCode": course["code"],
-                        "courseTitle": course["title"],
-                        "topicId": topic["id"],
-                        "topicTitle": topic["title"],
-                    }
-                    break
-        courses.append({
+        entry = {
             "code": course["code"],
             "title": course["title"],
             "topicCount": len(topics),
             "doneCount": done_count,
+            **_paper_fields(course, today),
+        }
+        courses.append(entry)
+        view_courses.append({
+            **entry,
+            "topics": [
+                {"id": t["id"], "title": t["title"], "done": t["id"] in done_ids}
+                for t in topics
+            ],
         })
+    next_paper = _next_paper(courses)
     return {
         "eligible": True,
         "title": pack.get("title", "Finals Prep"),
         "totalTopics": total_topics,
         "doneTopics": done_topics,
-        "nextTopic": next_topic,
+        "nextTopic": _next_topic(view_courses),
+        "nextPaper": next_paper,
+        "finalsComplete": next_paper is None and bool(courses),
         "courses": courses,
     }
 

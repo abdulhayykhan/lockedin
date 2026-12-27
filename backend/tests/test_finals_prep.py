@@ -65,7 +65,10 @@ def test_only_bsai_semester5_duet_can_open_pack(client, db):
     data = res.json()
     assert data["totalTopics"] == 160
     assert data["doneTopics"] == 0
-    assert data["nextTopic"]["courseCode"] == "AI-3202"
+    assert [c["code"] for c in data["courses"]] == [
+        "NS-3012", "CS-3110", "SS-3012", "AI-3202", "AI-3203", "SS-3014",
+    ]
+    assert "29 December 2026 to 9 January 2027" in data["subtitle"]
     # Answers never ship with the pack; they come back after submitting.
     assert all("answerIndex" not in q for c in data["courses"] for q in c["questions"])
 
@@ -96,8 +99,10 @@ def test_progress_is_per_student_and_persisted(client, db):
     theirs = client.get("/api/finals-prep", headers=auth("two")).json()
     assert mine["doneTopics"] == 1
     assert theirs["doneTopics"] == 0
-    assert mine["courses"][0]["topics"][0]["done"] is True
-    assert theirs["courses"][0]["topics"][0]["done"] is False
+    mine_ml = next(c for c in mine["courses"] if c["code"] == "AI-3202")
+    theirs_ml = next(c for c in theirs["courses"] if c["code"] == "AI-3202")
+    assert mine_ml["topics"][0]["done"] is True
+    assert theirs_ml["topics"][0]["done"] is False
 
     res = client.post(
         "/api/finals-prep/topics/ai-3202-t01/toggle",
@@ -126,7 +131,7 @@ def test_quiz_scoring_and_attempt_record(client, db):
     assert data["results"][0]["explanation"]
 
     view = client.get("/api/finals-prep", headers=auth("quizzer")).json()
-    attempt = view["courses"][0]["quizAttempt"]
+    attempt = next(c for c in view["courses"] if c["code"] == "AI-3202")["quizAttempt"]
     assert attempt["score"] == 19 and attempt["bestScore"] == 19 and attempt["attempts"] == 1
 
 
@@ -154,7 +159,7 @@ def test_quiz_best_score_resets_when_question_count_changes(client, db):
     )
     assert res.status_code == 200, res.text
     view = client.get("/api/finals-prep", headers=auth("legacyquizzer")).json()
-    attempt = view["courses"][0]["quizAttempt"]
+    attempt = next(c for c in view["courses"] if c["code"] == "AI-3202")["quizAttempt"]
     assert attempt["score"] == 10 and attempt["total"] == 20
     assert attempt["bestScore"] == 10 and attempt["attempts"] == 4
 
@@ -179,7 +184,7 @@ def test_material_links_shared_only_and_download_gate(client, db):
         }
     )
     view = client.get("/api/finals-prep", headers=auth("classmate")).json()
-    ml = view["courses"][0]
+    ml = next(c for c in view["courses"] if c["code"] == "AI-3202")
     assert [m["id"] for m in ml["material"]] == ["shared-ml"]
     svm_topic = next(t for t in ml["topics"] if t["id"] == "ai-3202-t19")
     assert "shared-ml" in svm_topic["materialIds"]
@@ -249,7 +254,8 @@ def test_dashboard_finals_card_is_interactive():
         'id="finals-card-continue"',
     ):
         assert marker in dashboard_html
-    assert "days to finals" in dashboard_js
+    assert "summary.nextPaper" in dashboard_js
+    assert "28 December" not in dashboard_js
     assert "summary.courses" in dashboard_js
     assert "/finals#course-" in dashboard_js
     assert ".finals-course-chip:hover" in dashboard_css
@@ -334,7 +340,7 @@ def test_topic_material_is_curated_not_keyword_matched(client, db):
             }
         )
     view = client.get("/api/finals-prep", headers=auth("reader2")).json()
-    ml = view["courses"][0]
+    ml = next(c for c in view["courses"] if c["code"] == "AI-3202")
     by_id = {t["id"]: t["materialIds"] for t in ml["topics"]}
     assert by_id["ai-3202-t01"] == ["types-ml"]
     assert by_id["ai-3202-t02"] == ["concept-ml"]
@@ -423,3 +429,71 @@ def test_pdf_preview_csp_allows_supabase_objects():
     vercel = (ROOT / "vercel.json").read_text(encoding="utf-8")
     assert "object-src https://*.supabase.co" in vercel
     assert "object-src 'none'" not in vercel
+
+
+def test_datesheet_paper_order_next_paper_and_states(db):
+    from datetime import datetime, timezone
+
+    from app.services import finals_prep
+
+    _user(db, "datesheet")
+    profile = db.collection("users").document("datesheet").get().to_dict()
+
+    def at(iso):
+        return datetime.fromisoformat(iso).astimezone(timezone.utc)
+
+    # 27 Dec Karachi: first paper is Probability and Statistics in 2 days.
+    summary = finals_prep.summary(db, uid="datesheet", profile=profile, now=at("2026-12-27T09:00:00+05:00"))
+    assert [c["code"] for c in summary["courses"]] == [
+        "NS-3012", "CS-3110", "SS-3012", "AI-3202", "AI-3203", "SS-3014",
+    ]
+    assert summary["nextPaper"]["courseCode"] == "NS-3012"
+    assert summary["nextPaper"]["daysUntil"] == 2
+    assert summary["nextPaper"]["remainingTopics"] == 21
+    assert summary["nextTopic"]["courseCode"] == "NS-3012"
+    assert summary["finalsComplete"] is False
+    assert summary["courses"][0]["examAt"] == "2026-12-29T14:00:00+05:00"
+    assert summary["courses"][2]["examAt"] == "2027-01-02T12:30:00+05:00"
+
+    # Paper day itself: still the next paper all day, not done.
+    summary = finals_prep.summary(db, uid="datesheet", profile=profile, now=at("2026-12-29T18:00:00+05:00"))
+    assert summary["nextPaper"]["courseCode"] == "NS-3012"
+    assert summary["nextPaper"]["daysUntil"] == 0
+    assert summary["courses"][0]["paperDone"] is False
+
+    # Day after: Probability is paper done, focus shifts to COAL.
+    view = finals_prep.pack_view(db, uid="datesheet", profile=profile, now=at("2026-12-30T09:00:00+05:00"))
+    assert view["courses"][0]["paperDone"] is True
+    assert view["nextPaper"]["courseCode"] == "CS-3110"
+    assert view["nextPaper"]["daysUntil"] == 1
+    assert view["nextTopic"]["courseCode"] == "CS-3110"
+    # Paper-done course topics stay accessible and are not auto-ticked.
+    assert view["courses"][0]["topicCount"] == 21
+    assert view["courses"][0]["doneCount"] == 0
+    assert len(view["courses"][0]["questions"]) == 20
+
+    # After the last paper day: finals complete, no next paper or topic.
+    summary = finals_prep.summary(db, uid="datesheet", profile=profile, now=at("2027-01-10T09:00:00+05:00"))
+    assert summary["nextPaper"] is None
+    assert summary["nextTopic"] is None
+    assert summary["finalsComplete"] is True
+    assert all(c["paperDone"] for c in summary["courses"])
+
+
+def test_next_topic_skips_fully_ticked_next_paper_course(db):
+    from datetime import datetime, timezone
+
+    from app.services import finals_prep
+
+    _user(db, "ticked")
+    profile = db.collection("users").document("ticked").get().to_dict()
+    pack = finals_prep.seed_pack()
+    probability = next(c for c in pack["courses"] if c["code"] == "NS-3012")
+    db.collection("finalsPrepProgress").document("ticked").set(
+        {"doneTopicIds": [t["id"] for t in probability["topics"]], "quizAttempts": {}}
+    )
+    now = datetime.fromisoformat("2026-12-27T09:00:00+05:00").astimezone(timezone.utc)
+    summary = finals_prep.summary(db, uid="ticked", profile=profile, now=now)
+    assert summary["nextPaper"]["courseCode"] == "NS-3012"
+    assert summary["nextPaper"]["remainingTopics"] == 0
+    assert summary["nextTopic"]["courseCode"] == "CS-3110"

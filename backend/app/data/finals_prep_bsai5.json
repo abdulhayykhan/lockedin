@@ -2,7 +2,7 @@
  "packId": "duet-bsai-5-finals",
  "version": 4,
  "title": "Finals Prep",
- "subtitle": "Finals, 28 December 2026 to 9 January 2027. Topics in order, shared material, and a challenging 20-question assessment for every course. Tick topics as you finish them.",
+ "subtitle": "Finals, 29 December 2026 to 9 January 2027. Courses in paper order, with shared material and a challenging 20-question assessment for every course. Tick topics as you finish them.",
  "uniId": "dawood-uet",
  "degree": "BSAI",
  "semester": 5,
@@ -10,6 +10,7 @@
   {
    "code": "AI-3202",
    "title": "Machine Learning",
+   "examAt": "2027-01-05T14:00:00+05:00",
    "note": "Topics in order from the class notes. ROC AUC, PCA and standalone K-Fold Cross-Validation were marked excluded from the finals in the notes.",
    "provisional": false,
    "topics": [
@@ -633,6 +634,7 @@
   {
    "code": "AI-3203",
    "title": "Artificial Neural Networks and Deep Learning",
+   "examAt": "2027-01-07T14:00:00+05:00",
    "note": "Topics in order from the class notes.",
    "provisional": false,
    "topics": [
@@ -1213,6 +1215,7 @@
   {
    "code": "CS-3110",
    "title": "Computer Organization and Assembly Language",
+   "examAt": "2026-12-31T14:00:00+05:00",
    "note": "Theory topics first, then 8086 assembly coding topics in basics to advanced order. For coding topics, write the program once instead of only reading it.",
    "provisional": false,
    "topics": [
@@ -2085,6 +2088,7 @@
   {
    "code": "NS-3012",
    "title": "Probability and Statistics",
+   "examAt": "2026-12-29T14:00:00+05:00",
    "note": "Topics in order from the class notes, chapters 1, 2, 3, 4, 5, 6, 8 and 10.",
    "provisional": false,
    "topics": [
@@ -2656,6 +2660,7 @@
   {
    "code": "SS-3012",
    "title": "Logical and Critical Thinking",
+   "examAt": "2027-01-02T12:30:00+05:00",
    "note": "Topics in lecture order, Lecture 1 to Lecture 6.",
    "provisional": false,
    "topics": [
@@ -3374,6 +3379,7 @@
   {
    "code": "SS-3014",
    "title": "Professional Ethics",
+   "examAt": "2027-01-09T12:30:00+05:00",
    "note": "",
    "provisional": false,
    "topics": [

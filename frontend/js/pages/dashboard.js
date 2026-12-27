@@ -1,7 +1,7 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261221-1";
-import { requireAuth } from "../lib/guard.js?v=20261221-1";
-import { deadlineRowElement } from "../lib/format.js?v=20261221-1";
-import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261221-1";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261227-1";
+import { requireAuth } from "../lib/guard.js?v=20261227-1";
+import { deadlineRowElement } from "../lib/format.js?v=20261227-1";
+import { bindTopbarActions, createEl, initTheme, reportAsyncError, safeHref, showToast } from "../lib/ui.js?v=20261227-1";
 
 initTheme();
 bindTopbarActions();
@@ -77,6 +77,19 @@ async function init() {
     );
   }
 
+
+function finalsExamLabel(course) {
+  if (!course?.examAt) return "";
+  const when = new Date(course.examAt);
+  const date = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Karachi",
+  }).format(when);
+  const time = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Karachi",
+  }).format(when);
+  return `${date}, ${time}`;
+}
+
   if (profile.finalsPrepEligible) {
     cachedApiFetch("/api/finals-prep/summary", 60 * 1000).then((summary) => {
       if (!summary?.eligible) return;
@@ -88,20 +101,16 @@ async function init() {
       const remaining = total - done;
       const percent = total ? Math.round((done / total) * 100) : 0;
 
-      const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
-      const today = startOfDay(new Date());
-      const finalsStart = new Date(2026, 11, 28);
-      const finalsEnd = new Date(2027, 0, 9);
-      const daysToFinals = Math.round((finalsStart - today) / 86400000);
+      const paper = summary.nextPaper;
       const countdown = document.getElementById("finals-card-countdown");
-      if (daysToFinals > 1) {
-        countdown.textContent = `${daysToFinals} days to finals`;
-      } else if (daysToFinals === 1) {
-        countdown.textContent = "Finals start tomorrow";
-      } else if (today <= finalsEnd) {
-        countdown.textContent = "Finals are on";
-      } else {
+      if (!paper) {
         countdown.textContent = "Finals complete";
+      } else if (paper.daysUntil === 0) {
+        countdown.textContent = `${paper.courseTitle} paper today`;
+      } else if (paper.daysUntil === 1) {
+        countdown.textContent = `${paper.courseTitle} tomorrow`;
+      } else {
+        countdown.textContent = `${paper.courseTitle} in ${paper.daysUntil} days`;
       }
 
       document.getElementById("finals-card-next-label").textContent =
@@ -111,13 +120,15 @@ async function init() {
         : "Revise with the course assessments.";
 
       const pace = document.getElementById("finals-card-pace");
-      if (remaining === 0) {
-        pace.textContent = "Every topic is ticked. Keep it fresh with a challenging course assessment.";
-      } else if (daysToFinals > 0) {
-        const perDay = Math.ceil(remaining / daysToFinals);
-        pace.textContent = `${remaining} topics left. About ${perDay} a day gets you there before 28 December.`;
+      if (!paper) {
+        pace.textContent = "Every paper is done. Keep the material for revision.";
+      } else if (paper.remainingTopics === 0) {
+        pace.textContent = `${paper.courseTitle} topics are all ticked. Revise with its assessment before the paper on ${finalsExamLabel(paper)}.`;
+      } else if (paper.daysUntil === 0) {
+        pace.textContent = `Paper today at ${finalsExamLabel(paper)}. Revise your ${paper.remainingTopics} remaining ${paper.courseTitle} topics and take its assessment.`;
       } else {
-        pace.textContent = `${remaining} topics left. Pick one course and finish its next topic.`;
+        const perDay = Math.ceil(paper.remainingTopics / paper.daysUntil);
+        pace.textContent = `${paper.remainingTopics} ${paper.courseTitle} topics left before the paper on ${finalsExamLabel(paper)}. About ${perDay} a day gets you there.`;
       }
 
       const continueLink = document.getElementById("finals-card-continue");
@@ -135,11 +146,11 @@ async function init() {
           const chip = createEl(
             "a",
             {
-              className: `finals-course-chip${coursePercent === 100 ? " is-complete" : ""}`,
+              className: `finals-course-chip${coursePercent === 100 ? " is-complete" : ""}${course.paperDone ? " is-paper-done" : ""}${paper?.courseCode === course.code ? " is-next-paper" : ""}`,
               attrs: {
                 href: `/finals#course-${encodeURIComponent(course.code)}`,
-                "aria-label": `${course.code} ${course.title}: ${courseDone} of ${courseTotal} topics done`,
-                title: course.title,
+                "aria-label": `${course.code} ${course.title}: ${courseDone} of ${courseTotal} topics done. Paper ${finalsExamLabel(course)}${course.paperDone ? ". Paper done" : ""}`,
+                title: `${course.title}. Paper ${finalsExamLabel(course)}`,
               },
             },
             [
@@ -147,6 +158,10 @@ async function init() {
                 createEl("strong", { text: course.code }),
                 createEl("span", { text: `${courseDone}/${courseTotal}` }),
               ]),
+              createEl("span", {
+                className: "finals-chip-exam",
+                text: course.paperDone ? "Paper done" : finalsExamLabel(course),
+              }),
               createEl("span", { className: "finals-chip-track", attrs: { "aria-hidden": "true" } }, [
                 createEl("span", {
                   className: "finals-chip-fill",

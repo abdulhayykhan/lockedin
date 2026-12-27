@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-21 |
+| Last updated | 2026-12-27 |
 
 ## Conventions
 
@@ -23,6 +23,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Verified | Every entry was checked on the live service, not only in code |
 
 ## Unreleased
+
+### Changed
+
+- Finals Prep datesheet update (2026-12-27): courses now follow the official paper order from 29 December 2026 to 9 January 2027, every course card, tab and dashboard chip shows its paper date and time, the countdown and daily pace target the next paper instead of finals as a whole, the next topic always comes from the nearest upcoming paper, and a course shows Paper done and steps back once its paper day has passed. Topics, material and assessments stay accessible after the paper.
 
 ### Fixed
 

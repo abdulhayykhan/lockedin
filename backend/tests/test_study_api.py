@@ -151,7 +151,7 @@ def test_exam_prep_creates_plan_and_daily_quiz(client, study_setup):
     res = client.post(
         "/api/study/exam-prep",
         headers=auth("bob"),
-        json={"courseId": "CS2001", "examTitle": "CS2001 Midterm", "examDate": "2026-12-19"},
+        json={"courseId": "CS2001", "examTitle": "CS2001 Midterm", "examDate": "2027-12-19"},
     )
     assert res.status_code == 200
     plan = res.json()["examPlan"]

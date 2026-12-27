@@ -254,3 +254,14 @@
   .finals-question { padding: 0.75rem; }
   .finals-quiz-option { min-height: 44px; padding: 0.6rem 0.7rem; }
 }
+
+.finals-exam-line {
+  display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;
+  margin-top: 0.3rem; color: var(--muted); font-size: 0.85rem; font-weight: 700;
+}
+.finals-exam-badge { background: var(--accent-soft); color: var(--accent-text); }
+.finals-exam-badge.is-paper-done { background: var(--surface-2); color: var(--muted); }
+.finals-course.is-next-paper { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.finals-course.is-paper-done { opacity: 0.72; }
+.finals-tab.is-next-paper { border-color: var(--accent); }
+.finals-tab.is-paper-done { opacity: 0.65; }
