@@ -59,7 +59,7 @@ def test_job_run_stores_failures_with_identity(client, db, tracker_setup, monkey
     from app.config import get_settings
     from app.services import tracker_service
 
-    secret = "test-scheduler-secret-123456"
+    secret = "test-test-test-test"
     monkeypatch.setattr(get_settings(), "scheduler_secret", secret)
     db.collection("users").document("bob").update(
         {"email": "24f-ai-099@students.duet.edu.pk"}
