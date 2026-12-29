@@ -17,12 +17,15 @@
 }
 .finals-hero-ring-center strong { font-size: 1.55rem; line-height: 1; }
 .finals-hero-ring-center span { color: var(--muted); font-size: 0.78rem; font-weight: 700; }
-.finals-hero-copy { display: grid; gap: 0.55rem; min-width: 0; }
+.finals-hero-copy { display: grid; gap: 0.55rem; min-width: 0; max-width: 100%; }
+.finals-hero-copy > * { min-width: 0; max-width: 100%; }
 .finals-countdown {
-  justify-self: start; padding: 0.28rem 0.65rem; border-radius: 999px;
+  justify-self: start; max-width: 100%; padding: 0.32rem 0.7rem; border-radius: 999px;
   background: var(--highlighter); color: var(--ink);
-  font-size: 0.82rem; font-weight: 800; white-space: nowrap;
+  font-size: 0.82rem; font-weight: 800; line-height: 1.3; text-align: center;
+  white-space: normal; overflow-wrap: anywhere;
 }
+.finals-hero-copy .status-text { overflow-wrap: anywhere; }
 .finals-hero-next { margin: 0; font-size: 1.15rem; font-weight: 800; overflow-wrap: anywhere; }
 
 .finals-progress { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
@@ -210,7 +213,7 @@
 @media (max-width: 760px) {
   .finals-hero { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
   .finals-hero-copy { justify-items: center; width: 100%; }
-  .finals-countdown { justify-self: center; }
+  .finals-countdown { justify-self: center; border-radius: 1rem; }
   .finals-toolbar { top: 0.5rem; }
   .finals-toolbar-row { grid-template-columns: minmax(0, 1fr); }
   .finals-filter { width: 100%; }
@@ -259,7 +262,7 @@
   display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;
   margin-top: 0.3rem; color: var(--muted); font-size: 0.85rem; font-weight: 700;
 }
-.finals-exam-badge { background: var(--accent-soft); color: var(--accent-text); }
+.finals-exam-badge { background: var(--accent-soft); color: var(--accent-text); overflow-wrap: anywhere; }
 .finals-exam-badge.is-paper-done { background: var(--surface-2); color: var(--muted); }
 .finals-course.is-next-paper { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .finals-course.is-paper-done { opacity: 0.72; }

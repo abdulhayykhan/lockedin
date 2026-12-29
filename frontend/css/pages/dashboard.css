@@ -159,6 +159,7 @@
 
 .finals-card-copy {
   min-width: 0;
+  max-width: 100%;
   display: grid;
   gap: 0.55rem;
 }
@@ -175,13 +176,17 @@
 }
 
 .finals-countdown {
-  padding: 0.28rem 0.65rem;
+  max-width: 100%;
+  padding: 0.32rem 0.7rem;
   border-radius: 999px;
   background: var(--highlighter);
   color: var(--ink);
   font-size: 0.82rem;
   font-weight: 800;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .finals-next-label {
@@ -204,6 +209,7 @@
 .finals-pace {
   margin: 0;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .finals-course-chips {
@@ -366,6 +372,8 @@
   .finals-pace {
     text-align: center;
   }
+
+  .finals-countdown { border-radius: 1rem; }
 
   .finals-course-chips {
     grid-template-columns: repeat(2, minmax(0, 1fr));

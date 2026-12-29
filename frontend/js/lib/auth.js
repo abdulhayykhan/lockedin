@@ -1,5 +1,5 @@
-import { apiFetch } from "./api.js?v=20261229-1";
-import { clearSession, getStoredUser, getToken, storeSession, tokenExpiry } from "./session.js?v=20261229-1";
+import { apiFetch } from "./api.js?v=20261230-1";
+import { clearSession, getStoredUser, getToken, storeSession, tokenExpiry } from "./session.js?v=20261230-1";
 
 export async function sendUniversitySignInCode(email, turnstileToken = "") {
   const cleanEmail = email.trim().toLowerCase();

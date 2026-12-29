@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-29 |
+| Last updated | 2026-12-30 |
 
 ## Conventions
 
@@ -26,6 +26,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Fixed
 
+- Finals Prep mobile overflow (2026-12-30): the next-paper pill on the Finals page and dashboard card now wraps inside the card on phones instead of forcing the hero column wider than the screen, so long course names and the pace line stay fully visible at mobile widths.
 - Daily job failures and moderation false positives (2026-12-29): a slow Planner model call now times out inside the plan rebuild so the deterministic fallback plan and reminders still land instead of the whole student failing, and job records now store which student failed and why. Chat moderation no longer escalates everyday slang or a complaint about a blocked message when there is no clear policy signal, while real violations stay fail-closed. The admin moderation queue shows one combined response-time paragraph instead of the same text twice. Ready vault files that lost search indexing or their summary during a provider outage are now repaired in place by the nightly ingest-retry job, keeping the same item, title and sharing.
 
 ### Changed
