@@ -19,6 +19,13 @@ from app.services.vault_store import load_user_courses
 
 logger = logging.getLogger(__name__)
 
+# The scheduled jobs allow 60 seconds per student. A slow Planner LLM
+# call must time out inside rebuild_plan_for_user so the deterministic
+# fallback plan and reminders still land, instead of the whole rebuild
+# being cancelled by the job-level timeout (observed 27-29 Dec 2026:
+# planner/reminder failedUsers with no plan update at all).
+PLANNER_LLM_TIMEOUT_SECONDS = 45.0
+
 
 def today_iso() -> str:
     return datetime.now(timezone.utc).date().isoformat()
@@ -303,7 +310,10 @@ async def rebuild_plan_for_user(
         }
     else:
         try:
-            plan_result = await planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid)
+            plan_result = await asyncio.wait_for(
+                planner.run(deadlines + group_deadlines, courses, weak_topics, today, uid),
+                timeout=PLANNER_LLM_TIMEOUT_SECONDS,
+            )
             plan_summary = plan_result.summary
             tasks = [t.model_dump() for t in plan_result.tasks]
         except Exception:  # noqa: BLE001 - a provider outage must not kill reminders

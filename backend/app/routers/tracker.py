@@ -3,6 +3,7 @@
 import asyncio
 import hmac
 import logging
+import re
 import time
 from typing import Any, Optional
 
@@ -800,6 +801,28 @@ async def mark_notification_read(
     return {"id": notif_id, "read": True}
 
 
+_ROLL_PREFIX_RE = re.compile(r"^\d{2}f-[a-z]+-\d{3}$")
+
+
+def _job_failure_record(uid: str, profile: dict[str, Any], exc: Exception) -> dict[str, Any]:
+    """Identity and error for one failed scheduled-job user.
+
+    Stored on the jobRuns doc so a failedUsers count is never anonymous
+    again. Only the roll prefix (when the email has one) and uid are
+    kept, never the full email, and the message is truncated.
+    """
+    email = str(profile.get("email") or "")
+    prefix = email.split("@", 1)[0].strip().lower()
+    record: dict[str, Any] = {
+        "uid": uid,
+        "errorType": type(exc).__name__,
+        "error": str(exc)[:300] or type(exc).__name__,
+    }
+    if _ROLL_PREFIX_RE.match(prefix):
+        record["rollPrefix"] = prefix
+    return record
+
+
 JOB_RUNS = "jobRuns"
 JOB_STATE = "jobState"
 KNOWN_JOBS = {"planner", "reminder", "ingest-retry", "upload-orphans", "push", "semester-reports"}
@@ -945,6 +968,7 @@ async def run_scheduled_job(
 
         processed = 0
         failed = 0
+        failures: list[dict[str, Any]] = []
         skipped = 0
         planner_skipped = 0
         email_reminders_sent = 0
@@ -1025,9 +1049,10 @@ async def run_scheduled_job(
                                 "Email deadline reminder failed for one user"
                             )
                             email_reminder_failures += 1
-                except Exception:  # noqa: BLE001 - one student's failure must not stop the rest
+                except Exception as exc:  # noqa: BLE001 - one student's failure must not stop the rest
                     logger.exception("Scheduled %s job failed for one user", name)
                     failed += 1
+                    failures.append(_job_failure_record(uid, profile, exc))
                     continue
                 processed += 1
             if not page_completed or not has_more:
@@ -1047,6 +1072,7 @@ async def run_scheduled_job(
             status=run_status,
             processedUsers=processed,
             failedUsers=failed,
+            failures=failures,
             skippedUsers=skipped,
             plannerSkippedUsers=planner_skipped,
             emailRemindersSent=email_reminders_sent,
@@ -1064,6 +1090,7 @@ async def run_scheduled_job(
             "status": run_status,
             "processedUsers": processed,
             "failedUsers": failed,
+            "failures": failures,
             "skippedUsers": skipped,
             "plannerSkippedUsers": planner_skipped,
             "emailRemindersSent": email_reminders_sent,

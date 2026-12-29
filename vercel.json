@@ -308,6 +308,11 @@
       "schedule": "0 5 * * *",
       "path": "/api/jobs/upload-orphans",
       "requestMethod": "POST"
+    },
+    "vault-repair": {
+      "schedule": "30 18 * * *",
+      "path": "/api/jobs/ingest-retry",
+      "requestMethod": "POST"
     }
   }
 }

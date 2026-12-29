@@ -131,6 +131,7 @@ async def admin_overview(
         "pendingReports": len(pending),
         "responseExpectation": safety.response_expectation(),
         "urgentResponseExpectation": safety.response_expectation(urgent=True),
+        "queueExpectation": safety.queue_expectation(),
     }
 
 
@@ -821,6 +822,7 @@ async def moderation_queue(
         "reports": reports,
         "responseExpectation": safety.response_expectation(),
         "urgentResponseExpectation": safety.response_expectation(urgent=True),
+        "queueExpectation": safety.queue_expectation(),
     }
 
 

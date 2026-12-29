@@ -67,6 +67,24 @@ def response_expectation(urgent: bool = False) -> str:
     )
 
 
+def queue_expectation() -> str:
+    """One combined paragraph for the admin moderation queue.
+
+    The queue used to concatenate the normal and urgent
+    response_expectation() sentences, which repeated the same
+    "A moderator aims to review... Blocking takes effect immediately"
+    text twice with only the hours changed.
+    """
+    settings = get_settings()
+    return (
+        "A moderator aims to review reports within "
+        f"{settings.moderation_response_hours} hours, and urgent reports "
+        f"within {settings.moderation_urgent_response_hours} hours. "
+        "Blocking takes effect immediately, so students do not have to "
+        "wait for review to stop contact."
+    )
+
+
 def response_due_at(urgent: bool = False) -> str:
     settings = get_settings()
     hours = (

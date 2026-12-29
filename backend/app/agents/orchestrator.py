@@ -842,6 +842,96 @@ async def retry_ingest_item(
     return result
 
 
+
+async def repair_ready_vault_items(db: Any, *, limit: int = 20) -> dict[str, Any]:
+    """Repair ready items that lost indexing or their summary.
+
+    A provider outage during ingest can leave a ready item with zero
+    search chunks (tutor search cannot read it) or an empty summary
+    (Lecture Digest failed after filing). Observed in production:
+    two section files with chunkCount 0 and several notes with no
+    summary after Gemini 503s. This repairs them in place: same item
+    id, title, visibility and Finals Prep material links, only the
+    missing chunks/summary are filled. Runs inside the ingest-retry
+    job so it needs no new scheduler surface.
+    """
+    settings = get_settings()
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    repaired = failed = scanned = 0
+    snaps = list(
+        db.collection(VAULT)
+        .where(filter=FieldFilter("status", "==", "ready"))
+        .limit(500)
+        .stream()
+    )
+    for snap in snaps:
+        if repaired + failed >= limit:
+            break
+        item = snap.to_dict() or {}
+        needs_chunks = not item.get("chunkCount")
+        needs_summary = not str(item.get("summary") or "").strip()
+        if not needs_chunks and not needs_summary:
+            continue
+        if item.get("kind") != "file" or not item.get("storagePath"):
+            continue
+        scanned += 1
+        item_id = snap.id
+        owner = CurrentUser(
+            uid=item.get("uid") or "", email="", role="student",
+            uni_id=item.get("uniId"),
+        )
+        try:
+            raw = storage.read_bytes(item["storagePath"], max_bytes)
+            mime = (item.get("mimeType") or "").lower()
+            text = text_extract.extract_text(raw, mime)
+            updates: dict[str, Any] = {}
+            if needs_chunks:
+                index_text = text or "\n".join(
+                    [item.get("summary") or "", *(item.get("keyPoints") or [])]
+                ).strip()
+                if index_text:
+                    count = await _index_chunks(
+                        db, user=owner, uni_id=item.get("uniId") or "",
+                        item_id=item_id, item=item, text=index_text,
+                    )
+                    if count:
+                        updates["chunkCount"] = count
+            if needs_summary:
+                if text_extract.gemini_reads_inline(mime) and len(raw) <= 15 * 1024 * 1024:
+                    parts = [types.Part.from_bytes(data=raw, mime_type=mime)]
+                elif text:
+                    parts = [types.Part(text=f"File text ({item.get('fileName')}):\n{text[:MAX_PROMPT_TEXT_CHARS]}")]
+                else:
+                    parts = []
+                if parts:
+                    digest = await lecture_digest.run(
+                        parts, item.get("title") or "Study material", owner.uid
+                    )
+                    if digest.summary.strip():
+                        updates["summary"] = digest.summary
+                        updates["keyPoints"] = digest.keyPoints
+                        updates["flashcards"] = [
+                            f.model_dump() for f in digest.flashcards
+                        ]
+            if updates:
+                updates["updatedAt"] = utc_now()
+                db.collection(VAULT).document(item_id).update(updates)
+                record_run(
+                    db, uid=owner.uid, uni_id=item.get("uniId") or "",
+                    agent="Orchestrator", trigger="vault.repair",
+                    input_summary=item.get("title") or item_id,
+                    output_summary=(
+                        f"Repaired in place: {', '.join(sorted(updates))}"
+                    ),
+                    item_id=item_id,
+                )
+                repaired += 1
+        except Exception:  # noqa: BLE001 - one item must not stop the sweep
+            logger.exception("Vault repair failed for item %s", item_id)
+            failed += 1
+    return {"repaired": repaired, "repairFailed": failed, "repairScanned": scanned}
+
+
 async def process_ingest_retry_queue(db: Any, *, limit: int = 100) -> dict[str, Any]:
     """Scheduled worker: retry due queued ingests, oldest first.
 
@@ -886,8 +976,9 @@ async def process_ingest_retry_queue(db: Any, *, limit: int = 100) -> dict[str, 
         except Exception:  # noqa: BLE001 - one item must not stop the queue
             logger.exception("Ingest retry failed for one item")
             failed += 1
+    repair = await repair_ready_vault_items(db)
     return {"job": "ingest-retry", "processed": processed,
-            "succeeded": succeeded, "failed": failed, "due": len(due)}
+            "succeeded": succeeded, "failed": failed, "due": len(due), **repair}
 
 
 async def curate_existing_link(db, user, profile, item_ref, data):

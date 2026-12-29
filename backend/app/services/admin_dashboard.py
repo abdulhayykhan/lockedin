@@ -254,6 +254,7 @@ def dashboard(db: Any, scope: dict[str, Any], uni_id: Optional[str]) -> dict[str
                     "status": j.get("status"), "startedAt": _iso(j.get("startedAt")),
                     "finishedAt": _iso(j.get("finishedAt") or j.get("completedAt")),
                     "processed": j.get("processedUsers"), "failed": j.get("failedUsers"), "skipped": j.get("skippedUsers"),
+                    "failures": j.get("failures") or [],
                 }
                 for j in jobs[:8]
             ],

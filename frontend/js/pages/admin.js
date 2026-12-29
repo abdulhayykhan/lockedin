@@ -1,6 +1,6 @@
-import { apiFetch } from "../lib/api.js?v=20261227-1";
-import { requireAuth } from "../lib/guard.js?v=20261227-1";
-import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261227-1";
+import { apiFetch } from "../lib/api.js?v=20261229-1";
+import { requireAuth } from "../lib/guard.js?v=20261229-1";
+import { bindTopbarActions, createEl, createOption, initTheme, reportAsyncError, showToast } from "../lib/ui.js?v=20261229-1";
 
 initTheme();
 bindTopbarActions();
@@ -24,7 +24,7 @@ function verbFor(count, singular, pluralForm) {
 async function loadReports() {
   const res = await apiFetch("/api/admin/reports?status=pending");
   document.getElementById("queue-expectation").textContent =
-    `${res.responseExpectation} ${res.urgentResponseExpectation}`;
+    res.queueExpectation || res.responseExpectation || "";
   const el = document.getElementById("reports-list");
   const reports = res.reports || [];
   if (!reports.length) {
@@ -658,7 +658,7 @@ async function loadJobs() {
     const res = await apiFetch("/api/admin/jobs?limit=50");
     if (!res.runs?.length) { el.replaceChildren(emptyState("No background job records yet. They will appear after the first scheduled job runs.")); return; }
     el.replaceChildren(...res.runs.map((job) => createEl("div", { className: "admin-list-row" }, [
-      createEl("div", {}, [createEl("strong", { text: job.job || job.name || job.id }), createEl("div", { className: "admin-muted", text: `${job.status || "unknown"} • processed ${job.processedUsers ?? "-"} • failed ${job.failedUsers ?? "-"} • skipped ${job.skippedUsers ?? "-"}` })]),
+      createEl("div", {}, [createEl("strong", { text: job.job || job.name || job.id }), createEl("div", { className: "admin-muted", text: `${job.status || "unknown"} • processed ${job.processedUsers ?? "-"} • failed ${job.failedUsers ?? "-"} • skipped ${job.skippedUsers ?? "-"}` }), ...(job.failures || []).map((f) => createEl("div", { className: "admin-muted", text: `Failed: ${f.rollPrefix || f.uid} (${f.errorType}: ${f.error})` }))]),
       createEl("span", { className: "badge", text: formatDate(job.startedAt) }),
     ])));
   } catch (err) {

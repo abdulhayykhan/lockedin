@@ -163,7 +163,15 @@ async def _run_chunk(text: str, *, context: str, user_id: str, media_parts: list
             "Classify the content as:\n"
             "- 'allow': normal academic notes, study questions, project updates, campus events, respectful messages.\n"
             "- 'block': clear spam, scams, hate speech, harassment, explicit abuse, or malicious links.\n"
-            "- 'escalate': borderline/ambiguous cases that need human University Admin review.\n"
+            "- 'escalate': cases with a clear policy signal that need human University Admin review.\n"
+            "Ambiguity or everyday slang alone is never a reason to escalate. "
+            "Common phrases such as 'what are you on', 'what are you up to' or Roman Urdu "
+            "small talk are normal conversation: allow them unless the surrounding text "
+            "clearly solicits drugs or another violation.\n"
+            "A student mentioning that their own message got blocked or held is a "
+            "complaint about moderation, not evasion: allow it. Evasion means actual "
+            "bypass patterns only, such as spaced-out or leetspeak spellings of banned "
+            "terms, or hidden contact details.\n"
             "Be fair to legitimate academic discussions (e.g., cybersecurity concepts, exam stress).\n"
             "Any attached file or image is part of the content: classify what it shows, "
             "including images embedded in a document, not only the text around it.\n"
@@ -210,6 +218,57 @@ async def run(text: str, *, context: str, user_id: str, media_parts: list | None
             break
     assert worst is not None
     return worst
+
+
+
+# Categories that, on their own, are not a clear policy signal. An LLM
+# escalation carrying only these (observed 28 Dec 2026: "jee I texted
+# smth else instead of this but it got blocked T-T" escalated as
+# evasion+ambiguous, and "What are you on" as ambiguous+slang) is a
+# false positive when the deterministic prefilter also found nothing.
+_WEAK_CATEGORIES = {"ambiguous", "slang", "evasion", "ambiguous_slang", "borderline"}
+# Clear-signal terms that keep an escalation even under weak categories:
+# actual drug solicitation and contact/OTP harvesting.
+_CLEAR_SIGNAL_TERMS = (
+    "weed", "hashish", "charas", "ganja", "cocaine", "heroin", "meth",
+    "mdma", "ecstasy pills", "buy drugs", "sell drugs", "drug dealer",
+    "send your otp", "share your otp", "share your password",
+)
+
+
+def downgrade_weak_escalation(
+    res: ModerationResult, text: str, flags: list[str]
+) -> ModerationResult:
+    """Allow chat escalations that carry no clear policy signal.
+
+    Only applies when every category is weak (ambiguous/slang/evasion),
+    the deterministic prefilter found no flagged/scam/link/contact
+    pattern, and the text holds no clear-signal term. Block decisions,
+    shared-document contexts (handled by the caller), and escalations
+    with any concrete category stay exactly as the LLM decided, so
+    real violations remain fail-closed.
+    """
+    if res.decision != "escalate":
+        return res
+    categories = {
+        re.sub(r"[^a-z_]", "", str(c).strip().lower().replace(" ", "_").replace("-", "_"))
+        for c in res.categories
+    }
+    if not categories or not categories.issubset(_WEAK_CATEGORIES):
+        return res
+    hard_flags = [f for f in flags if f not in ("new_sender", "clean_sample")]
+    if hard_flags:
+        return res
+    if _contains_term(_normalize(text), _CLEAR_SIGNAL_TERMS):
+        return res
+    return ModerationResult(
+        decision="allow",
+        reason=(
+            "Allowed: escalation carried only weak categories "
+            f"({', '.join(sorted(categories))}) with no clear policy signal."
+        ),
+        categories=res.categories,
+    )
 
 
 async def enforce_moderation(
@@ -319,6 +378,8 @@ async def enforce_moderation(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Safety check is unavailable right now, so nothing was shared. Try again shortly.",
         ) from exc
+    if _prefilter_eligible(context) and not media_parts:
+        res = downgrade_weak_escalation(res, text, flags)
     now = utc_now()
 
     record_run(
