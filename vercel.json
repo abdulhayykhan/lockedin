@@ -310,7 +310,7 @@
       "requestMethod": "POST"
     },
     "vault-repair": {
-      "schedule": "30 18 * * *",
+      "schedule": "5 19 * * *",
       "path": "/api/jobs/ingest-retry",
       "requestMethod": "POST"
     }

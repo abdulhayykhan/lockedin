@@ -881,9 +881,15 @@ async def repair_ready_vault_items(db: Any, *, limit: int = 20) -> dict[str, Any
             uni_id=item.get("uniId"),
         )
         try:
-            raw = storage.read_bytes(item["storagePath"], max_bytes)
             mime = (item.get("mimeType") or "").lower()
-            text = text_extract.extract_text(raw, mime)
+            try:
+                raw = storage.read_bytes(item["storagePath"], max_bytes)
+                text = text_extract.extract_text(raw, mime)
+            except Exception:  # noqa: BLE001 - summary fallback below
+                # A flaky storage read must not leave the item
+                # unsearchable when its summary can still be indexed.
+                logger.exception("Vault repair could not read item %s", item_id)
+                raw, text = b"", ""
             updates: dict[str, Any] = {}
             if needs_chunks:
                 index_text = text or "\n".join(
@@ -926,8 +932,15 @@ async def repair_ready_vault_items(db: Any, *, limit: int = 20) -> dict[str, Any
                     item_id=item_id,
                 )
                 repaired += 1
-        except Exception:  # noqa: BLE001 - one item must not stop the sweep
+        except Exception as exc:  # noqa: BLE001 - one item must not stop the sweep
             logger.exception("Vault repair failed for item %s", item_id)
+            record_run(
+                db, uid=owner.uid, uni_id=item.get("uniId") or "",
+                agent="Orchestrator", trigger="vault.repair",
+                input_summary=item.get("title") or item_id,
+                output_summary="Vault repair failed; will retry next run.",
+                status="failed", error=str(exc)[:300], item_id=item_id,
+            )
             failed += 1
     return {"repaired": repaired, "repairFailed": failed, "repairScanned": scanned}
 
