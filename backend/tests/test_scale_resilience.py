@@ -88,18 +88,18 @@ def test_runtime_retries_and_falls_back_on_transient_errors(monkeypatch):
     )
 
     assert result.title == "Arrays"
-    # Retried primary twice, fast twice, then succeeded on fallback; restored original model.
+    # One short network retry total, then straight through the sibling
+    # models with no repeated waiting; restored original model.
     assert seen_models == [
         "gemini-pro-test",
         "gemini-pro-test",
-        "gemini-fast-test",
         "gemini-fast-test",
         "gemini-fallback-test",
     ]
     assert agent.model == "gemini-pro-test"
 
 
-def test_embeddings_retries_on_transient_429(monkeypatch):
+def test_embeddings_quota_error_is_not_retried_on_same_key(monkeypatch):
     from types import SimpleNamespace
     from app.services import embeddings
 
@@ -120,9 +120,11 @@ def test_embeddings_retries_on_transient_429(monkeypatch):
     monkeypatch.setattr(embeddings.asyncio, "sleep", fake_sleep)
     monkeypatch.setattr(embeddings, "get_client", lambda: SimpleNamespace(aio=SimpleNamespace(models=FakeModels())))
 
-    vecs = asyncio.run(embeddings.embed_texts(["hello"]))
-    assert attempts == 2
-    assert vecs == [[0.1, 0.2]]
+    # Quota errors move to the next key immediately; with no other key
+    # configured the error surfaces after exactly one attempt.
+    with pytest.raises(RuntimeError, match="RESOURCE_EXHAUSTED"):
+        asyncio.run(embeddings.embed_texts(["hello"]))
+    assert attempts == 1
 
 
 def test_chunk_text_caps_at_200_chunks():

@@ -141,7 +141,7 @@ def _seed_chunk(db, chunk_id, item_id, *, text):
 def fallback_db(db, monkeypatch):
     from app.services import embeddings
 
-    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT"):
+    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT", **_kwargs):
         return [[1.0, 0.0, 0.0] for _ in texts]
 
     monkeypatch.setattr(embeddings, "embed_texts", fake_embed)

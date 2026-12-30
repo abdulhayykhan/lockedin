@@ -259,7 +259,7 @@ async def retrieve_study_context(
     has_indexed = any(item.get("chunkCount") != 0 for item in accessible_items.values())
     if query.strip() and has_indexed:
         try:
-            vecs = await embeddings.embed_texts([query.strip()], task_type="RETRIEVAL_QUERY")
+            vecs = await embeddings.embed_texts([query.strip()], task_type="RETRIEVAL_QUERY", db=db, uid=uid)
             if vecs:
                 query_vec = vecs[0]
         except Exception:

@@ -164,7 +164,7 @@ def stubs(monkeypatch) -> Stubs:
         s.calls.append("outline_parser")
         return s.outline
 
-    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT"):
+    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT", **_kwargs):
         s.calls.append("embed")
         if s.embed_error:
             raise s.embed_error

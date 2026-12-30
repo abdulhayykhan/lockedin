@@ -254,7 +254,7 @@ async def _index_chunks(
     pieces = chunking.chunk_text(text)
     if not pieces:
         return 0
-    vectors = await embeddings.embed_texts(pieces)
+    vectors = await embeddings.embed_texts(pieces, db=db, uid=user.uid)
     now = utc_now()
     for start in range(0, len(pieces), 400):
         batch = db.batch()
@@ -903,10 +903,13 @@ async def repair_ready_vault_items(db: Any, *, limit: int = 20) -> dict[str, Any
                     if count:
                         updates["chunkCount"] = count
             if needs_summary:
-                if text_extract.gemini_reads_inline(mime) and len(raw) <= 15 * 1024 * 1024:
-                    parts = [types.Part.from_bytes(data=raw, mime_type=mime)]
-                elif text:
+                # Text first: a text turn can route through every key in
+                # order, including text-only fallback providers. Inline
+                # file parts are only for material with no extracted text.
+                if text.strip():
                     parts = [types.Part(text=f"File text ({item.get('fileName')}):\n{text[:MAX_PROMPT_TEXT_CHARS]}")]
+                elif text_extract.gemini_reads_inline(mime) and len(raw) <= 15 * 1024 * 1024:
+                    parts = [types.Part.from_bytes(data=raw, mime_type=mime)]
                 else:
                     parts = []
                 if parts:

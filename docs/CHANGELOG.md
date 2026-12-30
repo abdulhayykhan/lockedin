@@ -24,6 +24,10 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ## Unreleased
 
+### Changed
+
+- Automatic AI key routing (2026-12-30): every AI call now routes on its own in one locked order, student primary key, student fallback key, platform Gemini, then platform Groq, with per-step timeouts and no same-key retries on quota or auth errors, so a failed key hands over immediately and an error only shows when every step has failed. Search embeddings follow the same order for Gemini keys on the same model and dimensions; Groq is skipped for embeddings because it cannot embed. Moderation always stays on platform AI and fails closed.
+
 ### Fixed
 
 - Finals Prep mobile overflow (2026-12-30): the next-paper pill on the Finals page and dashboard card now wraps inside the card on phones instead of forcing the hero column wider than the screen, so long course names and the pace line stay fully visible at mobile widths.

@@ -126,7 +126,7 @@ async def fake_moderation(text, *, context, user_id):
     return ModerationResult(decision="allow", reason="E2E harness allows everything.")
 
 
-async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT"):
+async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT", **_kwargs):
     return [[0.0, 0.1, 0.2] for _ in texts]
 
 

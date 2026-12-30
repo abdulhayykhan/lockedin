@@ -49,6 +49,11 @@ T = TypeVar("T", bound=BaseModel)
 APP_NAME = "lockedin"
 PLATFORM_ONLY_AGENTS = frozenset({"moderation", "study_buddy_match", "group_project_manager"})
 OUTPUT_KEY = "result"
+# Per-step ceilings so automatic routing never leaves a student waiting
+# through long retries: a slow step hands over to the next key.
+_BYOK_STEP_TIMEOUT_SECONDS = 20.0
+_PLATFORM_STEP_TIMEOUT_SECONDS = 20.0
+_GROQ_STEP_TIMEOUT_SECONDS = 15.0
 
 
 class AgentOutputError(RuntimeError):
@@ -74,26 +79,28 @@ def build_structured_agent(
     )
 
 
-def _is_transient_llm_error(exc: Exception) -> bool:
-    """Return True for rate-limit (429), overload (503), or transient network errors."""
-    if isinstance(exc, (AgentOutputError, ValueError)):
-        return False
+def _is_quota_or_auth_error(exc: Exception) -> bool:
+    """Quota/auth/provider rejection: never retry this key, move on."""
     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    if code in (429, 500, 502, 503, 504):
+    if code in (400, 401, 403, 404, 429):
         return True
     msg = str(exc).upper()
-    return any(
-        token in msg
-        for token in (
-            "429",
-            "503",
-            "RESOURCE_EXHAUSTED",
-            "UNAVAILABLE",
-            "HIGH DEMAND",
-            "OVERLOADED",
-            "TIMEOUT",
-        )
-    )
+    return any(token in msg for token in ("RESOURCE_EXHAUSTED", "API_KEY_INVALID", "PERMISSION_DENIED"))
+
+
+def _is_transient_network_error(exc: Exception) -> bool:
+    """Only network-style failures earn one short retry on the same step."""
+    if isinstance(exc, (AgentOutputError, ValueError)) or _is_quota_or_auth_error(exc):
+        return False
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code in (500, 502, 503, 504):
+        return True
+    msg = str(exc).upper()
+    return any(token in msg for token in ("UNAVAILABLE", "TIMEOUT", "TIMED OUT", "CONNECTION", "NETWORK"))
+
+
+def _is_transient_llm_error(exc: Exception) -> bool:
+    return _is_quota_or_auth_error(exc) or _is_transient_network_error(exc)
 
 
 def _candidate_models(primary: object) -> list[object]:
@@ -188,7 +195,7 @@ async def _run_groq_fallback(
         "Respond ONLY with a valid JSON object matching this JSON schema:\n"
         f"{json.dumps(schema.model_json_schema())}"
     )
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(timeout=_GROQ_STEP_TIMEOUT_SECONDS) as client:
         resp = await client.post(
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {settings.groq_api_key}"},
@@ -252,8 +259,11 @@ async def _try_byok(
         return byok.has_key_document(db, user_id), None
     for credential in credentials:
         try:
-            raw = await byok.complete_structured(
-                credential, instruction=agent.instruction, parts=parts, schema=schema
+            raw = await asyncio.wait_for(
+                byok.complete_structured(
+                    credential, instruction=agent.instruction, parts=parts, schema=schema
+                ),
+                timeout=_BYOK_STEP_TIMEOUT_SECONDS,
             )
             result = _validate_raw(agent, raw, schema)
         except Exception as exc:  # noqa: BLE001 - try the next key, then platform
@@ -280,10 +290,11 @@ async def run_structured_agent(
 ) -> T:
     """Run one turn of ``agent`` on ``parts`` with 429/503 retry + fallback and schema validation.
 
-    The student's primary key is tried first, then their fallback key
-    (except Moderation, which is always platform); when both fail the
-    platform ADK path below runs, charged to the platform rate budget,
-    and Activity records which key served the call.
+    Automatic routing, no student action: primary BYOK key, fallback
+    BYOK key, platform Gemini, then platform Groq. Moderation is the
+    exception and always stays on platform keys, fail closed. A failed
+    step hands over immediately; an error only surfaces when every
+    step has failed.
     """
     byok_attempted, byok_result = await _try_byok(agent, parts, schema, user_id)
     if byok_result is not None:
@@ -333,53 +344,73 @@ async def run_structured_agent(
     ensure_api_key()
     original_model = agent.model
     models = _candidate_models(original_model)
-    raw = None
+    result: T | None = None
     last_exc: Exception | None = None
+    served_provider = "gemini"
+    served_model = str(original_model)
+    network_retried = False
 
     try:
-        for idx, candidate in enumerate(models):
+        for candidate in models:
             agent.model = candidate
             for attempt in range(2):
                 try:
-                    raw = await _run_once(agent, parts, user_id)
+                    raw = await asyncio.wait_for(
+                        _run_once(agent, parts, user_id),
+                        timeout=_PLATFORM_STEP_TIMEOUT_SECONDS,
+                    )
+                    result = _validate_raw(agent, raw, schema)
                     last_exc = None
+                    served_provider = "gemini"
+                    served_model = str(candidate)
                     break
-                except Exception as exc:
-                    if not _is_transient_llm_error(exc):
-                        raise
+                except Exception as exc:  # noqa: BLE001 - next step serves
                     last_exc = exc
                     logger.warning(
-                        "Transient LLM error on agent=%s model=%s attempt=%d: %s",
-                        agent.name,
-                        candidate,
-                        attempt + 1,
-                        exc,
+                        "Platform Gemini step failed on agent=%s model=%s code=%s; routing on.",
+                        agent.name, candidate,
+                        getattr(exc, "code", type(exc).__name__),
                     )
-                    if attempt == 0:
-                        await asyncio.sleep(0.75)
-            if last_exc is None:
+                    if (
+                        attempt == 0
+                        and not network_retried
+                        and _is_transient_network_error(exc)
+                        and not isinstance(exc, asyncio.TimeoutError)
+                    ):
+                        network_retried = True
+                        await asyncio.sleep(0.25)
+                        continue
+                    break
+            if result is not None:
                 break
-        if last_exc is not None:
-            if isinstance(original_model, str):
-                try:
-                    groq_raw = await _run_groq_fallback(agent, parts, schema)
-                    if groq_raw is not None:
-                        raw = groq_raw
-                        last_exc = None
-                except Exception as groq_exc:
-                    logger.warning("Groq fallback failed on agent=%s: %s", agent.name, groq_exc)
-            if last_exc is not None:
-                raise last_exc
+            if isinstance(last_exc, asyncio.TimeoutError):
+                break
+        if result is None and isinstance(original_model, str):
+            try:
+                groq_raw = await _run_groq_fallback(agent, parts, schema)
+                if groq_raw is not None:
+                    result = _validate_raw(agent, groq_raw, schema)
+                    served_provider = "groq"
+                    served_model = get_settings().groq_fallback_model
+                    last_exc = None
+            except Exception as groq_exc:  # noqa: BLE001 - surface original
+                logger.warning(
+                    "Groq fallback failed on agent=%s code=%s",
+                    agent.name,
+                    getattr(groq_exc, "code", type(groq_exc).__name__),
+                )
+        if result is None:
+            assert last_exc is not None
+            raise last_exc
     finally:
         agent.model = original_model
 
-    result = _validate_raw(agent, raw, schema)
     if agent.name in PLATFORM_ONLY_AGENTS and byok_attempted:
         # Intentional privacy routing, not a key failure: multi-student
         # agents never send other students' data to a personal provider.
-        set_llm_source("platform_privacy", "gemini", str(original_model))
+        set_llm_source("platform_privacy", served_provider, served_model)
     elif byok_attempted:
-        set_llm_source("platform_fallback", "gemini", str(original_model))
+        set_llm_source("platform_fallback", served_provider, served_model)
     elif isinstance(original_model, str):
-        set_llm_source("platform", "gemini", str(original_model))
+        set_llm_source("platform", served_provider, served_model)
     return result

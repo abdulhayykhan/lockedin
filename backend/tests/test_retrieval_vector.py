@@ -40,7 +40,7 @@ def _chunk(db, chunk_id, item_id, *, uid="me", uni="fast-nuces", vec, text):
 
 @pytest.fixture
 def vector_db(monkeypatch):
-    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT"):
+    async def fake_embed(texts, task_type="RETRIEVAL_DOCUMENT", **_kwargs):
         return [QUERY_VEC for _ in texts]
 
     monkeypatch.setattr(embeddings, "embed_texts", fake_embed)
