@@ -1,4 +1,4 @@
-import { apiFetch } from "./api.js?v=20261230-1";
+import { apiFetch } from "./api.js?v=20270101-1";
 
 export const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 

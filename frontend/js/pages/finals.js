@@ -1,6 +1,6 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20261230-1";
-import { requireAuth } from "../lib/guard.js?v=20261230-1";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20261230-1";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20270101-1";
+import { requireAuth } from "../lib/guard.js?v=20270101-1";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20270101-1";
 
 initTheme();
 bindTopbarActions();
@@ -589,6 +589,7 @@ async function load() {
   } catch (err) {
     subtitle.textContent = err?.message || "Finals Prep could not be loaded.";
     document.getElementById("finals-toolbar")?.setAttribute("hidden", "");
+    document.getElementById("finals-toolbar-rest")?.setAttribute("hidden", "");
     coursesBox.replaceChildren(createEl("section", { className: "card stack" }, [
       createEl("p", { className: "status-text", text: "Finals Prep is not available for your account. If this looks wrong, check your degree and semester in Profile." }),
       createEl("a", { className: "btn btn-secondary", text: "Open Profile", attrs: { href: "/profile" } }),

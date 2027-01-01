@@ -11,7 +11,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 | Status | Living document |
 | Owner | [Abdul Hayy Khan](https://abdulhayykhan.dev) |
 | Applies to | lockedin webapp, DUET phase-1 pilot |
-| Last updated | 2026-12-30 |
+| Last updated | 2027-01-01 |
 
 ## Conventions
 
@@ -25,6 +25,8 @@ What has shipped in lockedin, newest first. Entries describe the live production
 ## Unreleased
 
 ### Changed
+
+- Finals Prep compact sticky bar (2027-01-01): while scrolling on phones, only the search box and the All, Remaining, and Done filter stay pinned at the top in a compact bar. Course tabs, the topic count, and Expand all or Collapse all now scroll away with the page, so topics keep most of the screen instead of the toolbar taking about half of it.
 
 - Automatic AI key routing (2026-12-30): every AI call now routes on its own in one locked order, student primary key, student fallback key, platform Gemini, then platform Groq, with per-step timeouts and no same-key retries on quota or auth errors, so a failed key hands over immediately and an error only shows when every step has failed. Search embeddings follow the same order for Gemini keys on the same model and dimensions; Groq is skipped for embeddings because it cannot embed. Moderation always stays on platform AI and fails closed.
 

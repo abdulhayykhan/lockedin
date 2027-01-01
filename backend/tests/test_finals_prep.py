@@ -282,9 +282,38 @@ def test_finals_page_is_interactive():
         "Question ${index + 1} of",
     ):
         assert marker in finals_js
-    assert ".finals-toolbar" in finals_css
+    assert ".finals-sticky-bar" in finals_css
     assert "position: sticky" in finals_css
     assert "prefers-reduced-motion" in finals_css
+
+
+def test_finals_sticky_bar_stays_compact():
+    # Only search and the All/Remaining/Done filter may stick while
+    # scrolling. Course tabs, the result count, and expand or collapse
+    # controls live in a separate section that scrolls away, so the
+    # sticky block cannot grow back to half the phone screen.
+    finals_html = (ROOT / "frontend/finals.html").read_text(encoding="utf-8")
+    finals_css = (ROOT / "frontend/css/pages/finals.css").read_text(encoding="utf-8")
+    sticky = finals_html.split('id="finals-toolbar"', 1)[1].split("</section>", 1)[0]
+    assert 'id="finals-search"' in sticky
+    assert 'data-finals-filter="all"' in sticky
+    assert 'data-finals-filter="remaining"' in sticky
+    assert 'data-finals-filter="done"' in sticky
+    for marker in (
+        'id="finals-course-tabs"',
+        'id="finals-result-count"',
+        'id="finals-expand-all"',
+        'id="finals-collapse-all"',
+    ):
+        assert marker not in sticky
+        assert marker in finals_html.split('id="finals-toolbar-rest"', 1)[1]
+    sticky_rule = finals_css.split(".finals-sticky-bar {", 1)[1].split("}", 1)[0]
+    assert "position: sticky" in sticky_rule
+    rest_rule = finals_css.split(".finals-toolbar-rest {", 1)[1].split("}", 1)[0]
+    assert "sticky" not in rest_rule
+    # Phone touch targets stay at least 44px in the compact bar.
+    assert ".finals-filter button { min-height: 44px" in finals_css
+    assert ".finals-search input { min-height: 44px" in finals_css
 
 
 def test_topic_material_is_curated_not_keyword_matched(client, db):

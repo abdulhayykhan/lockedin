@@ -12,10 +12,10 @@
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <script src="js/lib/theme-init.js?v=20261230-1"></script>
-  <link rel="stylesheet" href="css/base.css?v=20261230-1" />
-  <link rel="stylesheet" href="css/components.css?v=20261230-1" />
-  <link rel="stylesheet" href="css/pages/finals.css?v=20261230-1" />
+  <script src="js/lib/theme-init.js?v=20270101-1"></script>
+  <link rel="stylesheet" href="css/base.css?v=20270101-1" />
+  <link rel="stylesheet" href="css/components.css?v=20270101-1" />
+  <link rel="stylesheet" href="css/pages/finals.css?v=20270101-1" />
 </head>
 <body class="app">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -108,11 +108,11 @@
       <p class="status-text">Stuck on a topic? <a href="/study">Ask the Study tutor</a> about your shared material.</p>
     </section>
 
-    <section class="card finals-toolbar" id="finals-toolbar" aria-label="Find topics">
+    <section class="card finals-sticky-bar" id="finals-toolbar" aria-label="Find topics">
       <div class="finals-toolbar-row">
         <label class="finals-search">
           <span>Search topics</span>
-          <input id="finals-search" type="search" placeholder="Try SVM, Bayes, loops..." autocomplete="off" />
+          <input id="finals-search" type="search" aria-label="Search topics" placeholder="Try SVM, Bayes, loops..." autocomplete="off" />
         </label>
         <div class="finals-filter" role="group" aria-label="Topic filter">
           <button type="button" data-finals-filter="all" class="is-active" aria-pressed="true">All</button>
@@ -120,6 +120,9 @@
           <button type="button" data-finals-filter="done" aria-pressed="false">Done</button>
         </div>
       </div>
+    </section>
+
+    <section class="card finals-toolbar-rest" id="finals-toolbar-rest" aria-label="Course topics">
       <div id="finals-course-tabs" class="finals-course-tabs" aria-label="Courses"></div>
       <div class="finals-toolbar-foot">
         <span id="finals-result-count" class="status-text">Loading topics...</span>
@@ -137,11 +140,11 @@
     <div id="finals-quiz-content" class="stack"></div>
   </dialog>
 
-  <link rel="modulepreload" href="js/lib/session.js?v=20261230-1" />
-  <link rel="modulepreload" href="js/lib/api.js?v=20261230-1" />
-  <link rel="modulepreload" href="js/lib/auth.js?v=20261230-1" />
-  <link rel="modulepreload" href="js/lib/ui.js?v=20261230-1" />
-  <link rel="modulepreload" href="js/lib/guard.js?v=20261230-1" />
-  <script type="module" src="js/pages/finals.js?v=20261230-1"></script>
+  <link rel="modulepreload" href="js/lib/session.js?v=20270101-1" />
+  <link rel="modulepreload" href="js/lib/api.js?v=20270101-1" />
+  <link rel="modulepreload" href="js/lib/auth.js?v=20270101-1" />
+  <link rel="modulepreload" href="js/lib/ui.js?v=20270101-1" />
+  <link rel="modulepreload" href="js/lib/guard.js?v=20270101-1" />
+  <script type="module" src="js/pages/finals.js?v=20270101-1"></script>
 </body>
 </html>

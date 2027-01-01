@@ -1,4 +1,7 @@
-/* Finals Prep page. */
+/* Finals Prep page.
+   Only the compact search and filter bar sticks while scrolling. Course
+   tabs, the result count, and expand or collapse controls scroll away so
+   topics keep most of the phone screen. */
 .finals-hero {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -39,10 +42,13 @@
   transition: width 0.6s ease;
 }
 
-.finals-toolbar {
+.finals-sticky-bar {
   position: sticky; top: 0.75rem; z-index: 20;
-  display: grid; gap: 0.75rem;
+  padding: 0.75rem 0.85rem;
   box-shadow: var(--shadow-2);
+}
+.finals-toolbar-rest {
+  display: grid; gap: 0.75rem;
 }
 .finals-toolbar-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto;
@@ -60,7 +66,7 @@
   border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2);
 }
 .finals-filter button {
-  border: 0; border-radius: 999px; padding: 0.5rem 0.85rem;
+  border: 0; border-radius: 999px; min-height: 44px; padding: 0.5rem 0.85rem;
   background: transparent; color: var(--muted); font: inherit; font-weight: 800; cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -210,16 +216,19 @@
 .finals-score { font-weight: 800; font-size: 1.5rem; }
 .finals-empty { text-align: center; justify-items: center; }
 
+@media (max-width: 1023px) {
+  .finals-sticky-bar { top: calc(3.5rem + env(safe-area-inset-top)); }
+}
+
 @media (max-width: 760px) {
   .finals-hero { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
   .finals-hero-copy { justify-items: center; width: 100%; }
   .finals-countdown { justify-self: center; border-radius: 1rem; }
-  .finals-toolbar { top: 0.5rem; }
   .finals-toolbar-row { grid-template-columns: minmax(0, 1fr); }
   .finals-filter { width: 100%; }
   .finals-filter button { flex: 1; }
-  .finals-course { scroll-margin-top: 14rem; }
-  .finals-topic { scroll-margin-top: 15rem; }
+  .finals-course { scroll-margin-top: 11.5rem; }
+  .finals-topic { scroll-margin-top: 12rem; }
   .finals-course-toggle { margin-left: auto; }
   .finals-quiz .btn { width: 100%; justify-content: center; }
   .finals-quiz-dialog { width: calc(100vw - 1rem); max-height: 92vh; padding: 1rem; }
@@ -240,8 +249,16 @@
   .finals-hero-ring-center { width: 72px; height: 72px; }
   .finals-hero-ring-center strong { font-size: 1.25rem; }
   .finals-hero-next { font-size: 1.02rem; }
-  .finals-toolbar { gap: 0.55rem; }
-  .finals-toolbar-row { gap: 0.55rem; }
+  .finals-sticky-bar { padding: 0.6rem 0.7rem; }
+  .finals-toolbar-rest { gap: 0.55rem; }
+  .finals-toolbar-row { gap: 0.45rem; }
+  .finals-search { gap: 0; }
+  .finals-search > span {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .finals-search input { min-height: 44px; padding: 0.45rem 0.7rem; }
+  .finals-filter { gap: 0.2rem; padding: 0.2rem; }
   .finals-filter button { min-height: 44px; padding: 0.4rem 0.6rem; }
   .finals-tab { min-height: 44px; padding: 0.4rem 0.65rem; }
   .finals-course-head { gap: 0.6rem; }
