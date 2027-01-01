@@ -1,6 +1,6 @@
-import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20270101-1";
-import { requireAuth } from "../lib/guard.js?v=20270101-1";
-import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20270101-1";
+import { apiFetch, cachedApiFetch } from "../lib/api.js?v=20270101-2";
+import { requireAuth } from "../lib/guard.js?v=20270101-2";
+import { bindTopbarActions, createEl, initTheme, showToast } from "../lib/ui.js?v=20270101-2";
 
 initTheme();
 bindTopbarActions();
@@ -66,7 +66,7 @@ function progressBar(done, total, label) {
       className: "finals-progress-track",
       attrs: { role: "progressbar", "aria-label": label, "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100" },
     }, [createEl("div", { className: "finals-progress-fill", style: { width: `${pct}%` } })]),
-    createEl("span", { className: "status-text", text: `${done} of ${total} topics done (${pct}%)` }),
+    createEl("span", { className: "status-text", text: `${done}/${total} (${pct}%)` }),
   ]);
 }
 
@@ -91,10 +91,14 @@ async function openMaterial(itemId) {
 function materialButton(item) {
   const btn = createEl("button", {
     className: "finals-material-chip",
-    attrs: { type: "button", title: item.fileName || item.title },
+    attrs: {
+      type: "button",
+      title: item.fileName || item.title,
+      "aria-label": `Open material: ${item.title}`,
+    },
   }, [
     createEl("span", { className: "finals-material-icon", text: "Open", attrs: { "aria-hidden": "true" } }),
-    createEl("span", { text: item.title }),
+    createEl("span", { className: "finals-material-title", text: item.title }),
   ]);
   btn.addEventListener("click", () => void openMaterial(item.id));
   return btn;
@@ -295,7 +299,7 @@ function topicRow(course, topic, materialById) {
   const linked = (topic.materialIds || []).map((id) => materialById.get(id)).filter(Boolean);
   if (linked.length) {
     body.push(createEl("div", { className: "finals-topic-material" }, [
-      createEl("span", { className: "status-text", text: "Material" }),
+      createEl("span", { className: "status-text finals-material-label", text: "Material" }),
       ...linked.map(materialButton),
     ]));
   }

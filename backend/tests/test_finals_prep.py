@@ -316,6 +316,24 @@ def test_finals_sticky_bar_stays_compact():
     assert ".finals-search input { min-height: 44px" in finals_css
 
 
+def test_finals_mobile_cards_and_chips_stay_compact():
+    # Phone density guard: material names clamp to two lines with the
+    # full name in the accessible label, chips keep a 44px touch target,
+    # and the sticky bar carries no extra padding that would grow it
+    # back over the topics.
+    finals_js = (ROOT / "frontend/js/pages/finals.js").read_text(encoding="utf-8")
+    finals_css = (ROOT / "frontend/css/pages/finals.css").read_text(encoding="utf-8")
+    assert 'className: "finals-material-title"' in finals_js
+    assert '"aria-label": `Open material: ${item.title}`' in finals_js
+    assert "-webkit-line-clamp: 2" in finals_css
+    chip_rule = finals_css.split(".finals-material-chip {", 1)[1].split("}", 1)[0]
+    assert "min-height: 44px" in chip_rule
+    assert "border-radius: 999px" not in chip_rule
+    assert ".finals-topic-body { flex: 1; min-width: 0; gap: 0.35rem; }" in finals_css
+    assert ".finals-sticky-bar { padding: 0.4rem 0.5rem; }" in finals_css
+    assert ".finals-tab span:nth-of-type(1) { display: none; }" in finals_css
+
+
 def test_topic_material_is_curated_not_keyword_matched(client, db):
     from app.services import finals_prep
 

@@ -1,4 +1,4 @@
-import { API_BASE_URL, clearSession, getToken } from "./session.js?v=20270101-1";
+import { API_BASE_URL, clearSession, getToken } from "./session.js?v=20270101-2";
 
 /**
  * Rebuild a request URL from an allowlisted same-origin API path.

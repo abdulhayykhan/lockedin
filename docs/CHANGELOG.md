@@ -26,6 +26,7 @@ What has shipped in lockedin, newest first. Entries describe the live production
 
 ### Changed
 
+- Finals Prep mobile density pass (2027-01-01): topic cards, material chips, the hero, course cards, course tabs, and the assessment block are more compact on phones. Material names show at most two lines with the full name kept in the button label, the sticky search and filter bar is shorter, and every touch target stays at least 44px.
 - Finals Prep compact sticky bar (2027-01-01): while scrolling on phones, only the search box and the All, Remaining, and Done filter stay pinned at the top in a compact bar. Course tabs, the topic count, and Expand all or Collapse all now scroll away with the page, so topics keep most of the screen instead of the toolbar taking about half of it.
 
 - Automatic AI key routing (2026-12-30): every AI call now routes on its own in one locked order, student primary key, student fallback key, platform Gemini, then platform Groq, with per-step timeouts and no same-key retries on quota or auth errors, so a failed key hands over immediately and an error only shows when every step has failed. Search embeddings follow the same order for Gemini keys on the same model and dimensions; Groq is skipped for embeddings because it cannot embed. Moderation always stays on platform AI and fails closed.
